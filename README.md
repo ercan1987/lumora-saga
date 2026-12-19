@@ -18,6 +18,12 @@ mit eigenen Namen, eigener Welt und eigener Pixelgrafik.
 - **Audio**: 7 orchestrale Originalstücke (GeneralUser-GS-Soundfont), dynamische Bossmusik, 5 Jingles, 104 synthetisierte Soundeffekte,
   Umgebungsgeräusche je Gebiet, Höhlenhall, Lautstärkeregler
 
+## Grafik (2.5D)
+
+- 3D-Umgebung mit Pixel-Sprites (HD-2D-Stil): Gelände mit Texturen, Gras, Wasser, Licht, Schatten, Nebel, Tilt-Shift
+- Kamera: rechte/mittlere Maustaste ziehen = drehen und neigen, Mausrad = Zoom, Tasten `,` `.` drehen, `Bild↑/↓` neigen, `Pos1` zurücksetzen; Handy: zwei Finger zum Zoomen, Knöpfe unter der Minikarte
+- Sprites: `tools/gen_chars2.py` (Figuren), `tools/gen_mobs2.py` (Monster), Texturen `tools/gen_tex.py`, Titelbild `--shot_title`
+
 ## Bauen
 ```
 python3 tools/gen_art.py      # Pixelgrafik neu erzeugen
