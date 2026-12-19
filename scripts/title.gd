@@ -17,7 +17,6 @@ var stat_labels = {}
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	size = get_viewport_rect().size
 	theme = load_theme()
 	_build_menu()
 	Audio.music("title", 0.5)
@@ -97,6 +96,13 @@ func _build_menu() -> void:
 		else:
 			_build_creation())
 	menu.add_child(n)
+	var c := Button.new()
+	c.text = "Mit Konto-Code laden"
+	c.custom_minimum_size.y = 36
+	c.pressed.connect(func():
+		Audio.ui("ui_click", -4.0)
+		_code_login())
+	menu.add_child(c)
 
 
 func _confirm_new() -> void:
@@ -281,3 +287,54 @@ func _begin() -> void:
 	Game.new_character(n, hair, stats.duplicate())
 	Game.save_game()
 	start_game.emit()
+
+
+func _code_login() -> void:
+	menu.visible = false
+	var p := PanelContainer.new()
+	_center(p, Vector2(-200, -40), Vector2(400, 120))
+	add_child(p)
+	var v := VBoxContainer.new()
+	p.add_child(v)
+	var l := Label.new()
+	l.text = "Füge deinen Konto-Code ein (Menü › Konto-Code kopieren):"
+	v.add_child(l)
+	var le := LineEdit.new()
+	le.placeholder_text = "Konto-Code"
+	v.add_child(le)
+	var info := Label.new()
+	info.add_theme_color_override("font_color", Color(0.6, 0.2, 0.2))
+	v.add_child(info)
+	var h := HBoxContainer.new()
+	v.add_child(h)
+	var go := Button.new()
+	go.text = "Laden"
+	h.add_child(go)
+	var back := Button.new()
+	back.text = "Zurück"
+	back.pressed.connect(func():
+		p.queue_free()
+		menu.visible = true)
+	h.add_child(back)
+	go.pressed.connect(func():
+		var raw := le.text.strip_edges()
+		var js = JSON.parse_string(Marshalls.base64_to_utf8(raw)) if raw != "" else null
+		if not (js is Dictionary) or not js.has("i"):
+			info.text = "Ungültiger Code."
+			return
+		if not Net.start():
+			info.text = "Keine Verbindung (nur im Browser verfügbar)."
+			return
+		info.text = "Lade…"
+		Net.rpc_call("lumora_load", {"p_id": str(js.i), "p_secret": str(js.s)}, func(data, err):
+			if err != null or not (data is Dictionary):
+				info.text = "Laden fehlgeschlagen: Code falsch?"
+				return
+			if not Game.apply_data(data.get("data", {})):
+				info.text = "Spielstand beschädigt."
+				return
+			Game.P.name = str(data.get("name", Game.P.name))
+			Game.P.net_id = str(js.i)
+			Game.P.net_secret = str(js.s)
+			Game.save_game()
+			start_game.emit()))

@@ -17,6 +17,9 @@ var regen_skill_t = 0.0
 var poison_t = 0.0
 var name_label: Label
 var step_t = 0.0
+var bubble: PanelContainer
+var bubble_lbl: Label
+var bubble_t = 0.0
 var step_i = 0
 
 
@@ -34,6 +37,26 @@ func _ready() -> void:
 	name_label.position = Vector2(-80, 6)
 	add_child(name_label)
 	name_label.text = Game.P.name
+	bubble = PanelContainer.new()
+	var sb = StyleBoxFlat.new()
+	sb.bg_color = Color(1, 1, 1, 0.94)
+	sb.border_color = Color(0.3, 0.35, 0.55)
+	sb.set_border_width_all(1)
+	sb.set_corner_radius_all(6)
+	sb.content_margin_left = 6
+	sb.content_margin_right = 6
+	sb.content_margin_top = 2
+	sb.content_margin_bottom = 2
+	bubble.add_theme_stylebox_override("panel", sb)
+	bubble_lbl = Label.new()
+	bubble_lbl.add_theme_font_size_override("font_size", 11)
+	bubble_lbl.add_theme_color_override("font_color", Color(0.1, 0.1, 0.2))
+	bubble_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	bubble_lbl.custom_minimum_size.x = 140
+	bubble.add_child(bubble_lbl)
+	bubble.visible = false
+	bubble.z_index = 70
+	add_child(bubble)
 
 
 func refresh_look() -> void:
@@ -107,7 +130,19 @@ func _locked() -> bool:
 	return Game.has_status("freeze") or Game.has_status("stun")
 
 
+func say(text: String) -> void:
+	bubble_lbl.text = text
+	bubble.visible = true
+	bubble.reset_size()
+	bubble.position = Vector2(-bubble.size.x / 2, -92 - bubble.size.y)
+	bubble_t = 5.0
+
+
 func update(delta: float) -> void:
+	if bubble_t > 0:
+		bubble_t -= delta
+		if bubble_t <= 0:
+			bubble.visible = false
 	if dead:
 		view.set_pose(facing, 4)
 		view.modulate = Color(0.6, 0.6, 0.7, 0.8)

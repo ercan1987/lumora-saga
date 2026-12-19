@@ -6,7 +6,7 @@ signal changed  # irgendein Spielerwert hat sich geändert -> UI aktualisieren
 signal level_up(kind: String)
 signal warp_requested(kind: String)
 
-const SAVE_PATH := "user://lumora_save.json"
+var SAVE_PATH := "user://lumora_save.json"
 const HAIR_COLORS := [Color(0.42, 0.26, 0.14), Color(0.12, 0.1, 0.12), Color(0.95, 0.82, 0.45),
 	Color(0.85, 0.35, 0.2), Color(0.55, 0.75, 1.0), Color(0.95, 0.55, 0.75), Color(0.6, 0.9, 0.55), Color(0.92, 0.92, 0.95)]
 
@@ -15,6 +15,20 @@ var D = {}        # abgeleitete Werte
 var buffs = {}    # id -> {until, vals, name}
 var status = {}   # poison/freeze/stun -> until
 var barrier = 0   # Lichtschild-HP
+
+
+func _ready() -> void:
+	var slot := ""
+	if OS.has_feature("web"):
+		var v = JavaScriptBridge.eval("(new URLSearchParams(location.search)).get('slot') || ''", true)
+		slot = str(v) if v != null else ""
+	else:
+		for a in OS.get_cmdline_user_args():
+			if a.begins_with("--slot="):
+				slot = a.substr(7)
+	slot = slot.validate_filename().substr(0, 12)
+	if slot != "":
+		SAVE_PATH = "user://lumora_save_%s.json" % slot
 
 
 func now() -> float:
@@ -29,6 +43,7 @@ func new_character(pname: String, hair: int, stats: Dictionary) -> void:
 		"hotbar": [null, null, null, null, null, null, null, null, null],
 		"map": "stadt", "x": 23, "y": 24, "save_map": "stadt", "save_x": 23, "save_y": 24,
 		"seen_maps": ["stadt"], "kills": 0, "mvp": 0, "tut": 0,
+		"net_id": "", "net_secret": "", "party_id": "", "guild_id": "", "guild_name": "", "saved_at": 0,
 	}
 	for s in DB.EQUIP_SLOTS:
 		P.equip[s] = null
@@ -508,6 +523,7 @@ func has_save() -> bool:
 func save_game() -> void:
 	if P.is_empty():
 		return
+	P.saved_at = int(Time.get_unix_time_from_system())
 	var f = FileAccess.open(SAVE_PATH, FileAccess.WRITE)
 	if f:
 		f.store_string(JSON.stringify(P))
@@ -520,9 +536,16 @@ func load_game() -> bool:
 	var f = FileAccess.open(SAVE_PATH, FileAccess.READ)
 	var data = JSON.parse_string(f.get_as_text())
 	f.close()
-	if typeof(data) != TYPE_DICTIONARY:
+	return apply_data(data)
+
+
+func apply_data(data) -> bool:
+	if typeof(data) != TYPE_DICTIONARY or not data.has("stats"):
 		return false
 	P = data
+	for k in ["net_id", "net_secret", "party_id", "guild_id", "guild_name"]:
+		P[k] = str(P.get(k, ""))
+	P["saved_at"] = int(P.get("saved_at", 0))
 	# JSON liefert floats -> zurück in int
 	for k in ["blv", "jlv", "bexp", "jexp", "spoints", "skpoints", "hp", "sp", "gold", "x", "y", "save_x", "save_y", "kills", "mvp", "hair", "tut"]:
 		P[k] = int(P.get(k, 0))

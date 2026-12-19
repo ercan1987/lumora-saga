@@ -20,6 +20,10 @@ var label: Label
 var frame_t = 0.0
 var size_px = Vector2(32, 32)
 var death_t = 0.0
+var mid := ""
+var remote := false
+var tgt = null
+var dealers := {}
 
 
 func setup(mob_id: String) -> void:
@@ -95,7 +99,7 @@ func update(delta: float) -> void:
 	sprite.modulate = col
 	label.visible = hovered or (world.player.target == self)
 	queue_redraw()
-	if has_status("poison"):
+	if has_status("poison") and not remote:
 		poison_tick += delta
 		if poison_tick >= 1.0:
 			poison_tick = 0.0
@@ -103,38 +107,66 @@ func update(delta: float) -> void:
 			if hp > pd:
 				hp -= pd
 				world.float_text(position + Vector2(0, -size_px.y), str(pd), Color(0.8, 0.5, 1), 0.8)
+				world.mp.mob_hp(self)
 	if has_status("freeze") or has_status("stun"):
 		return
 	# Animation
 	frame_t += delta * (2.5 if not moving else 6.0)
 	sprite.frame = int(frame_t) % 2
 	attack_t = max(0.0, attack_t - delta)
-	var pl: Player = world.player
-	var dist = dist_tiles(pl)
-	if pl.dead:
+	if remote:
+		# Ein anderer Spieler steuert dieses Monster – nur Bewegung darstellen
+		step_path(delta, speed)
+		_flip()
+		return
+	# Ziel bestimmen (lokaler Spieler oder andere Spieler)
+	if tgt != null and (not is_instance_valid(tgt) or tgt.dead):
+		tgt = null
 		aggro_on = false
-	elif d.aggro and not aggro_on and dist <= 7 and world.has_los(tile(), pl.tile()):
-		aggro_on = true
-		world.mob_snd(self, "attack", -9.0)
-	if aggro_on and not pl.dead:
+	if d.aggro and not aggro_on:
+		var best = null
+		var bd = 8.0
+		for pl in world.all_players():
+			if pl.dead:
+				continue
+			var dd = dist_tiles(pl)
+			if dd <= 7 and dd < bd and world.has_los(tile(), pl.tile()):
+				best = pl
+				bd = dd
+		if best:
+			tgt = best
+			aggro_on = true
+			world.mob_snd(self, "attack", -9.0)
+	if aggro_on and tgt == null:
+		tgt = world.player if not world.player.dead else null
+		if tgt == null:
+			aggro_on = false
+	if aggro_on and tgt != null:
+		var dist = dist_tiles(tgt)
 		if dist > 14:
 			aggro_on = false
+			tgt = null
 			stop()
-		elif dist <= d.range and world.has_los(tile(), pl.tile()):
-			stop()
-			face_towards(pl.position)
+			world.mp.mob_moved(self)
+		elif dist <= d.range and world.has_los(tile(), tgt.tile()):
+			if not path.is_empty():
+				stop()
+				world.mp.mob_moved(self)
+			face_towards(tgt.position)
 			if attack_t <= 0.0:
 				attack_t = d.delay / 1000.0
-				world.mob_attack(self)
-				var tw = create_tween()
-				var dir = (pl.position - position).normalized() * 6
-				tw.tween_property(sprite, "position", dir, 0.08)
-				tw.tween_property(sprite, "position", Vector2.ZERO, 0.12)
+				attack_visual(tgt)
+				if tgt == world.player:
+					world.mob_attack(self)
+					world.mp.mob_attack_local_notify(self)
+				else:
+					world.mp.mob_attack_remote(self, tgt)
 		elif speed > 0:
 			think_t -= delta
 			if think_t <= 0.0 or path.is_empty():
 				think_t = 0.4
-				go_to(pl.position)
+				go_to(tgt.position)
+				world.mp.mob_moved(self)
 	else:
 		think_t -= delta
 		if think_t <= 0.0 and speed > 0:
@@ -143,11 +175,27 @@ func update(delta: float) -> void:
 				var t = tile() + Vector2i(randi_range(-4, 4), randi_range(-4, 4))
 				if Vector2(t - spawn_tile).length() < 12:
 					go_to(tile_center(t))
+					world.mp.mob_moved(self)
 	step_path(delta, speed)
+	_flip()
+
+
+func _flip() -> void:
 	if facing == 3:
 		sprite.flip_h = true
 	elif facing == 1:
 		sprite.flip_h = false
+
+
+func attack_visual(target) -> void:
+	if target == null or not is_instance_valid(target):
+		return
+	face_towards(target.position)
+	_flip()
+	var tw = create_tween()
+	var dir = (target.position - position).normalized() * 6
+	tw.tween_property(sprite, "position", dir, 0.08)
+	tw.tween_property(sprite, "position", Vector2.ZERO, 0.12)
 
 
 func take_hit(dmg: int, from_player: bool = true) -> void:
@@ -157,6 +205,9 @@ func take_hit(dmg: int, from_player: bool = true) -> void:
 	hurt_flash = 0.12
 	if from_player:
 		aggro_on = true
+		tgt = world.player
+		var me: String = Net.my_id if world.mp.active() else "local"
+		dealers[me] = int(dealers.get(me, 0)) + dmg
 	if has_status("freeze") and dmg > 0:
 		status.erase("freeze")
 	if hp <= 0:

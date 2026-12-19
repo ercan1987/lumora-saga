@@ -22,6 +22,7 @@ var hovered = null
 var autosave_t = 0.0
 var sec_t = 0.0
 var warp_cd = 0.0
+var mp: MP
 
 
 func _ready() -> void:
@@ -37,6 +38,9 @@ func _ready() -> void:
 	camera.position_smoothing_enabled = true
 	camera.position_smoothing_speed = 8.0
 	add_child(camera)
+	mp = MP.new()
+	mp.world = self
+	add_child(mp)
 	Game.level_up.connect(_on_level_up)
 	Game.warp_requested.connect(_on_warp)
 
@@ -54,6 +58,7 @@ func load_map(id: String, from_map: String = "", at: Vector2i = Vector2i(-1, -1)
 	respawns.clear()
 	targeting = {}
 	map_id = id
+	mp.enter_map(id)
 	gen = MapGen.new(id)
 	map_view.setup(gen)
 	astar = AStarGrid2D.new()
@@ -157,6 +162,7 @@ func spawn_mob(id: String, initial: bool = false) -> void:
 	entities.add_child(m)
 	m.setup(id)
 	mobs.append(m)
+	mp.register_mob(m)
 	if not initial and id == "kristallwyrm":
 		Game.msg.emit("Ein Beben geht durch die Höhle... Der Kristallwyrm ist erwacht!", Color(1, 0.6, 0.3))
 		Audio.ui("mob_dragon_spawn", -4.0)
@@ -208,6 +214,7 @@ func _process(delta: float) -> void:
 	if player == null:
 		return
 	player.update(delta)
+	mp.tick(delta)
 	for m in mobs.duplicate():
 		if not is_instance_valid(m):
 			mobs.erase(m)
@@ -570,6 +577,7 @@ func begin_cast(id: String, lv: int, tgt, pos: Vector2) -> void:
 	if ct > 0.05:
 		player.casting = c
 		snd(DB.CAST_SFX[int(s.get("element", 0))], player.position, -2.0, 0.02)
+		mp.send_act("cast", null, {"s": id})
 		float_text(player.position + Vector2(0, -78), s.name, Color(1, 1, 0.8), 0.7)
 	else:
 		finish_cast(c)
@@ -590,6 +598,7 @@ func finish_cast(c: Dictionary) -> void:
 	float_text(player.position + Vector2(0, -80), s.name + "!", Color(1, 1, 0.75), 0.75)
 	var pos: Vector2 = c.pos if tgt == null else tgt.position
 	_skill_sound(id, s, pos)
+	mp.send_act("sk", tgt, {"s": id, "px": pos.x, "py": pos.y})
 	match s.type:
 		"melee", "ranged":
 			_skill_phys_single(id, lv, tgt)
@@ -876,13 +885,14 @@ func _try_status(s: Dictionary, lv: int, m) -> void:
 			return
 		m.status[s.status] = dur
 		snd(s.status, m.position, -2.0, 0.0)
+		mp.mob_status(m, s.status, dur)
 		var names = {"freeze": "Eingefroren!", "stun": "Betäubt!", "poison": "Vergiftet!"}
 		float_text(m.position + Vector2(0, -m.size_px.y - 14), names[s.status], Color(0.7, 0.9, 1), 0.8)
 		m.stop()
 
 
 func _knockback(m, tiles: int, from: Vector2 = Vector2.INF) -> void:
-	if m.dead or m.d.get("mvp", false):
+	if m.dead or m.d.get("mvp", false) or not mp.is_host():
 		return
 	var src = player.position if from == Vector2.INF else from
 	var dir = (m.position - src)
@@ -898,6 +908,7 @@ func _knockback(m, tiles: int, from: Vector2 = Vector2.INF) -> void:
 	m.stop()
 	var tw = m.create_tween()
 	tw.tween_property(m, "position", Actor.tile_center(t), 0.15)
+	tw.tween_callback(func(): mp.mob_moved(m))
 
 
 func _arrow(a: Vector2, b: Vector2, delay: float = 0.0) -> void:
@@ -964,6 +975,7 @@ func magic_damage(m, mod: float, elem: int) -> int:
 
 
 func player_auto_attack(m) -> void:
+	mp.send_act("atk", m)
 	var r = phys_damage(m)
 	snd(swing_snd(), player.position, -3.0)
 	var bow: bool = Game.D.wtype == "bow"
@@ -1020,7 +1032,15 @@ func apply_mob_damage(m, dmg: int, crit: bool, silent: bool = false, double: boo
 			b.color = Color(1, 0.4, 0.2)
 			b.radius = 22
 			b.life = 0.25
-	m.take_hit(dmg)
+	if not mp.is_host():
+		# Ein anderer Spieler ist Host: Treffer melden, Monster stirbt erst auf seine Bestätigung
+		m.hp = max(1, m.hp - dmg)
+		m.hurt_flash = 0.12
+		m.aggro_on = true
+		mp.remote_hit(m, dmg)
+	else:
+		m.take_hit(dmg)
+		mp.mob_hp(m)
 	if Game.D.lifesteal > 0 and dmg > 0:
 		var ls = int(dmg * Game.D.lifesteal / 100.0)
 		if ls > 0:
@@ -1031,13 +1051,27 @@ func apply_mob_damage(m, dmg: int, crit: bool, silent: bool = false, double: boo
 
 
 func _kill(m) -> void:
+	## Nur der Host entscheidet über den Tod eines Monsters.
+	mp.mob_died(m)
+	resolve_kill(m, m.dealers)
+
+
+func resolve_kill(m, dealers: Dictionary) -> void:
 	if player.target == m:
 		player.target = null
 	mob_snd(m, "die", 0.0 if not m.d.get("mvp", false) else 4.0)
-	Game.P.kills = int(Game.P.kills) + 1
 	var md: Dictionary = m.d
-	Game.gain_exp(md.exp, md.jexp)
-	# Drops
+	var share := mp.exp_share(dealers)
+	if share > 0.0:
+		Game.P.kills = int(Game.P.kills) + 1
+		Game.gain_exp(max(1, int(md.exp * share)), max(1, int(md.jexp * share)))
+	if mp.is_host():
+		var delay = 300.0 if md.get("mvp", false) else randf_range(8.0, 16.0)
+		respawns.append({"id": md.id, "t": delay})
+	if not mp.is_top_dealer(dealers):
+		Game.changed.emit()
+		return
+	# Drops (nur für den Spieler mit dem meisten Schaden)
 	for dr in md.drops:
 		if randf() * 100.0 < float(dr[1]):
 			drop_item(dr[0], 1, m.position)
@@ -1048,13 +1082,12 @@ func _kill(m) -> void:
 	if md.get("mvp", false):
 		Game.P.mvp = int(Game.P.mvp) + 1
 		Game.msg.emit("MVP! Du hast den %s besiegt!" % md.name, Color(1, 0.8, 0.2))
+		mp.announce("MVP! %s hat den %s besiegt!" % [Game.P.name, md.name])
 		Audio.jingle("mvp")
 		float_text(player.position + Vector2(0, -90), "MVP!", Color(1, 0.8, 0.2), 2.0)
 		Game.add_item("ore", 5, false)
 		Game.add_item("pot_white", 5, false)
 		FX.make(fx_layer, "levelup", player.position)
-	var delay = 300.0 if md.get("mvp", false) else randf_range(8.0, 16.0)
-	respawns.append({"id": md.id, "t": delay})
 	Game.changed.emit()
 
 
@@ -1157,6 +1190,9 @@ func respawn() -> void:
 
 func _on_level_up(kind: String) -> void:
 	Audio.jingle("levelup" if kind == "base" else "jobup")
+	if mp.active():
+		Net.send(mp.map_ch, "lvl", {})
+		mp.retrack()
 	if player:
 		var f = FX.make(fx_layer, "levelup", player.position)
 		f.life = 1.4
@@ -1178,3 +1214,15 @@ var dialogs = Dialogs.new()
 
 func talk(npc: NPC) -> void:
 	dialogs.start(npc.npc_id, self, ui)
+
+
+func all_players() -> Array:
+	var out: Array = [player]
+	for r in mp.remotes.values():
+		if is_instance_valid(r):
+			out.append(r)
+	return out
+
+
+func player_say(text: String) -> void:
+	player.say(text)

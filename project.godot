@@ -16,6 +16,7 @@ boot_splash/show_image=false
 DB="*res://scripts/data.gd"
 Game="*res://scripts/game.gd"
 Audio="*res://scripts/audio.gd"
+Net="*res://scripts/net.gd"
 
 [display]
 

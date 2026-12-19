@@ -1,32 +1,74 @@
 extends Node
-## Startet Titelbildschirm, danach Welt + Oberfläche.
+## Startet Titelbildschirm, danach Welt + Oberfläche; meldet den Charakter online an.
 
 var title: Control
+var world: World
+var ui
 
 
 func _ready() -> void:
-	var cl = CanvasLayer.new()
+	var cl := CanvasLayer.new()
 	add_child(cl)
 	title = load("res://scripts/title.gd").new()
 	cl.add_child(title)
 	title.start_game.connect(_start)
-	for a in ["autotest", "autotest2"]:
+	Audio.preload_all()
+	for a in ["autotest", "autotest2", "autotest_mp"]:
 		if ("--" + a) in OS.get_cmdline_user_args() and ResourceLoader.exists("res://tools/%s.gd" % a):
 			add_child(load("res://tools/%s.gd" % a).new())
 
 
 func _start() -> void:
 	title.get_parent().queue_free()
-	var world = World.new()
+	world = World.new()
 	add_child(world)
-	var ui = load("res://scripts/ui.gd").new()
+	ui = load("res://scripts/ui.gd").new()
 	add_child(ui)
 	ui.world = world
 	world.ui = ui
+	Net.start()
+	if Net.online and str(Game.P.get("net_id", "")) != "":
+		Net.my_id = str(Game.P.net_id)
+		Net.secret = str(Game.P.net_secret)
 	world.load_map(Game.P.map)
+	if Net.online:
+		if Net.my_id != "":
+			world.mp.login_done()
+			Game.msg.emit("Online verbunden.", Color(0.6, 1, 0.7))
+		else:
+			_register(str(Game.P.name))
+	else:
+		Game.msg.emit("Offline-Modus (Online-Spiel nur im Browser).", Color(0.7, 0.7, 0.8))
 	if int(Game.P.tut) == 0:
 		Game.P.tut = 1
 		Game.msg.emit("Willkommen in Lumora, %s!" % Game.P.name, Color(1, 0.9, 0.5))
 		Game.msg.emit("Tippe zum Laufen und auf Monster zum Angreifen. Sprich mit den NPCs auf dem Platz.", Color(0.85, 0.9, 1))
 		Game.msg.emit("Die Lumora-Wiesen liegen östlich (Portal rechts).", Color(0.85, 0.9, 1))
-		ui.dialog("Willkommen!", "Du bist ein Novize in der Stadt Lumora.\n\n• Tippen/Klicken: laufen, angreifen, sprechen, aufheben\n• Status (C), Items (I), Ausrüstung (E), Skills (K)\n• 1–9: Hotbar · X: Sitzen\n\nZiel: Job-Level 10 und Grundausbildung Lv 9 erreichen, dann bei Jobmeisterin Elva einen Beruf wählen.\nDie Wiesen liegen östlich der Stadt.", [], func(_k): ui.close_dialog())
+		ui.dialog("Willkommen!", "Du bist ein Novize in der Stadt Lumora.\n\n• Tippen/Klicken: laufen, angreifen, sprechen, aufheben\n• Status (C), Items (I), Ausrüstung (E), Skills (K), Sozial (G)\n• 1–9: Hotbar · X: Sitzen · Enter: Chat\n\nZiel: Job-Level 10 und Grundausbildung Lv 9 erreichen, dann bei Jobmeisterin Elva einen Beruf wählen.\nAndere Spieler siehst du automatisch, wenn sie auf derselben Karte sind.", [], func(_k): ui.close_dialog())
+
+
+func _register(name: String) -> void:
+	var secret := Net.new_secret()
+	var data: Dictionary = Game.P.duplicate(true)
+	data.erase("net_secret")
+	Net.rpc_call("lumora_register", {"p_name": name, "p_secret": secret, "p_data": data}, func(id, err):
+		if err != null:
+			var e := str(err)
+			if e.contains("name_taken") or e.contains("bad_name"):
+				ui.ask_text("Name vergeben", "Der Name »%s« ist online schon vergeben oder ungültig. Bitte wähle einen anderen (2–16 Zeichen):" % name, name + "2", func(n):
+					if n != "":
+						_register(n))
+			else:
+				Game.msg.emit("Online-Anmeldung fehlgeschlagen – du spielst offline weiter.", Color(1, 0.6, 0.5))
+			return
+		Game.P.name = name
+		Game.P.net_id = str(id)
+		Game.P.net_secret = secret
+		Net.my_id = str(id)
+		Net.secret = secret
+		Game.save_game()
+		world.player.name_label.text = name
+		world.mp.login_done()
+		world._store_pos()
+		world.load_map(world.map_id, "", world.player.tile())
+		Game.msg.emit("Online angemeldet als %s." % name, Color(0.6, 1, 0.7)))

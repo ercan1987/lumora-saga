@@ -21,6 +21,13 @@ var shop_title = ""
 var dialog_cb: Callable
 var mini_tex: ImageTexture
 var card_mode = -1
+var chat_input: LineEdit
+var chat_chan := "local"
+var chan_btn: Button
+var last_whisper := ""
+var social_tab := "party"
+var ranking: Array = []
+const CHAN_NAMES := {"local": "Lokal", "party": "Gruppe", "guild": "Gilde", "all": "Alle"}
 var _hot_t = 0.0
 var _rotate_hint: PanelContainer
 
@@ -34,7 +41,6 @@ func _ready() -> void:
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.theme = theme
 	add_child(root)
-	root.size = root.get_viewport_rect().size
 	_build_info()
 	_build_minimap()
 	_build_log()
@@ -199,7 +205,7 @@ func _win(key: String, title: String, pos: Vector2, closable: bool = true) -> Wi
 
 
 func toggle(key: String) -> void:
-	var builders = {"status": _open_status, "inv": _open_inv, "equip": _open_equip, "skills": _open_skills, "menu": _open_menu}
+	var builders = {"status": _open_status, "inv": _open_inv, "equip": _open_equip, "skills": _open_skills, "menu": _open_menu, "social": _open_social}
 	if wins.has(key) and wins[key].visible:
 		wins[key].visible = false
 		Audio.ui("ui_close", -6.0)
@@ -321,6 +327,9 @@ func _draw_minimap() -> void:
 	for m in world.mobs:
 		if m.d.get("mvp", false) and not m.dead:
 			minimap.draw_circle(off + m.position / 32.0 * sc, 3.5, Color(1, 0.6, 0.1))
+	for rp in world.mp.remotes.values():
+		if is_instance_valid(rp):
+			minimap.draw_circle(off + rp.position / 32.0 * sc, 3.0, Color(0.3, 1, 0.5) if rp.in_party else Color(0.4, 0.7, 1))
 	if world.player:
 		var pp: Vector2 = off + world.player.position / 32.0 * sc
 		minimap.draw_circle(pp, 3.5, Color(1, 1, 1))
@@ -348,7 +357,7 @@ func _build_log() -> void:
 	var p = PanelContainer.new()
 	var sb = _sb(Color(0.05, 0.07, 0.15, 0.55), Color(0.3, 0.35, 0.55, 0.6), 6, 1, 6)
 	p.add_theme_stylebox_override("panel", sb)
-	_anchor(p, Control.PRESET_BOTTOM_LEFT, Vector2(6, -126), Vector2(340, 120))
+	_anchor(p, Control.PRESET_BOTTOM_LEFT, Vector2(6, -158), Vector2(340, 120))
 	p.custom_minimum_size = Vector2(340, 120)
 	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(p)
@@ -358,6 +367,18 @@ func _build_log() -> void:
 	log_box.add_theme_font_size_override("normal_font_size", 12)
 	log_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	p.add_child(log_box)
+	var row = HBoxContainer.new()
+	_anchor(row, Control.PRESET_BOTTOM_LEFT, Vector2(6, -34), Vector2(340, 30))
+	root.add_child(row)
+	chan_btn = _btn("Lokal", func(): _cycle_chan(), 64)
+	row.add_child(chan_btn)
+	chat_input = LineEdit.new()
+	chat_input.placeholder_text = "Nachricht (Enter) · /w Name · /p · /g · /a"
+	chat_input.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	chat_input.max_length = 120
+	chat_input.add_theme_font_size_override("font_size", 12)
+	chat_input.text_submitted.connect(_chat_submit)
+	row.add_child(chat_input)
 
 
 func _on_msg(text: String, col: Color) -> void:
@@ -473,10 +494,10 @@ func _redraw_hot() -> void:
 # ---------------------------------------------------------------- Menüleiste
 func _build_menu() -> void:
 	var v = VBoxContainer.new()
-	_anchor(v, Control.PRESET_BOTTOM_RIGHT, Vector2(-96, -236), Vector2(90, 230))
+	_anchor(v, Control.PRESET_BOTTOM_RIGHT, Vector2(-96, -273), Vector2(90, 267))
 	v.add_theme_constant_override("separation", 3)
 	root.add_child(v)
-	for e in [["Status (C)", "status"], ["Items (I)", "inv"], ["Ausrüst. (E)", "equip"], ["Skills (K)", "skills"]]:
+	for e in [["Status (C)", "status"], ["Items (I)", "inv"], ["Ausrüst. (E)", "equip"], ["Skills (K)", "skills"], ["Sozial (G)", "social"]]:
 		var key: String = e[1]
 		var b = _btn(e[0], func(): toggle(key), 90)
 		b.custom_minimum_size.y = 34
@@ -530,7 +551,12 @@ func _unhandled_input(ev: InputEvent) -> void:
 	if ev is InputEventKey and ev.pressed and not ev.echo:
 		if get_viewport().gui_get_focus_owner() is LineEdit:
 			return
+		if ev.keycode == KEY_ENTER or ev.keycode == KEY_KP_ENTER:
+			chat_input.grab_focus()
+			get_viewport().set_input_as_handled()
+			return
 		match ev.keycode:
+			KEY_G, KEY_O: toggle("social")
 			KEY_C, KEY_A: toggle("status")
 			KEY_I: toggle("inv")
 			KEY_E, KEY_Q: toggle("equip")
@@ -836,6 +862,10 @@ func _open_menu() -> void:
 		Game.save_game()
 		Game.msg.emit("Spiel gespeichert.", Color(0.7, 1, 0.7)), 240))
 	w.body.add_child(_btn("Steuerung & Hilfe", func(): _help(), 240))
+	if str(Game.P.get("net_id", "")) != "":
+		w.body.add_child(_btn("Konto-Code kopieren", func():
+			Net.copy_text(account_code())
+			dialog("Konto-Code", "Dein Konto-Code wurde kopiert:\n\n%s\n\nDamit lädst du deinen Charakter auf einem anderen Gerät (Titelbildschirm › Mit Konto-Code laden). Gib ihn niemandem weiter!" % account_code(), [], func(_k): close_dialog()), 240))
 	w.body.add_child(_lbl("Klang", 14, Color(0.2, 0.25, 0.55)))
 	for e in [["Gesamt", "master"], ["Musik", "music"], ["Effekte", "sfx"], ["Umgebung", "amb"]]:
 		var row = HBoxContainer.new()
@@ -1093,3 +1123,315 @@ func _refine(en: Dictionary, gold: int) -> void:
 		world.player.refresh_look()
 	Game.calc()
 	open_refine()
+
+
+# ---------------------------------------------------------------- Chat
+func chat_line(text: String, col: Color) -> void:
+	_on_msg(text, col)
+
+
+func _cycle_chan() -> void:
+	var order := ["local", "party", "guild", "all"]
+	chat_chan = order[(order.find(chat_chan) + 1) % order.size()]
+	chan_btn.text = CHAN_NAMES[chat_chan]
+
+
+func _chat_submit(text: String) -> void:
+	chat_input.text = ""
+	chat_input.release_focus()
+	text = text.strip_edges()
+	if text == "":
+		return
+	if text.begins_with("/"):
+		var parts := text.split(" ", false, 2)
+		var cmd := parts[0].to_lower()
+		match cmd:
+			"/w":
+				if parts.size() >= 3:
+					world.mp.whisper(parts[1], parts[2])
+				return
+			"/r":
+				if last_whisper != "" and parts.size() >= 2:
+					world.mp.whisper(last_whisper, text.substr(3))
+				return
+			"/p":
+				world.mp.say(text.substr(3), "party")
+				return
+			"/g":
+				world.mp.say(text.substr(3), "guild")
+				return
+			"/a":
+				world.mp.say(text.substr(3), "all")
+				return
+			"/l":
+				world.mp.say(text.substr(3), "local")
+				return
+			"/invite":
+				if parts.size() >= 2:
+					invite("party", parts[1])
+				return
+			"/ginvite":
+				if parts.size() >= 2:
+					invite("guild", parts[1])
+				return
+		Game.msg.emit("Befehle: /w Name Text · /r Text · /p · /g · /a · /invite Name · /ginvite Name", Color(0.8, 0.8, 0.9))
+		return
+	world.mp.say(text, chat_chan)
+
+
+func account_code() -> String:
+	return Marshalls.utf8_to_base64(JSON.stringify({"i": Game.P.get("net_id", ""), "s": Game.P.get("net_secret", "")}))
+
+
+# ---------------------------------------------------------------- Sozial
+func refresh_social() -> void:
+	if wins.has("social") and wins.social.visible:
+		_open_social()
+
+
+func _net_err(err) -> String:
+	var e := str(err)
+	var map := {"name_taken": "Name ist schon vergeben.", "already_member": "Bereits Mitglied einer Gruppe/Gilde.",
+		"unknown_player": "Spieler nicht gefunden.", "target_busy": "Der Spieler ist schon in einer Gruppe/Gilde.",
+		"not_member": "Du bist nicht Mitglied.", "not_leader": "Nur der Anführer darf das.", "full": "Die Gruppe/Gilde ist voll.",
+		"bad_name": "Ungültiger Name (2–20 Zeichen).", "offline": "Keine Verbindung.", "auth_failed": "Anmeldung fehlgeschlagen."}
+	for k in map:
+		if e.contains(k):
+			return map[k]
+	return "Fehler: " + e
+
+
+func _auth() -> Dictionary:
+	return {"p_id": Net.my_id, "p_secret": Net.secret}
+
+
+func invite(kind: String, name: String) -> void:
+	if not world.mp.active():
+		Game.msg.emit("Offline.", Color(1, 0.6, 0.5))
+		return
+	var a := _auth()
+	a["p_kind"] = kind
+	a["p_target_name"] = name
+	Net.rpc_call("lumora_invite", a, func(data, err):
+		if err != null:
+			Game.msg.emit(_net_err(err), Color(1, 0.6, 0.5))
+			Audio.ui("ui_error", -4.0)
+			return
+		world.mp.notify_invite(str(data))
+		Game.msg.emit("Einladung an %s gesendet." % name, Color(0.7, 1, 0.8)))
+
+
+func show_invite(inv: Dictionary) -> void:
+	var kind := "Gruppe" if str(inv.get("kind", "")) == "party" else "Gilde"
+	dialog("Einladung", "%s lädt dich in die %s »%s« ein." % [inv.get("from", "?"), kind, inv.get("group", "?")], ["Annehmen", "Ablehnen"], func(k):
+		close_dialog()
+		var a := _auth()
+		a["p_invite"] = str(inv.id)
+		a["p_accept"] = k == 0
+		Net.rpc_call("lumora_answer_invite", a, func(_d, err):
+			if err != null:
+				Game.msg.emit(_net_err(err), Color(1, 0.6, 0.5))
+				return
+			if k == 0:
+				Audio.ui("party_invite", -2.0)
+				world.mp.refresh_group(func(): world.mp.notify_group_change("p" if str(inv.kind) == "party" else "g"))))
+
+
+func _group_action(fn: String, args: Dictionary, ok_msg: String, kind: String) -> void:
+	var a := _auth()
+	a.merge(args)
+	Net.rpc_call(fn, a, func(_d, err):
+		if err != null:
+			Game.msg.emit(_net_err(err), Color(1, 0.6, 0.5))
+			Audio.ui("ui_error", -4.0)
+			return
+		if ok_msg != "":
+			Game.msg.emit(ok_msg, Color(0.7, 1, 0.8))
+		world.mp.notify_group_change(kind)
+		world.mp.refresh_group(func(): world.mp.notify_group_change(kind)))
+
+
+func _member_rows(v: VBoxContainer, members: Array, online: Dictionary, leader: String, kind: String, can_kick: bool) -> void:
+	for mem in members:
+		var row := HBoxContainer.new()
+		v.add_child(row)
+		var on: bool = online.has(str(mem.id))
+		var dot := _lbl("●", 12, Color(0.2, 0.8, 0.3) if on else Color(0.6, 0.6, 0.65))
+		row.add_child(dot)
+		var job: String = DB.JOBS.get(str(mem.job), DB.JOBS.novice).name
+		var txt := "%s%s  Lv %d %s" % [mem.name, " ★" if str(mem.id) == leader else "", int(mem.blv), job]
+		if on and online[str(mem.id)].has("map"):
+			txt += "  · " + str(DB.MAPS.get(str(online[str(mem.id)].map), {"name": "?"}).name)
+		var l := _lbl(txt, 12)
+		l.custom_minimum_size.x = 300
+		row.add_child(l)
+		if kind == "p" and on:
+			var o: Dictionary = online[str(mem.id)]
+			var bar := ProgressBar.new()
+			bar.custom_minimum_size = Vector2(70, 12)
+			bar.max_value = max(1, int(o.get("maxhp", 1)))
+			bar.value = int(o.get("hp", 0))
+			bar.show_percentage = false
+			row.add_child(bar)
+		if can_kick and str(mem.id) != Net.my_id:
+			var mid := str(mem.id)
+			row.add_child(_btn("×", func(): _group_action("lumora_kick", {"p_kind": "guild" if kind == "g" else "party", "p_target": mid}, "Entfernt.", kind)))
+
+
+func _open_social() -> void:
+	var w := _win("social", "Sozial", Vector2(240, 40))
+	w.clear()
+	var mp = world.mp
+	if not mp.active():
+		w.body.add_child(_lbl("Offline – der Online-Modus ist im Browser auf der Spielseite verfügbar.", 12, Color(0.5, 0.3, 0.2)))
+		if not w.visible:
+			_show(w)
+		return
+	w.body.add_child(_lbl("Online: %d Spieler" % mp.global_members.size(), 12, Color(0.2, 0.5, 0.3)))
+	var tabs := HBoxContainer.new()
+	w.body.add_child(tabs)
+	for t in [["Gruppe", "party"], ["Gilde", "guild"], ["Online", "online"], ["Rangliste", "rank"]]:
+		var tt: String = t[1]
+		var b := _btn(t[0], func():
+			social_tab = tt
+			if tt == "rank":
+				Net.rpc_call("lumora_ranking", {}, func(d, _e):
+					ranking = d if d is Array else []
+					_open_social())
+			_open_social())
+		if social_tab == tt:
+			b.add_theme_stylebox_override("normal", _sb(Color(0.65, 0.75, 0.95), Color(0.3, 0.4, 0.75), 4, 1, 6))
+		tabs.add_child(b)
+	var sc := ScrollContainer.new()
+	sc.custom_minimum_size = Vector2(470, 250)
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	w.body.add_child(sc)
+	var v := VBoxContainer.new()
+	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sc.add_child(v)
+	var g: Dictionary = mp.group
+	match social_tab:
+		"party":
+			if not (g.get("party") is Dictionary):
+				v.add_child(_lbl("Du bist in keiner Gruppe. In einer Gruppe wird die EXP gleichmäßig geteilt (max. 15 Level Unterschied).", 12))
+				var row := HBoxContainer.new()
+				v.add_child(row)
+				var le := LineEdit.new()
+				le.placeholder_text = "Gruppenname"
+				le.custom_minimum_size.x = 200
+				le.max_length = 20
+				row.add_child(le)
+				row.add_child(_btn("Gruppe gründen", func(): _group_action("lumora_create_group", {"p_kind": "party", "p_name": le.text, "p_emblem": 0}, "Gruppe gegründet.", "p")))
+			else:
+				var party: Dictionary = g.party
+				v.add_child(_lbl("Gruppe »%s«" % party.name, 14, Color(0.2, 0.5, 0.3)))
+				var lead := str(party.leader_id) == Net.my_id
+				_member_rows(v, g.get("party_members", []), mp.party_members_online, str(party.leader_id), "p", lead)
+				_invite_row(v, "party")
+				v.add_child(_btn("Gruppe verlassen", func(): _group_action("lumora_leave_group", {"p_kind": "party"}, "Du hast die Gruppe verlassen.", "p")))
+		"guild":
+			if not (g.get("guild") is Dictionary):
+				v.add_child(_lbl("Du bist in keiner Gilde. Eine Gilde zu gründen kostet 10.000 Gold.", 12))
+				var row2 := HBoxContainer.new()
+				v.add_child(row2)
+				var le2 := LineEdit.new()
+				le2.placeholder_text = "Gildenname"
+				le2.custom_minimum_size.x = 200
+				le2.max_length = 20
+				row2.add_child(le2)
+				row2.add_child(_btn("Gilde gründen", func():
+					if int(Game.P.gold) < 10000:
+						Game.msg.emit("Dafür brauchst du 10.000 Gold.", Color(1, 0.6, 0.5))
+						Audio.ui("ui_error", -4.0)
+						return
+					var a := _auth()
+					a.merge({"p_kind": "guild", "p_name": le2.text, "p_emblem": randi() % 8})
+					Net.rpc_call("lumora_create_group", a, func(_d, err):
+						if err != null:
+							Game.msg.emit(_net_err(err), Color(1, 0.6, 0.5))
+							return
+						Game.P.gold = int(Game.P.gold) - 10000
+						Audio.jingle("jobup")
+						Game.msg.emit("Gilde »%s« gegründet!" % le2.text, Color(0.8, 0.8, 1))
+						mp.refresh_group())))
+			else:
+				var guild: Dictionary = g.guild
+				var master := str(guild.master_id) == Net.my_id
+				v.add_child(_lbl("Gilde »%s«" % guild.name, 14, Color(0.3, 0.3, 0.7)))
+				if master:
+					var nrow := HBoxContainer.new()
+					v.add_child(nrow)
+					var ne := LineEdit.new()
+					ne.text = str(guild.get("notice", ""))
+					ne.placeholder_text = "Mitteilung an die Gilde"
+					ne.custom_minimum_size.x = 330
+					ne.max_length = 200
+					nrow.add_child(ne)
+					nrow.add_child(_btn("Speichern", func(): _group_action("lumora_guild_notice", {"p_notice": ne.text}, "Mitteilung gespeichert.", "g")))
+				elif str(guild.get("notice", "")) != "":
+					var nl := _lbl("Mitteilung: " + str(guild.notice), 12, Color(0.35, 0.3, 0.5))
+					nl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+					nl.custom_minimum_size.x = 440
+					v.add_child(nl)
+				_member_rows(v, g.get("guild_members", []), mp.guild_members_online, str(guild.master_id), "g", master)
+				_invite_row(v, "guild")
+				v.add_child(_btn("Gilde verlassen", func(): _group_action("lumora_leave_group", {"p_kind": "guild"}, "Du hast die Gilde verlassen.", "g")))
+		"online":
+			var ids: Array = mp.global_members.keys()
+			ids.sort_custom(func(a, b): return int(mp.global_members[a].get("blv", 1)) > int(mp.global_members[b].get("blv", 1)))
+			for id in ids:
+				var inf: Dictionary = mp.global_members[id]
+				var row3 := HBoxContainer.new()
+				v.add_child(row3)
+				var job2: String = DB.JOBS.get(str(inf.get("job", "novice")), DB.JOBS.novice).name
+				var l3 := _lbl("%s  Lv %d %s  · %s" % [inf.get("name", "?"), int(inf.get("blv", 1)), job2, DB.MAPS.get(str(inf.get("map", "")), {"name": "?"}).name], 12)
+				l3.custom_minimum_size.x = 300
+				row3.add_child(l3)
+				if str(id) != Net.my_id:
+					var nm := str(inf.get("name", ""))
+					row3.add_child(_btn("Flüstern", func():
+						chat_input.text = "/w %s " % nm
+						chat_input.grab_focus()
+						chat_input.caret_column = chat_input.text.length()))
+					row3.add_child(_btn("Einladen", func(): invite("party", nm)))
+		"rank":
+			if ranking.is_empty():
+				v.add_child(_lbl("Lade Rangliste…", 12))
+			for i in ranking.size():
+				var e: Dictionary = ranking[i]
+				var job3: String = DB.JOBS.get(str(e.get("job", "novice")), DB.JOBS.novice).name
+				var gtxt := ("  [" + str(e.guild) + "]") if e.get("guild") != null else ""
+				v.add_child(_lbl("%d. %s  Lv %d %s%s" % [i + 1, e.get("name", "?"), int(e.get("blv", 1)), job3, gtxt], 13))
+	if not w.visible:
+		_show(w)
+
+
+func _invite_row(v: VBoxContainer, kind: String) -> void:
+	var row := HBoxContainer.new()
+	v.add_child(row)
+	var le := LineEdit.new()
+	le.placeholder_text = "Spielername"
+	le.custom_minimum_size.x = 200
+	row.add_child(le)
+	row.add_child(_btn("Einladen", func(): invite(kind, le.text.strip_edges())))
+
+
+func ask_text(title: String, text: String, initial: String, cb: Callable) -> void:
+	var w := _win("ask", title, Vector2(300, 150), false)
+	w.title_lbl.text = title
+	w.clear()
+	var l := _lbl(text, 13)
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.custom_minimum_size.x = 340
+	w.body.add_child(l)
+	var le := LineEdit.new()
+	le.text = initial
+	le.max_length = 16
+	w.body.add_child(le)
+	var ok := func():
+		w.visible = false
+		cb.call(le.text.strip_edges())
+	le.text_submitted.connect(func(_t): ok.call())
+	w.body.add_child(_btn("OK", ok))
+	_show(w)
+	le.grab_focus()
