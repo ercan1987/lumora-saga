@@ -14,7 +14,11 @@ var P = {}        # gespeicherter Zustand
 var D = {}        # abgeleitete Werte
 var buffs = {}    # id -> {until, vals, name}
 var status = {}   # poison/freeze/stun -> until
-var barrier = 0   # Lichtschild-HP
+var barrier = 0
+var exp_mult = 1.0      # Cheat: EXP-Boost
+var exp_until = 0.0
+var god = false        # Cheat: unverwundbar
+var weight_bonus = 0   # Cheat: Tragkraft   # Lichtschild-HP
 
 
 func _ready() -> void:
@@ -197,7 +201,7 @@ func calc() -> void:
 		rng = 2
 	D["range"] = rng
 	D["move"] = 150.0 * (1.0 + bonus.get("move", 0) / 100.0)
-	D["maxweight"] = 2000 + s.str * 30 + 200 * skill_lv("mc_enlarge")
+	D["maxweight"] = 2000 + s.str * 30 + 200 * skill_lv("mc_enlarge") + weight_bonus
 	D["weight"] = calc_weight()
 	D["dmg_pct"] = bonus.get("dmg", 0)
 	D["lifesteal"] = bonus.get("lifesteal", 0)
@@ -241,7 +245,16 @@ func job_need() -> int:
 	return DB.job_need(int(P.jlv), int(job().tier))
 
 
+func exp_boost() -> float:
+	if exp_mult > 1.0 and now() < exp_until:
+		return exp_mult
+	return 1.0
+
+
 func gain_exp(b: int, j: int) -> void:
+	var mult := exp_boost()
+	b = int(b * mult)
+	j = int(j * mult)
 	if int(P.blv) < 99:
 		P.bexp = int(P.bexp) + b
 	if int(P.jlv) < int(job().job_max):
@@ -574,3 +587,25 @@ func apply_data(data) -> bool:
 func delete_save() -> void:
 	if has_save():
 		DirAccess.remove_absolute(SAVE_PATH)
+
+
+# ---------------------------------------------------------------- Cheats (Testmodus)
+func cheat_base_levels(n: int) -> void:
+	for i in n:
+		if int(P.blv) >= 99:
+			break
+		var keep = exp_mult
+		exp_mult = 1.0
+		gain_exp(max(0, base_need() - int(P.bexp)), 0)
+		exp_mult = keep
+
+
+func cheat_job_levels(n: int) -> void:
+	for i in n:
+		if int(P.jlv) >= int(job().job_max):
+			break
+		var need = max(0, job_need() - int(P.jexp))
+		var keep = exp_mult
+		exp_mult = 1.0
+		gain_exp(0, need)
+		exp_mult = keep

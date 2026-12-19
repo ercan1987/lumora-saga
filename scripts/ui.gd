@@ -890,6 +890,7 @@ func _open_menu() -> void:
 	mute.button_pressed = Audio.muted
 	mute.toggled.connect(func(_on): Audio.toggle_mute())
 	w.body.add_child(mute)
+	w.body.add_child(_btn("Cheats (Testmodus)", func(): _open_cheats(), 240))
 	w.body.add_child(_btn("Zum Titelbildschirm", func():
 		world._store_pos()
 		Game.save_game()
@@ -1435,3 +1436,125 @@ func ask_text(title: String, text: String, initial: String, cb: Callable) -> voi
 	w.body.add_child(_btn("OK", ok))
 	_show(w)
 	le.grab_focus()
+
+
+# ---------------------------------------------------------------- Cheats
+func _cheat_msg(t: String) -> void:
+	Game.msg.emit("[Cheat] " + t, Color(1, 0.6, 1))
+	Audio.ui("ui_learn", -4.0)
+
+
+func _open_cheats() -> void:
+	var w := _win("cheats", "Cheats (Testmodus)", Vector2(300, 30))
+	w.clear()
+	var boost := Game.exp_boost()
+	var left: int = max(0, int(Game.exp_until - Game.now()))
+	w.body.add_child(_lbl("EXP-Boost aktiv: x%d (noch %d:%02d min)" % [int(boost), left / 60, left % 60] if boost > 1.0 else "Kein EXP-Boost aktiv", 12, Color(0.5, 0.2, 0.6)))
+	var sections := [
+		["EXP-Boost-Packs (30 Min.)", [
+			["x2", func(): _boost(2.0)], ["x5", func(): _boost(5.0)], ["x10", func(): _boost(10.0)],
+			["x50", func(): _boost(50.0)], ["x100", func(): _boost(100.0)], ["Aus", func(): _boost(1.0)]]],
+		["Level", [
+			["+1 Base", func(): _lv(1, 0)], ["+10 Base", func(): _lv(10, 0)], ["Base 99", func(): _lv(98, 0)],
+			["+1 Job", func(): _lv(0, 1)], ["+10 Job", func(): _lv(0, 10)], ["Job max", func(): _lv(0, 49)]]],
+		["Punkte & Gold", [
+			["+50 Status", func():
+				Game.P.spoints = int(Game.P.spoints) + 50
+				Game.calc()
+				_cheat_msg("+50 Statuspunkte")],
+			["+10 Skill", func():
+				Game.P.skpoints = int(Game.P.skpoints) + 10
+				Game.calc()
+				_cheat_msg("+10 Skillpunkte")],
+			["+100.000 Gold", func():
+				Game.P.gold = int(Game.P.gold) + 100000
+				Game.changed.emit()
+				Audio.ui("ui_coin", -3.0)
+				_cheat_msg("+100.000 Gold")],
+			["Tragkraft +10.000", func():
+				Game.weight_bonus += 10000
+				Game.calc()
+				_cheat_msg("Tragkraft +10.000")],
+			["Grundausb. 9", func():
+				Game.P.skills["nv_basic"] = 9
+				Game.calc()
+				_cheat_msg("Grundausbildung auf Lv 9")]]],
+		["Items", [
+			["Tränke-Paket", func(): _items([["pot_white", 30], ["pot_yellow", 30], ["pot_blue", 20], ["pot_green", 10], ["wing_return", 10], ["feather_tp", 20]], "Tränke-Paket")],
+			["Erz x20", func(): _items([["ore", 20]], "20 Lumenerz")],
+			["Alle Waffen", func(): _items(_all_of("weapon"), "Alle Waffen")],
+			["Alle Rüstungen", func(): _items(_all_of("armor"), "Alle Rüstungen")],
+			["Alle Karten", func():
+				var l: Array = []
+				for m in DB.CARDS:
+					l.append(["card_" + m, 1])
+				_items(l, "Alle Karten")]]],
+		["Zustand", [
+			["Voll heilen", func():
+				Game.P.hp = Game.D.maxhp
+				Game.P.sp = Game.D.maxsp
+				Game.status.clear()
+				Game.changed.emit()
+				Audio.ui("heal", -3.0)
+				_cheat_msg("Voll geheilt")],
+			["Unverwundbar: " + ("AN" if Game.god else "AUS"), func():
+				Game.god = not Game.god
+				_cheat_msg("Unverwundbar " + ("an" if Game.god else "aus"))
+				_open_cheats()]]],
+	]
+	for sec in sections:
+		w.body.add_child(_lbl(sec[0], 13, Color(0.2, 0.25, 0.55)))
+		var g := GridContainer.new()
+		g.columns = 3
+		w.body.add_child(g)
+		for b in sec[1]:
+			var bt := _btn(b[0], b[1], 130)
+			g.add_child(bt)
+	w.body.add_child(_lbl("Teleport", 13, Color(0.2, 0.25, 0.55)))
+	var tg := GridContainer.new()
+	tg.columns = 3
+	w.body.add_child(tg)
+	for mid in DB.MAPS:
+		var m: String = mid
+		tg.add_child(_btn(DB.MAPS[m].name, func():
+			if not Game.P.seen_maps.has(m):
+				Game.P.seen_maps.append(m)
+			Audio.ui("wing", -3.0)
+			world.call_deferred("load_map", m, DB.MAPS[m].exits[0].to)
+			w.visible = false, 130))
+	if not w.visible:
+		_show(w)
+	else:
+		w.reset_size()
+
+
+func _boost(mult: float) -> void:
+	Game.exp_mult = mult
+	Game.exp_until = Game.now() + 1800.0
+	_cheat_msg("EXP-Boost x%d für 30 Minuten" % int(mult) if mult > 1.0 else "EXP-Boost aus")
+	_open_cheats()
+
+
+func _lv(b: int, j: int) -> void:
+	if b > 0:
+		Game.cheat_base_levels(b)
+	if j > 0:
+		Game.cheat_job_levels(j)
+	_cheat_msg("Base Lv %d · Job Lv %d" % [Game.P.blv, Game.P.jlv])
+	_open_cheats()
+
+
+func _items(list: Array, label: String) -> void:
+	for e in list:
+		Game.add_item(e[0], e[1], false)
+	Game.calc()
+	Audio.ui("pickup", -3.0)
+	_cheat_msg(label + " erhalten")
+
+
+func _all_of(kind: String) -> Array:
+	var out: Array = []
+	for id in DB.ITEMS:
+		if DB.ITEMS[id].type == kind:
+			out.append([id, 1])
+	return out

@@ -1094,6 +1094,10 @@ func resolve_kill(m, dealers: Dictionary) -> void:
 func mob_attack(m) -> void:
 	if player.dead:
 		return
+	if Game.god:
+		mob_snd(m, "attack", -3.0)
+		float_text(player.position + Vector2(0, -60), "0", Color(0.8, 0.8, 1))
+		return
 	var md: Dictionary = m.d
 	mob_snd(m, "attack", -3.0)
 	if md.get("ranged", false) or md.range > 1:
