@@ -13,7 +13,7 @@ func _ready() -> void:
 	cl.add_child(title)
 	title.start_game.connect(_start)
 	Audio.preload_all()
-	for a in ["autotest", "autotest2", "autotest_mp", "autotest_cheat"]:
+	for a in ["autotest", "autotest2", "autotest_mp", "autotest_cheat", "autotest3d", "autotest_ui", "shot_title"]:
 		if ("--" + a) in OS.get_cmdline_user_args() and ResourceLoader.exists("res://tools/%s.gd" % a):
 			add_child(load("res://tools/%s.gd" % a).new())
 
@@ -26,6 +26,11 @@ func _start() -> void:
 	add_child(ui)
 	ui.world = world
 	world.ui = ui
+	var v3 := View3D.new()
+	v3.world = world
+	add_child(v3)
+	world.view3d = v3
+	world.visible = false
 	Net.start()
 	if Net.online and str(Game.P.get("net_id", "")) != "":
 		Net.my_id = str(Game.P.net_id)

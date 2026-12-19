@@ -26,7 +26,8 @@ func _layer(p: String) -> Sprite2D:
 	s.hframes = COLS
 	s.vframes = 3
 	s.centered = true
-	s.offset = Vector2(0, -26)
+	s.offset = Vector2(0, -50)
+	s.scale = Vector2(0.54, 0.54)
 	add_child(s)
 	return s
 

@@ -13,12 +13,19 @@ var to = Vector2.ZERO
 var radius = 32.0
 var size = 1.0
 var on_arrive: Callable
+var h = 0.0        # Höhe über dem Boden (px)
+var from_h = 0.0
+var to_h = 0.0
 
 
-static func make(parent: Node, k: String, pos: Vector2) -> FX:
+static func make(parent: Node, k: String, pos) -> FX:
 	var f = FX.new()
 	f.kind = k
-	f.position = pos
+	if pos is Vector3:
+		f.position = Vector2(pos.x, pos.y)
+		f.h = pos.z
+	else:
+		f.position = pos
 	f.z_index = 50
 	parent.add_child(f)
 	return f

@@ -91,7 +91,7 @@ func _do_change(jid: String) -> void:
 	Audio.jingle("jobchange")
 	var f = FX.make(world.fx_layer, "levelup", world.player.position)
 	f.life = 1.6
-	world.float_text(world.player.position + Vector2(0, -95), "Jobwechsel!", Color(1, 0.9, 0.3), 1.5)
+	world.float_text(Vector3(world.player.position.x, world.player.position.y, -(-95)), "Jobwechsel!", Color(1, 0.9, 0.3), 1.5)
 	if STARTER.has(jid):
 		Game.add_item(STARTER[jid][0], 1, false)
 	Game.add_item("pot_orange", 10, false)

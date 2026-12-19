@@ -1,0 +1,1301 @@
+class_name View3D
+extends Node3D
+## 2.5D-Darstellung: 3D-Welt + Pixel-Sprites (Billboards), drehbare Kamera, Picking.
+## Die Spiellogik läuft weiter in World (2D-Koordinaten in Pixeln, 32 px = 1 Einheit).
+
+const S := 1.0 / 32.0
+const PIX := 0.032  # Spiel-Pixel -> Welteinheiten
+const SPR_PIX := 0.016  # Monster-Textur-Pixel (doppelte Auflösung) -> Welteinheiten
+const CHAR_PIX := 0.018  # Figuren etwas größer, wie in RO
+var world: World
+var props = Props3D.new()
+var env: Environment
+var sun: DirectionalLight3D
+var rig: Node3D
+var cam: Camera3D
+var map_root: Node3D
+var reps = {}            # Instanz-ID des 2D-Knotens -> {n: Node3D, ...}
+var fx_reps = {}
+var yaw = 0.0
+var pitch = 52.0
+var dist = 14.5
+var target_yaw = 0.0
+var target_dist = 14.5
+var focus = Vector3.ZERO
+var dragging = false
+var drag_moved = 0.0
+var press_pos = Vector2.ZERO
+var overlay: Control
+var post: ColorRect
+var char_tex = {}
+var mob_tex = {}
+var torch: OmniLight3D
+var target_ring: MeshInstance3D
+var hover_ring: MeshInstance3D
+var ambient_fx: CPUParticles3D
+var map_kind = "field"
+var touches = {}
+var pinch_d = 0.0
+
+
+func _ready() -> void:
+	var we = WorldEnvironment.new()
+	env = Environment.new()
+	we.environment = env
+	add_child(we)
+	sun = DirectionalLight3D.new()
+	sun.shadow_enabled = true
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	sun.directional_shadow_max_distance = 45.0
+	sun.shadow_blur = 1.5
+	add_child(sun)
+	rig = Node3D.new()
+	add_child(rig)
+	cam = Camera3D.new()
+	cam.fov = 34.0
+	cam.near = 0.3
+	cam.far = 140.0
+	rig.add_child(cam)
+	cam.current = true
+	torch = OmniLight3D.new()
+	torch.light_color = Color(1.0, 0.72, 0.42)
+	torch.omni_range = 7.0
+	torch.light_energy = 0.0
+	torch.shadow_enabled = false
+	add_child(torch)
+	target_ring = _ring(Color(1, 0.3, 0.3))
+	hover_ring = _ring(Color(1, 1, 0.6))
+	# Nachbearbeitung (Tilt-Shift, Vignette, Farbabstimmung) liegt unter Namen/Leisten
+	var pl = CanvasLayer.new()
+	pl.layer = 1
+	add_child(pl)
+	post = ColorRect.new()
+	post.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	post.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var sm = ShaderMaterial.new()
+	sm.shader = load("res://shaders/tiltshift.gdshader")
+	post.material = sm
+	pl.add_child(post)
+	var cl = CanvasLayer.new()
+	cl.layer = 5
+	add_child(cl)
+	overlay = Control.new()
+	overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	overlay.draw.connect(_draw_overlay)
+	cl.add_child(overlay)
+
+
+func _ring(c: Color) -> MeshInstance3D:
+	var t = TorusMesh.new()
+	t.inner_radius = 0.42
+	t.outer_radius = 0.5
+	t.rings = 24
+	t.ring_segments = 4
+	var m = StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.albedo_color = c
+	m.emission_enabled = true
+	m.emission = c
+	m.emission_energy_multiplier = 1.5
+	var mi = MeshInstance3D.new()
+	mi.mesh = t
+	mi.material_override = m
+	mi.scale = Vector3(1, 0.15, 1)
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.visible = false
+	add_child(mi)
+	return mi
+
+
+static func to3(p: Vector2, h: float = 0.0) -> Vector3:
+	return Vector3(p.x * S, h, p.y * S)
+
+
+# ================================================================== Karte bauen
+func build_map() -> void:
+	if map_root:
+		map_root.queue_free()
+	for k in reps.keys():
+		_free_rep(k)
+	reps.clear()
+	for k in fx_reps.keys():
+		if is_instance_valid(fx_reps[k]):
+			fx_reps[k].queue_free()
+	fx_reps.clear()
+	map_root = Node3D.new()
+	add_child(map_root)
+	var gen: MapGen = world.gen
+	map_kind = DB.MAPS[world.map_id].kind
+	_setup_env(map_kind)
+	_build_ground(gen)
+	_build_walls(gen)
+	_build_water(gen)
+	if map_kind in ["field", "forest", "town"]:
+		_build_grass(gen)
+	var i = 0
+	for p in gen.props:
+		var fp: Array = MapGen.PROPS[p.name]
+		var wt: float = max(1, fp[0])
+		var ht: float = max(1, fp[1])
+		var node = props.build(p.name, hash(world.map_id) + i * 7919)
+		node.position = Vector3(p.tx + wt / 2.0, 0, p.ty + 1 - ht / 2.0)
+		map_root.add_child(node)
+		i += 1
+	_ambient_particles()
+	focus = to3(world.player.position)
+	rig.position = focus
+
+
+func _setup_env(kind: String) -> void:
+	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	env.tonemap_exposure = 0.95
+	env.tonemap_white = 6.0
+	env.glow_enabled = true
+	env.glow_intensity = 0.35
+	env.glow_bloom = 0.08
+	env.glow_hdr_threshold = 1.0
+	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SOFTLIGHT
+	env.adjustment_enabled = true
+	env.adjustment_contrast = 1.06
+	env.adjustment_saturation = 1.03
+	env.fog_enabled = true
+	env.fog_mode = Environment.FOG_MODE_DEPTH
+	env.fog_depth_begin = 22.0
+	env.fog_depth_end = 75.0
+	env.fog_depth_curve = 1.6
+	env.fog_sky_affect = 0.0
+	var sky = ProceduralSkyMaterial.new()
+	var day = kind in ["town", "field", "forest", "desert"]
+	if day:
+		env.background_mode = Environment.BG_SKY
+		env.sky = Sky.new()
+		env.sky.sky_material = sky
+		env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	else:
+		env.background_mode = Environment.BG_COLOR
+		env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	sun.visible = true
+	torch.light_energy = 0.0
+	match kind:
+		"town", "field":
+			sky.sky_top_color = Color(0.32, 0.55, 0.9)
+			sky.sky_horizon_color = Color(0.78, 0.86, 0.95)
+			sky.ground_horizon_color = Color(0.7, 0.78, 0.7)
+			sun.light_color = Color(1.0, 0.94, 0.82)
+			sun.light_energy = 1.05
+			sun.rotation_degrees = Vector3(-52, 35, 0)
+			env.ambient_light_energy = 0.42
+			env.fog_light_color = Color(0.75, 0.85, 0.95)
+			env.fog_density = 0.008
+		"forest":
+			sky.sky_top_color = Color(0.25, 0.42, 0.55)
+			sky.sky_horizon_color = Color(0.6, 0.72, 0.62)
+			sun.light_color = Color(1.0, 0.92, 0.72)
+			sun.light_energy = 0.9
+			sun.rotation_degrees = Vector3(-58, -25, 0)
+			env.ambient_light_energy = 0.35
+			env.fog_light_color = Color(0.45, 0.6, 0.48)
+			env.fog_density = 0.022
+			env.adjustment_saturation = 1.08
+		"desert":
+			sky.sky_top_color = Color(0.42, 0.6, 0.85)
+			sky.sky_horizon_color = Color(0.98, 0.88, 0.68)
+			sun.light_color = Color(1.0, 0.88, 0.68)
+			sun.light_energy = 1.15
+			sun.rotation_degrees = Vector3(-62, 60, 0)
+			env.ambient_light_energy = 0.45
+			env.fog_light_color = Color(0.95, 0.82, 0.6)
+			env.fog_density = 0.014
+		"cave":
+			env.background_color = Color(0.03, 0.03, 0.06)
+			env.ambient_light_color = Color(0.28, 0.26, 0.42)
+			env.ambient_light_energy = 0.55
+			sun.light_color = Color(0.55, 0.6, 0.9)
+			sun.light_energy = 0.35
+			sun.rotation_degrees = Vector3(-70, 20, 0)
+			env.fog_light_color = Color(0.06, 0.05, 0.1)
+			env.fog_density = 0.035
+			torch.light_energy = 2.2
+			env.glow_intensity = 0.9
+		"crystal":
+			env.background_color = Color(0.02, 0.04, 0.08)
+			env.ambient_light_color = Color(0.25, 0.4, 0.65)
+			env.ambient_light_energy = 0.6
+			sun.light_color = Color(0.5, 0.7, 1.0)
+			sun.light_energy = 0.4
+			sun.rotation_degrees = Vector3(-70, -20, 0)
+			env.fog_light_color = Color(0.05, 0.1, 0.18)
+			env.fog_density = 0.03
+			torch.light_energy = 1.4
+			env.glow_intensity = 1.1
+
+
+func _ground_set(kind: String) -> Array:
+	match kind:
+		"town": return ["cobble", "grass", "meadow", "dirt"]
+		"forest": return ["forest", "grass", "dirt", "leafbed"]
+		"desert": return ["sand", "hardpan", "dirt", "sandstone"]
+		"cave": return ["cavefloor", "dirt", "crystalfloor", "cavewall"]
+		"crystal": return ["crystalfloor", "cavefloor", "dirt", "cavewall"]
+	return ["grass", "meadow", "dirt", "sand"]
+
+
+func _channel(t: int, kind: String) -> int:
+	match t:
+		MapGen.T.COBBLE: return 0
+		MapGen.T.GRASS0, MapGen.T.GRASS1, MapGen.T.GRASS2:
+			return 0 if kind in ["field"] else 1
+		MapGen.T.FLOWERS: return 2 if kind == "town" else 1
+		MapGen.T.DARKGRASS: return 0
+		MapGen.T.DIRT, MapGen.T.WOOD: return 2 if kind != "desert" else 2
+		MapGen.T.SAND0: return 0
+		MapGen.T.SAND1: return 1
+		MapGen.T.CAVE0: return 0 if kind == "cave" else 1
+		MapGen.T.CAVE1: return 1 if kind == "cave" else 1
+		MapGen.T.CRYSTAL: return 2 if kind == "cave" else 0
+		MapGen.T.WATER: return 3 if kind == "field" else 2
+	return 3
+
+
+func _build_ground(gen: MapGen) -> void:
+	var w = gen.w
+	var h = gen.h
+	# Splatmap: pro Kachel ein Pixel, lineare Filterung ergibt weiche Übergänge
+	var img = Image.create(w, h, false, Image.FORMAT_RGBA8)
+	for y in h:
+		for x in w:
+			var t = gen.get_t(x, y)
+			var ch = _channel(t, map_kind)
+			var c = Color(0, 0, 0, 0)
+			c[ch] = 1.0
+			img.set_pixel(x, y, c)
+	var splat = ImageTexture.create_from_image(img)
+	var set = _ground_set(map_kind)
+	var sh = Shader.new()
+	sh.code = """
+shader_type spatial;
+uniform sampler2D splat : filter_linear, repeat_disable;
+uniform sampler2D t0 : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D t1 : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D t2 : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D t3 : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D n0 : hint_normal, filter_linear_mipmap, repeat_enable;
+uniform sampler2D n1 : hint_normal, filter_linear_mipmap, repeat_enable;
+uniform sampler2D n2 : hint_normal, filter_linear_mipmap, repeat_enable;
+uniform sampler2D n3 : hint_normal, filter_linear_mipmap, repeat_enable;
+uniform sampler2D noise_tex : filter_linear_mipmap, repeat_enable;
+uniform vec2 map_size;
+uniform float uv_scale = 0.5;
+varying vec3 wpos;
+void vertex() { wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
+void fragment() {
+	vec2 uv = wpos.xz * uv_scale;
+	vec3 nz = texture(noise_tex, wpos.xz * 0.11).rgb;
+	vec2 suv = (wpos.xz + (nz.rg - 0.5) * 1.1) / map_size;
+	vec4 w = texture(splat, suv);
+	w = pow(w + 0.0001, vec4(2.2));
+	w /= dot(w, vec4(1.0));
+	vec3 c = texture(t0, uv).rgb * w.r + texture(t1, uv).rgb * w.g + texture(t2, uv).rgb * w.b + texture(t3, uv).rgb * w.a;
+	vec3 n = texture(n0, uv).rgb * w.r + texture(n1, uv).rgb * w.g + texture(n2, uv).rgb * w.b + texture(n3, uv).rgb * w.a;
+	float macro = texture(noise_tex, wpos.xz * 0.025).b;
+	ALBEDO = c * (0.82 + 0.36 * macro) * COLOR.rgb;
+	NORMAL_MAP = n;
+	NORMAL_MAP_DEPTH = 0.55;
+	ROUGHNESS = 0.92;
+}
+"""
+	var m = ShaderMaterial.new()
+	m.shader = sh
+	m.set_shader_parameter("splat", splat)
+	for i in 4:
+		m.set_shader_parameter("t%d" % i, props.tex(set[i]))
+		m.set_shader_parameter("n%d" % i, props.tex(set[i] + "_n"))
+	m.set_shader_parameter("noise_tex", props.tex("noise"))
+	m.set_shader_parameter("map_size", Vector2(w, h))
+	m.set_shader_parameter("uv_scale", 0.42 if map_kind != "town" else 0.75)
+	# Gitter mit Umgebungsverdeckung (AO) an Wänden und Wasser-Absenkung
+	var st = SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var hts = PackedFloat32Array()
+	var aos = PackedFloat32Array()
+	hts.resize((w + 1) * (h + 1))
+	aos.resize((w + 1) * (h + 1))
+	for y in h + 1:
+		for x in w + 1:
+			var water = 0
+			var wall = 0
+			for o in [Vector2i(-1, -1), Vector2i(0, -1), Vector2i(-1, 0), Vector2i(0, 0)]:
+				var t = gen.get_t(x + o.x, y + o.y)
+				if t == MapGen.T.WATER:
+					water += 1
+				if t in [MapGen.T.ROCKWALL, MapGen.T.TOWNWALL]:
+					wall += 1
+			hts[y * (w + 1) + x] = -0.35 if water >= 2 else (-0.12 if water == 1 else 0.0)
+			aos[y * (w + 1) + x] = 1.0 - 0.18 * wall - (0.25 if water > 0 else 0.0)
+	for y in h:
+		for x in w:
+			var t = gen.get_t(x, y)
+			if t in [MapGen.T.ROCKWALL, MapGen.T.TOWNWALL]:
+				continue
+			var cs = [Vector2i(x, y), Vector2i(x + 1, y), Vector2i(x + 1, y + 1), Vector2i(x, y + 1)]
+			for idx in [0, 1, 2, 0, 2, 3]:
+				var c: Vector2i = cs[idx]
+				var a: float = aos[c.y * (w + 1) + c.x]
+				st.set_color(Color(a, a, a))
+				st.set_uv(Vector2(c.x, c.y))
+				st.set_normal(Vector3.UP)
+				st.add_vertex(Vector3(c.x, hts[c.y * (w + 1) + c.x], c.y))
+	st.generate_normals()
+	st.generate_tangents()
+	var mi = MeshInstance3D.new()
+	mi.mesh = st.commit()
+	mi.material_override = m
+	map_root.add_child(mi)
+	# Fläche außerhalb der Karte
+	var outer = MeshInstance3D.new()
+	var pm = PlaneMesh.new()
+	pm.size = Vector2(w + 80, h + 80)
+	outer.mesh = pm
+	outer.position = Vector3(w / 2.0, -0.6, h / 2.0)
+	var om = props.mat(set[0] if map_kind in ["field", "forest", "desert"] else set[3], Color(0.55, 0.55, 0.55), true, 0.5)
+	outer.material_override = om
+	map_root.add_child(outer)
+
+
+func _build_walls(gen: MapGen) -> void:
+	var w = gen.w
+	var h = gen.h
+	var any = false
+	for i in w * h:
+		if gen.tiles[i] in [MapGen.T.ROCKWALL, MapGen.T.TOWNWALL]:
+			any = true
+			break
+	if not any:
+		return
+	var noise = FastNoiseLite.new()
+	noise.seed = hash(world.map_id)
+	noise.frequency = 0.25
+	var town = map_kind == "town"
+	var base_h = 1.6 if town else (2.0 if map_kind == "desert" else 2.6)
+	var jit = 0.0 if town else 0.32
+	# Eckpunkte teilen -> wasserdichte, unregelmäßige Felsen
+	var corner = func(cx: int, cy: int, top: bool) -> Vector3:
+		var jx = noise.get_noise_2d(cx * 3.1, cy * 1.7) * jit
+		var jz = noise.get_noise_2d(cx * 1.3 + 50, cy * 2.9) * jit
+		var y = 0.0
+		if top:
+			y = base_h + (0.0 if town else noise.get_noise_2d(cx * 0.9, cy * 0.9) * 0.9 + 0.3)
+		return Vector3(cx + jx, y, cy + jz)
+	var st = SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var is_wall = func(x: int, y: int) -> bool:
+		if x < 0 or y < 0 or x >= w or y >= h:
+			return true
+		return gen.get_t(x, y) in [MapGen.T.ROCKWALL, MapGen.T.TOWNWALL]
+	for y in h:
+		for x in w:
+			if not is_wall.call(x, y):
+				continue
+			var a: Vector3 = corner.call(x, y, true)
+			var b: Vector3 = corner.call(x + 1, y, true)
+			var c: Vector3 = corner.call(x + 1, y + 1, true)
+			var d: Vector3 = corner.call(x, y + 1, true)
+			_quad(st, a, b, c, d, true)
+			# Seitenflächen zu begehbaren Nachbarn
+			var sides = [
+				[Vector2i(0, -1), [x + 1, y], [x, y]],
+				[Vector2i(1, 0), [x + 1, y + 1], [x + 1, y]],
+				[Vector2i(0, 1), [x, y + 1], [x + 1, y + 1]],
+				[Vector2i(-1, 0), [x, y], [x, y + 1]],
+			]
+			for sd in sides:
+				var o: Vector2i = sd[0]
+				if is_wall.call(x + o.x, y + o.y):
+					continue
+				var p0: Array = sd[1]
+				var p1: Array = sd[2]
+				var t0: Vector3 = corner.call(p0[0], p0[1], true)
+				var t1: Vector3 = corner.call(p1[0], p1[1], true)
+				var b0: Vector3 = corner.call(p0[0], p0[1], false) + Vector3(0, -0.4, 0)
+				var b1: Vector3 = corner.call(p1[0], p1[1], false) + Vector3(0, -0.4, 0)
+				# zwei Reihen mit Ausbuchtung für Felsstruktur
+				var bulge = Vector3(o.x, 0, o.y) * (0.0 if town else 0.12 + noise.get_noise_2d(x * 5.0, y * 5.0) * 0.1)
+				var m0 = (t0 + b0) / 2 + bulge
+				var m1 = (t1 + b1) / 2 + bulge
+				_quad(st, t0, t1, m1, m0, false)
+				_quad(st, m0, m1, b1, b0, false)
+	st.generate_normals()
+	st.generate_tangents()
+	var mi = MeshInstance3D.new()
+	mi.mesh = st.commit()
+	var tn = "bricks" if town else ("sandstone" if map_kind == "desert" else ("cavewall" if map_kind in ["cave", "crystal"] else "cliff"))
+	mi.material_override = props.mat(tn, Color.WHITE, true, 0.5 if not town else 0.7)
+	map_root.add_child(mi)
+
+
+func _quad(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3, top: bool) -> void:
+	for v in [a, b, c, a, c, d]:
+		if top:
+			st.set_uv(Vector2(v.x, v.z))
+		else:
+			st.set_uv(Vector2(v.x + v.z, -v.y))
+		st.add_vertex(v)
+
+
+func _build_water(gen: MapGen) -> void:
+	var st = SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var any = false
+	for y in gen.h:
+		for x in gen.w:
+			if gen.get_t(x, y) == MapGen.T.WATER:
+				any = true
+				var yy = -0.1
+				for v in [Vector3(x - 0.1, yy, y - 0.1), Vector3(x + 1.1, yy, y - 0.1), Vector3(x + 1.1, yy, y + 1.1), Vector3(x - 0.1, yy, y - 0.1), Vector3(x + 1.1, yy, y + 1.1), Vector3(x - 0.1, yy, y + 1.1)]:
+					st.set_normal(Vector3.UP)
+					st.add_vertex(v)
+	if not any:
+		return
+	var mi = MeshInstance3D.new()
+	mi.mesh = st.commit()
+	mi.material_override = props.water_mat()
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	map_root.add_child(mi)
+
+
+func _build_grass(gen: MapGen) -> void:
+	var spots: Array = []
+	var rng = RandomNumberGenerator.new()
+	rng.seed = hash(world.map_id) + 5
+	var per = 5 if map_kind != "town" else 3
+	for y in gen.h:
+		for x in gen.w:
+			var t = gen.get_t(x, y)
+			if not (t in [MapGen.T.GRASS0, MapGen.T.GRASS1, MapGen.T.GRASS2, MapGen.T.FLOWERS, MapGen.T.DARKGRASS]):
+				continue
+			if gen.solid[gen.idx(x, y)] == 1:
+				continue
+			for i in per:
+				spots.append(Vector3(x + rng.randf(), 0, y + rng.randf()))
+	if spots.is_empty():
+		return
+	# Grasbüschel aus 9 schmalen, leicht geneigten Halmen
+	var st = SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var br = RandomNumberGenerator.new()
+	br.seed = 77
+	for k in 9:
+		var a = br.randf() * TAU
+		var off = Vector3(br.randf_range(-0.16, 0.16), 0, br.randf_range(-0.16, 0.16))
+		var side = Vector3(cos(a), 0, sin(a)) * 0.022
+		var hh = br.randf_range(0.16, 0.3)
+		var lean = Vector3(br.randf_range(-0.06, 0.06), 0, br.randf_range(-0.06, 0.06))
+		var top = off + lean + Vector3(0, hh, 0)
+		for v in [[off - side, Vector2(0, 1)], [off + side, Vector2(1, 1)], [top, Vector2(0.5, 0)]]:
+			st.set_uv(v[1])
+			st.set_normal(Vector3.UP)
+			st.add_vertex(v[0])
+	var blade = st.commit()
+	var sh = Shader.new()
+	var c1 = Color(0.2, 0.36, 0.12) if map_kind != "forest" else Color(0.1, 0.22, 0.1)
+	var c2 = Color(0.5, 0.72, 0.28) if map_kind != "forest" else Color(0.3, 0.5, 0.22)
+	sh.code = """
+shader_type spatial;
+render_mode cull_disabled, diffuse_lambert_wrap;
+uniform vec3 base_c : source_color;
+uniform vec3 tip_c : source_color;
+varying float tipf;
+void vertex() {
+	vec3 w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	float h = 1.0 - UV.y;
+	float s = sin(TIME * 2.0 + w.x * 0.8 + w.z * 0.6) * 0.07 + sin(TIME * 3.7 + w.z * 1.3) * 0.025;
+	VERTEX.x += s * h;
+	VERTEX.z += s * 0.5 * h;
+	tipf = h;
+	NORMAL = vec3(0.0, 1.0, 0.0);
+}
+void fragment() {
+	ALBEDO = mix(base_c, tip_c, tipf) * COLOR.rgb;
+	ROUGHNESS = 0.9;
+	BACKLIGHT = vec3(0.2, 0.3, 0.1);
+}
+"""
+	var m = ShaderMaterial.new()
+	m.shader = sh
+	m.set_shader_parameter("base_c", c1)
+	m.set_shader_parameter("tip_c", c2)
+	var mm = MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	mm.mesh = blade
+	mm.instance_count = spots.size()
+	for i in spots.size():
+		var tr = Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * rng.randf_range(0.7, 1.35)), spots[i])
+		mm.set_instance_transform(i, tr)
+		var v = rng.randf_range(0.8, 1.15)
+		mm.set_instance_color(i, Color(v, v, v * rng.randf_range(0.85, 1.0)))
+	var mmi = MultiMeshInstance3D.new()
+	mmi.multimesh = mm
+	mmi.material_override = m
+	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	map_root.add_child(mmi)
+
+
+func _ambient_particles() -> void:
+	ambient_fx = CPUParticles3D.new()
+	ambient_fx.amount = 70
+	ambient_fx.lifetime = 6.0
+	ambient_fx.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	ambient_fx.emission_box_extents = Vector3(14, 2, 10)
+	ambient_fx.gravity = Vector3.ZERO
+	ambient_fx.direction = Vector3(1, 0.2, 0)
+	ambient_fx.spread = 60
+	ambient_fx.initial_velocity_min = 0.1
+	ambient_fx.initial_velocity_max = 0.4
+	ambient_fx.scale_amount_min = 0.04
+	ambient_fx.scale_amount_max = 0.08
+	var q = QuadMesh.new()
+	q.size = Vector2.ONE
+	ambient_fx.mesh = q
+	var m = StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	m.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	m.albedo_texture = props.tex("soft")
+	m.vertex_color_use_as_albedo = true
+	var c = Color(1, 1, 0.8, 0.6)
+	match map_kind:
+		"forest":
+			c = Color(0.9, 1.0, 0.4, 0.9)
+			ambient_fx.amount = 50
+		"desert":
+			c = Color(1.0, 0.85, 0.6, 0.35)
+			ambient_fx.initial_velocity_min = 0.8
+			ambient_fx.initial_velocity_max = 1.6
+			ambient_fx.amount = 90
+		"cave":
+			c = Color(0.7, 0.6, 1.0, 0.5)
+		"crystal":
+			c = Color(0.5, 0.85, 1.0, 0.9)
+			ambient_fx.amount = 90
+		"town":
+			c = Color(1.0, 0.95, 0.85, 0.35)
+	m.albedo_color = c
+	ambient_fx.material_override = m
+	ambient_fx.color = c
+	ambient_fx.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	map_root.add_child(ambient_fx)
+
+
+# ================================================================== Sprites
+func _char_texture(sheet: String, hair: Color, with_hair: bool = true) -> Texture2D:
+	var key = "%s|%s" % [sheet, hair.to_html()]
+	if char_tex.has(key):
+		return char_tex[key]
+	var body: Image = load("res://assets/chars/%s.png" % sheet).get_image()
+	body.convert(Image.FORMAT_RGBA8)
+	if with_hair:
+		var hi: Image = load("res://assets/chars/hair.png").get_image()
+		hi.convert(Image.FORMAT_RGBA8)
+		for y in hi.get_height():
+			for x in hi.get_width():
+				var c = hi.get_pixel(x, y)
+				if c.a > 0.01:
+					var outline = c.r < 0.2 and c.g < 0.2
+					var tinted = c if outline else Color(c.r * hair.r, c.g * hair.g, c.b * hair.b, c.a)
+					body.set_pixel(x, y, body.get_pixel(x, y).blend(tinted))
+	var hp = "res://assets/chars/%s_hat.png" % sheet
+	if ResourceLoader.exists(hp):
+		var ht: Image = load(hp).get_image()
+		ht.convert(Image.FORMAT_RGBA8)
+		body.blend_rect(ht, Rect2i(0, 0, ht.get_width(), ht.get_height()), Vector2i.ZERO)
+	var t = ImageTexture.create_from_image(body)
+	char_tex[key] = t
+	return t
+
+
+func _sprite(tex: Texture2D, hf: int, vf: int, foot_px: float) -> Sprite3D:
+	var s = Sprite3D.new()
+	s.texture = tex
+	s.hframes = hf
+	s.vframes = vf
+	s.pixel_size = SPR_PIX
+	s.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
+	s.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
+	s.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+	s.shaded = true
+	s.double_sided = true
+	s.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	var fh: float = tex.get_height() / float(vf)
+	s.offset = Vector2(0, fh / 2.0 - foot_px)
+	return s
+
+
+func _shadow_blob(r: float) -> MeshInstance3D:
+	var q = QuadMesh.new()
+	q.size = Vector2(r * 2, r * 2)
+	q.orientation = PlaneMesh.FACE_Y
+	var m = StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.albedo_texture = props.tex("soft")
+	m.albedo_color = Color(0, 0, 0, 0.45)
+	var mi = MeshInstance3D.new()
+	mi.mesh = q
+	mi.material_override = m
+	mi.position.y = 0.02
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return mi
+
+
+func _make_rep(n: Node) -> Dictionary:
+	var root = Node3D.new()
+	add_child(root)
+	var r = {"n": root, "kind": ""}
+	if n is Player or n is RemotePlayer or n is NPC:
+		r.kind = "char"
+		var look = _look(n)
+		r.look = look
+		var spr = _sprite(_char_texture(look[0], look[1]), 5, 3, 6.0)
+		root.add_child(spr)
+		spr.pixel_size = CHAR_PIX
+		r.spr = spr
+		root.add_child(_shadow_blob(0.42))
+	elif n is Monster:
+		r.kind = "mob"
+		var tex: Texture2D = n.sprite.texture
+		var spr2 = _sprite(tex, 2, 1, 9.0)
+		root.add_child(spr2)
+		r.spr = spr2
+		root.add_child(_shadow_blob(clamp(n.size_px.x * PIX * 0.5, 0.3, 2.0)))
+	elif n is GroundItem:
+		r.kind = "item"
+		var spr3 = _sprite(n.spr.texture, 1, 1, -6.0)
+		spr3.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		spr3.pixel_size = 0.018
+		root.add_child(spr3)
+		r.spr = spr3
+		root.add_child(_shadow_blob(0.18))
+	elif n is Portal:
+		r.kind = "portal"
+		var p = CPUParticles3D.new()
+		p.amount = 50
+		p.lifetime = 1.6
+		p.emission_shape = CPUParticles3D.EMISSION_SHAPE_RING
+		p.emission_ring_axis = Vector3.UP
+		p.emission_ring_radius = 0.6
+		p.emission_ring_inner_radius = 0.4
+		p.emission_ring_height = 0.05
+		p.direction = Vector3.UP
+		p.spread = 10
+		p.gravity = Vector3(0, 0.6, 0)
+		p.initial_velocity_min = 0.4
+		p.initial_velocity_max = 1.0
+		p.scale_amount_min = 0.04
+		p.scale_amount_max = 0.09
+		p.tangential_accel_min = 2.0
+		p.tangential_accel_max = 3.0
+		var q = QuadMesh.new()
+		p.mesh = q
+		var m = StandardMaterial3D.new()
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		m.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+		m.albedo_texture = props.tex("soft")
+		m.albedo_color = Color(1.0, 0.55, 0.85, 0.45)
+		p.material_override = m
+		root.add_child(p)
+		var l = OmniLight3D.new()
+		l.light_color = Color(1.0, 0.5, 0.85)
+		l.light_energy = 0.55
+		l.omni_range = 3.5
+		l.position.y = 0.6
+		root.add_child(l)
+		var ring = _ring(Color(1.0, 0.55, 0.9))
+		remove_child(ring)
+		ring.visible = true
+		ring.scale = Vector3(1.4, 0.1, 1.4)
+		ring.position.y = 0.03
+		root.add_child(ring)
+	return r
+
+
+func _look(n: Node) -> Array:
+	if n is Player:
+		return [Game.P.job, Game.HAIR_COLORS[int(Game.P.hair) % Game.HAIR_COLORS.size()]]
+	if n is RemotePlayer:
+		var job: String = str(n.info.get("job", "novice"))
+		if not DB.JOBS.has(job):
+			job = "novice"
+		return [job, Game.HAIR_COLORS[int(n.info.get("hair", 0)) % Game.HAIR_COLORS.size()]]
+	var inf: Dictionary = NPC.INFO[n.npc_id]
+	return [inf.sheet, inf.hair]
+
+
+func _free_rep(k) -> void:
+	var r: Dictionary = reps[k]
+	if is_instance_valid(r.n):
+		r.n.queue_free()
+
+
+func _screen_dir(facing: int) -> Array:
+	## Blickrichtung relativ zur Kamera -> [Zeile, gespiegelt]
+	var f = Vector3.ZERO
+	match facing:
+		0: f = Vector3(0, 0, 1)
+		1: f = Vector3(-1, 0, 0)
+		2: f = Vector3(0, 0, -1)
+		3: f = Vector3(1, 0, 0)
+	var y = deg_to_rad(yaw)
+	var down = Vector3(sin(y), 0, cos(y))
+	var right = Vector3(cos(y), 0, -sin(y))
+	var sd = f.dot(down)
+	var sr = f.dot(right)
+	if abs(sd) >= abs(sr):
+		return [0, false] if sd > 0 else [2, false]
+	return [1, true] if sr > 0 else [1, false]
+
+
+func _sync_entities() -> void:
+	var seen = {}
+	for n in world.entities.get_children():
+		if not (n is Player or n is RemotePlayer or n is NPC or n is Monster or n is GroundItem or n is Portal):
+			continue
+		if n.is_queued_for_deletion():
+			continue
+		var id = n.get_instance_id()
+		seen[id] = true
+		if not reps.has(id):
+			reps[id] = _make_rep(n)
+		var r: Dictionary = reps[id]
+		var root: Node3D = r.n
+		root.position = to3(n.position)
+		match r.kind:
+			"char":
+				var look = _look(n)
+				if look[0] != r.look[0] or look[1] != r.look[1]:
+					r.look = look
+					r.spr.texture = _char_texture(look[0], look[1])
+				var v: CharacterView = n.view
+				var col = 0
+				if v and v.body:
+					col = v.body.frame % 5
+				var sd = _screen_dir(n.facing)
+				r.spr.frame = sd[0] * 5 + col
+				r.spr.flip_h = sd[1]
+				r.spr.modulate = v.modulate if v else Color.WHITE
+			"mob":
+				var m: Monster = n
+				r.spr.frame = m.sprite.frame
+				var sd2 = _screen_dir(m.facing)
+				r.spr.flip_h = sd2[1] and sd2[0] == 1
+				var mc: Color = m.sprite.modulate
+				mc.a = m.modulate.a
+				r.spr.modulate = mc
+				root.position += Vector3(m.sprite.position.x, 0, m.sprite.position.y) * S
+				r.spr.visible = m.modulate.a > 0.02
+			"item":
+				r.spr.position.y = 0.25 + sin(Time.get_ticks_msec() / 400.0 + id) * 0.06
+				r.spr.modulate = n.spr.modulate
+	for k in reps.keys():
+		if not seen.has(k):
+			_free_rep(k)
+			reps.erase(k)
+
+
+# ================================================================== Effekte
+func _fx_mat(c: Color, additive: bool = true) -> StandardMaterial3D:
+	var m = StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	if additive:
+		m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	m.albedo_color = c
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	return m
+
+
+func _burst_particles(c: Color, amount: int, speed: float, up: float, size: float) -> CPUParticles3D:
+	var p = CPUParticles3D.new()
+	p.amount = amount
+	p.lifetime = 0.8
+	p.one_shot = true
+	p.explosiveness = 0.9
+	p.direction = Vector3.UP
+	p.spread = 180
+	p.gravity = Vector3(0, up, 0)
+	p.initial_velocity_min = speed * 0.4
+	p.initial_velocity_max = speed
+	p.scale_amount_min = size * 0.5
+	p.scale_amount_max = size
+	var q = QuadMesh.new()
+	p.mesh = q
+	var m = _fx_mat(c)
+	m.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	m.albedo_texture = props.tex("soft")
+	p.material_override = m
+	p.emitting = true
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return p
+
+
+func _make_fx(f: FX) -> Node3D:
+	var root = Node3D.new()
+	add_child(root)
+	match f.kind:
+		"burst":
+			var ring = MeshInstance3D.new()
+			var t = TorusMesh.new()
+			t.inner_radius = 0.85
+			t.outer_radius = 1.0
+			t.rings = 32
+			t.ring_segments = 4
+			ring.mesh = t
+			ring.material_override = _fx_mat(f.color)
+			ring.scale = Vector3(1, 0.05, 1)
+			ring.name = "ring"
+			root.add_child(ring)
+			if f.radius > 14:
+				var p = _burst_particles(f.color, int(clamp(f.radius / 3, 8, 40)), f.radius * S * 3.0, -2.0, 0.18)
+				p.position.y = 0.3
+				root.add_child(p)
+				var l = OmniLight3D.new()
+				l.light_color = f.color
+				l.light_energy = 2.0
+				l.omni_range = clamp(f.radius * S * 2.5, 2.0, 7.0)
+				l.position.y = 0.8
+				l.name = "light"
+				root.add_child(l)
+		"heal", "buff", "levelup":
+			var c = Color(0.5, 1, 0.55) if f.kind == "heal" else (f.color if f.kind == "buff" else Color(1, 0.85, 0.35))
+			var p2 = _burst_particles(c, 30 if f.kind != "levelup" else 70, 1.2, 1.5, 0.15)
+			p2.spread = 30
+			p2.emission_shape = CPUParticles3D.EMISSION_SHAPE_RING
+			p2.emission_ring_axis = Vector3.UP
+			p2.emission_ring_radius = 0.5
+			p2.emission_ring_inner_radius = 0.3
+			p2.emission_ring_height = 0.1
+			p2.lifetime = 1.2
+			root.add_child(p2)
+			if f.kind == "levelup":
+				var cyl = MeshInstance3D.new()
+				var cm = CylinderMesh.new()
+				cm.top_radius = 0.6
+				cm.bottom_radius = 0.6
+				cm.height = 4.0
+				cm.cap_top = false
+				cm.cap_bottom = false
+				cyl.mesh = cm
+				cyl.material_override = _fx_mat(Color(1, 0.85, 0.35, 0.35))
+				cyl.position.y = 2.0
+				cyl.name = "pillar"
+				root.add_child(cyl)
+			var l2 = OmniLight3D.new()
+			l2.light_color = c
+			l2.light_energy = 1.5
+			l2.omni_range = 4.0
+			l2.position.y = 1.0
+			l2.name = "light"
+			root.add_child(l2)
+		"slash":
+			var p3 = _burst_particles(Color(1, 1, 0.9), 10, 2.5, -3.0, 0.1)
+			p3.position.y = f.h * S
+			root.add_child(p3)
+		"pillar":
+			var cyl2 = MeshInstance3D.new()
+			var cm2 = CylinderMesh.new()
+			cm2.top_radius = f.radius * S * 0.6
+			cm2.bottom_radius = f.radius * S * 0.6
+			cm2.height = 4.0
+			cm2.cap_top = false
+			cm2.cap_bottom = false
+			cyl2.mesh = cm2
+			cyl2.material_override = _fx_mat(Color(f.color, 0.5))
+			cyl2.position.y = 2.0
+			cyl2.name = "pillar"
+			root.add_child(cyl2)
+		"proj":
+			if f.size < 0.5:
+				var arrow = MeshInstance3D.new()
+				arrow.mesh = props.box(Vector3(0.03, 0.03, 0.55))
+				arrow.material_override = props.color_mat(Color(0.85, 0.78, 0.6), 0.6)
+				arrow.name = "body"
+				root.add_child(arrow)
+			else:
+				var orb = MeshInstance3D.new()
+				var sm = SphereMesh.new()
+				sm.radius = 0.12 * f.size
+				sm.height = 0.24 * f.size
+				orb.mesh = sm
+				var om = props.color_mat(f.color, 0.2, f.color, 4.0)
+				orb.material_override = om
+				orb.name = "body"
+				root.add_child(orb)
+				var tr = CPUParticles3D.new()
+				tr.amount = 24
+				tr.lifetime = 0.35
+				tr.gravity = Vector3.ZERO
+				tr.initial_velocity_max = 0.2
+				tr.scale_amount_min = 0.06
+				tr.scale_amount_max = 0.14
+				var q = QuadMesh.new()
+				tr.mesh = q
+				var tm = _fx_mat(f.color)
+				tm.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+				tm.albedo_texture = props.tex("soft")
+				tr.material_override = tm
+				tr.local_coords = false
+				root.add_child(tr)
+				var l3 = OmniLight3D.new()
+				l3.light_color = f.color
+				l3.light_energy = 1.4
+				l3.omni_range = 2.5
+				root.add_child(l3)
+	return root
+
+
+func _sync_fx() -> void:
+	var seen = {}
+	for f in world.fx_layer.get_children():
+		if not (f is FX) or f.is_queued_for_deletion() or f.kind == "text":
+			continue
+		var id = f.get_instance_id()
+		seen[id] = true
+		if not fx_reps.has(id):
+			fx_reps[id] = _make_fx(f)
+		var n: Node3D = fx_reps[id]
+		var p: float = clamp(f.t / max(0.01, f.life), 0.0, 1.0)
+		match f.kind:
+			"proj":
+				var a = to3(f.from, f.from_h * S)
+				var b = to3(f.to, f.to_h * S)
+				n.position = a.lerp(b, p) + Vector3(0, sin(p * PI) * 0.15, 0)
+				if f.size < 0.5 and n.position.distance_to(b) > 0.05:
+					n.look_at(b, Vector3.UP)
+			"burst":
+				n.position = to3(f.position, f.h * S)
+				var ring = n.get_node_or_null("ring")
+				if ring:
+					var rr: float = f.radius * S * (0.3 + 0.7 * p)
+					ring.scale = Vector3(rr, 0.05, rr)
+					ring.material_override.albedo_color.a = 1.0 - p
+				var l = n.get_node_or_null("light")
+				if l:
+					l.light_energy = 2.0 * (1.0 - p)
+			"pillar":
+				n.position = to3(f.position)
+				var pl = n.get_node_or_null("pillar")
+				if pl:
+					pl.material_override.albedo_color.a = 0.5 * (1.0 - p)
+					pl.scale = Vector3(1, min(1.0, p * 3), 1)
+			_:
+				n.position = to3(f.position, f.h * S)
+				var pl2 = n.get_node_or_null("pillar")
+				if pl2:
+					pl2.material_override.albedo_color.a = 0.35 * (1.0 - p)
+				var l2 = n.get_node_or_null("light")
+				if l2:
+					l2.light_energy = 1.5 * (1.0 - p)
+	for k in fx_reps.keys():
+		if not seen.has(k):
+			var n2: Node3D = fx_reps[k]
+			fx_reps.erase(k)
+			if is_instance_valid(n2):
+				# Partikel noch ausklingen lassen
+				for c in n2.get_children():
+					if c is MeshInstance3D or c is OmniLight3D:
+						c.visible = false
+				get_tree().create_timer(1.2).timeout.connect(func():
+					if is_instance_valid(n2):
+						n2.queue_free())
+
+
+# ================================================================== Kamera & Eingabe
+func _process(delta: float) -> void:
+	if world == null or world.player == null or map_root == null:
+		return
+	var tp = to3(world.player.position)
+	focus = focus.lerp(tp, min(1.0, delta * 8.0))
+	rig.position = focus
+	yaw = lerp_angle_deg(yaw, target_yaw, min(1.0, delta * 10.0))
+	dist = lerp(dist, target_dist, min(1.0, delta * 10.0))
+	var yr = deg_to_rad(yaw)
+	var pr = deg_to_rad(pitch)
+	cam.position = Vector3(sin(yr) * cos(pr), sin(pr), cos(yr) * cos(pr)) * dist + Vector3(0, 0.6, 0)
+	cam.look_at(rig.global_position + Vector3(0, 0.6, 0), Vector3.UP)
+	torch.position = tp + Vector3(0, 1.6, 0.3)
+	if ambient_fx:
+		ambient_fx.position = tp + Vector3(0, 1.2, 0)
+	_sync_entities()
+	_sync_fx()
+	# Zielring
+	var t = world.player.target
+	target_ring.visible = t != null and is_instance_valid(t) and not t.dead
+	if target_ring.visible:
+		var rr: float = clamp(t.size_px.x * PIX * 0.55, 0.35, 2.0)
+		target_ring.position = to3(t.position, 0.04)
+		target_ring.scale = Vector3(rr * 2, 0.15, rr * 2)
+	var hv = world.hovered
+	hover_ring.visible = hv != null and is_instance_valid(hv) and not hv.dead and hv != t
+	if hover_ring.visible:
+		var hr: float = clamp(hv.size_px.x * PIX * 0.55, 0.35, 2.0)
+		hover_ring.position = to3(hv.position, 0.04)
+		hover_ring.scale = Vector3(hr * 2, 0.15, hr * 2)
+	overlay.queue_redraw()
+
+
+static func lerp_angle_deg(a: float, b: float, t: float) -> float:
+	return rad_to_deg(lerp_angle(deg_to_rad(a), deg_to_rad(b), t))
+
+
+func rotate_cam(deg: float) -> void:
+	target_yaw += deg
+
+
+func zoom_cam(f: float) -> void:
+	target_dist = clamp(target_dist * f, 7.0, 26.0)
+
+
+func reset_cam() -> void:
+	target_yaw = 0.0
+	target_dist = 14.5
+	pitch = 52.0
+
+
+func ground_point(sp: Vector2):
+	var o = cam.project_ray_origin(sp)
+	var d = cam.project_ray_normal(sp)
+	if abs(d.y) < 0.0001:
+		return null
+	var t = -o.y / d.y
+	if t < 0:
+		return null
+	var p = o + d * t
+	return Vector2(p.x / S, p.z / S)
+
+
+func pick(sp: Vector2) -> Dictionary:
+	## Was liegt unter dem Bildschirmpunkt? Sprites werden über ihre projizierte Fläche getroffen.
+	var res = {"mob": null, "npc": null, "item": null, "self": false}
+	var best_d = INF
+	for n in world.mobs:
+		if n.dead:
+			continue
+		var r = _screen_rect(n.position, n.size_px.y * PIX, max(0.5, n.size_px.x * PIX))
+		if r.grow(6).has_point(sp):
+			var d = cam.global_position.distance_to(to3(n.position))
+			if d < best_d:
+				best_d = d
+				res.mob = n
+	for n in world.npcs:
+		if _screen_rect(n.position, 1.75, 0.75).has_point(sp):
+			res.npc = n
+	for it in world.items:
+		if is_instance_valid(it) and _screen_rect(it.position, 0.6, 0.6).grow(8).has_point(sp):
+			res.item = it
+	res.self = _screen_rect(world.player.position, 1.75, 0.85).has_point(sp)
+	return res
+
+
+func _screen_rect(p: Vector2, height: float, width: float) -> Rect2:
+	var base = to3(p)
+	if cam.is_position_behind(base):
+		return Rect2()
+	var b = cam.unproject_position(base)
+	var t = cam.unproject_position(base + Vector3(0, height, 0))
+	var right = cam.global_transform.basis.x * width * 0.5
+	var sx = cam.unproject_position(base + right)
+	var hw: float = abs(sx.x - b.x)
+	return Rect2(Vector2(b.x - hw, t.y), Vector2(hw * 2, b.y - t.y))
+
+
+func _unhandled_input(ev: InputEvent) -> void:
+	if world == null or world.player == null:
+		return
+	if ev is InputEventScreenTouch:
+		if ev.pressed:
+			touches[ev.index] = ev.position
+		else:
+			touches.erase(ev.index)
+		pinch_d = 0.0
+		return
+	if ev is InputEventScreenDrag and touches.size() >= 2:
+		touches[ev.index] = ev.position
+		var keys = touches.keys()
+		var a: Vector2 = touches[keys[0]]
+		var b: Vector2 = touches[keys[1]]
+		var d = a.distance_to(b)
+		if pinch_d > 0.0:
+			zoom_cam(pinch_d / max(1.0, d))
+		pinch_d = d
+		rotate_cam(-ev.relative.x * 0.25)
+		get_viewport().set_input_as_handled()
+		return
+	if ev is InputEventMouseButton:
+		if ev.button_index == MOUSE_BUTTON_WHEEL_UP and ev.pressed:
+			zoom_cam(0.9)
+		elif ev.button_index == MOUSE_BUTTON_WHEEL_DOWN and ev.pressed:
+			zoom_cam(1.1)
+		elif ev.button_index == MOUSE_BUTTON_RIGHT or ev.button_index == MOUSE_BUTTON_MIDDLE:
+			if ev.pressed:
+				dragging = true
+				drag_moved = 0.0
+			else:
+				dragging = false
+				if drag_moved < 6.0 and ev.button_index == MOUSE_BUTTON_RIGHT:
+					world.cancel_targeting()
+		elif ev.button_index == MOUSE_BUTTON_LEFT and ev.pressed:
+			if touches.size() >= 2:
+				return
+			get_viewport().set_input_as_handled()
+			var gp = ground_point(ev.position)
+			var pk = pick(ev.position)
+			if gp == null:
+				return
+			world.click_at(gp, pk.mob, pk.npc, pk.item, pk.self)
+	elif ev is InputEventMouseMotion:
+		if dragging:
+			drag_moved += abs(ev.relative.x) + abs(ev.relative.y)
+			target_yaw -= ev.relative.x * 0.35
+			pitch = clamp(pitch - ev.relative.y * 0.2, 30.0, 75.0)
+		else:
+			var pk2 = pick(ev.position)
+			if pk2.mob != world.hovered:
+				if world.hovered and is_instance_valid(world.hovered):
+					world.hovered.hovered = false
+				world.hovered = pk2.mob
+				if pk2.mob:
+					pk2.mob.hovered = true
+	elif ev is InputEventKey and ev.pressed and not ev.echo:
+		if get_viewport().gui_get_focus_owner() is LineEdit:
+			return
+		match ev.keycode:
+			KEY_COMMA, KEY_PAGEUP: rotate_cam(-45)
+			KEY_PERIOD, KEY_PAGEDOWN: rotate_cam(45)
+			KEY_PLUS, KEY_KP_ADD: zoom_cam(0.85)
+			KEY_MINUS, KEY_KP_SUBTRACT: zoom_cam(1.15)
+			KEY_HOME: reset_cam()
+
+
+# ================================================================== Overlay (Namen, Balken, Zahlen, Blasen)
+func _proj(p: Vector2, h_units: float):
+	var w = to3(p, h_units)
+	if cam.is_position_behind(w):
+		return null
+	return cam.unproject_position(w)
+
+
+func _text(f: Font, pos: Vector2, s: String, size: int, col: Color, outline: Color = Color(0.04, 0.03, 0.08)) -> void:
+	var wdt = f.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
+	var p = pos - Vector2(wdt / 2, 0)
+	overlay.draw_string_outline(f, p, s, HORIZONTAL_ALIGNMENT_LEFT, -1, size, 4, outline)
+	overlay.draw_string(f, p, s, HORIZONTAL_ALIGNMENT_LEFT, -1, size, col)
+
+
+func _bubble(f: Font, pos: Vector2, s: String) -> void:
+	var lines = s.split("\n")
+	var wdt = 0.0
+	for l in lines:
+		wdt = max(wdt, f.get_string_size(l, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x)
+	wdt = min(wdt, 220)
+	var hgt = 16.0 * lines.size()
+	var r = Rect2(pos - Vector2(wdt / 2 + 7, hgt + 10), Vector2(wdt + 14, hgt + 6))
+	var sb = StyleBoxFlat.new()
+	sb.bg_color = Color(1, 1, 1, 0.95)
+	sb.border_color = Color(0.3, 0.35, 0.55)
+	sb.set_border_width_all(1)
+	sb.set_corner_radius_all(7)
+	overlay.draw_style_box(sb, r)
+	overlay.draw_colored_polygon(PackedVector2Array([pos + Vector2(-5, -5), pos + Vector2(5, -5), pos + Vector2(0, 2)]), Color(1, 1, 1, 0.95))
+	for i in lines.size():
+		overlay.draw_string(f, r.position + Vector2(7, 15 + i * 16), lines[i], HORIZONTAL_ALIGNMENT_LEFT, wdt, 12, Color(0.1, 0.1, 0.2))
+
+
+func _bar(pos: Vector2, w: float, pct: float, col: Color) -> void:
+	overlay.draw_rect(Rect2(pos - Vector2(w / 2 + 1, 1), Vector2(w + 2, 6)), Color(0.08, 0.08, 0.12, 0.9))
+	overlay.draw_rect(Rect2(pos - Vector2(w / 2, 0), Vector2(w * clamp(pct, 0, 1), 4)), col)
+
+
+func _draw_overlay() -> void:
+	if world == null or world.player == null:
+		return
+	var f = ThemeDB.fallback_font
+	var pl: Player = world.player
+	# Portale
+	for p in world.portals:
+		var sp = _proj(Actor.tile_center(Vector2i(p.tx, p.ty)), 1.8)
+		if sp:
+			_text(f, sp, "» " + DB.MAPS[p.to].name, 12, Color(1, 0.92, 0.7))
+	# NPCs
+	for n in world.npcs:
+		var sp2 = _proj(n.position, 2.05)
+		if sp2:
+			_text(f, sp2, n.display_name(), 12, Color(0.6, 1, 0.7))
+	# Monster
+	for m in world.mobs:
+		if m.dead:
+			continue
+		var top: float = m.size_px.y * PIX
+		if m.hp < m.d.hp or m.hovered:
+			var bp = _proj(m.position, -0.05)
+			if bp:
+				_bar(bp + Vector2(0, 8), 40, float(m.hp) / m.d.hp, Color(0.92, 0.25, 0.25) if not m.d.get("mvp", false) else Color(1, 0.6, 0.1))
+		if m.hovered or pl.target == m:
+			var np = _proj(m.position, top + 0.15)
+			if np:
+				var nm: String = "%s (Lv %d)" % [m.d.name, m.d.lv]
+				_text(f, np, nm, 12, Color(1, 0.85, 0.85) if m.d.aggro else Color(0.95, 0.95, 1))
+		if m.has_status("stun"):
+			var sp3 = _proj(m.position, top + 0.1)
+			if sp3:
+				for i in 3:
+					var a = Time.get_ticks_msec() / 300.0 + i * TAU / 3
+					overlay.draw_circle(sp3 + Vector2(cos(a) * 10, sin(a) * 3), 3, Color(1, 0.95, 0.4))
+	# Spieler + andere Spieler
+	var chars: Array = [pl]
+	for r in world.mp.remotes.values():
+		if is_instance_valid(r):
+			chars.append(r)
+	for c in chars:
+		var base = _proj(c.position, -0.1)
+		if base == null:
+			continue
+		var nm2: String = Game.P.name if c == pl else str(c.name_label.text)
+		_text(f, base + Vector2(0, 16), nm2.split("\n")[0], 12, Color.WHITE if c == pl else (Color(0.6, 1, 0.75) if c.in_party else Color(0.85, 0.9, 1)))
+		if c != pl and c.name_label.text.contains("\n"):
+			_text(f, base + Vector2(0, 30), nm2.split("\n")[1], 11, Color(0.8, 0.8, 1))
+		if c == pl:
+			_bar(base + Vector2(0, 22), 40, float(Game.P.hp) / max(1, Game.D.maxhp), Color(0.3, 0.85, 0.35))
+			_bar(base + Vector2(0, 28), 40, float(Game.P.sp) / max(1, Game.D.maxsp), Color(0.35, 0.55, 0.95))
+		elif c.in_party:
+			_bar(base + Vector2(0, 22), 40, float(c.hp) / max(1, c.maxhp), Color(0.3, 0.85, 0.35))
+		var head = _proj(c.position, 1.95)
+		if head and c.bubble.visible:
+			_bubble(f, head, c.bubble_lbl.text)
+	# Zauberleiste
+	if not pl.casting.is_empty():
+		var hp2 = _proj(pl.position, 2.1)
+		if hp2:
+			var pct: float = clamp(pl.casting.t / max(0.01, pl.casting.total), 0, 1)
+			overlay.draw_rect(Rect2(hp2 + Vector2(-30, -4), Vector2(60, 8)), Color(0.08, 0.08, 0.12, 0.9))
+			overlay.draw_rect(Rect2(hp2 + Vector2(-29, -3), Vector2(58 * pct, 6)), Color(0.45, 0.8, 1.0))
+	# Schadenszahlen und Texte
+	for fx in world.fx_layer.get_children():
+		if fx is FX and fx.kind == "text" and not fx.is_queued_for_deletion():
+			var start: Vector2 = fx.get_meta("start", fx.position)
+			if not fx.has_meta("start"):
+				fx.set_meta("start", fx.position)
+				start = fx.position
+			var sp4 = _proj(start, fx.h * PIX * 0.9)
+			if sp4 == null:
+				continue
+			var off: Vector2 = fx.position - start
+			var p: float = fx.t / fx.life
+			var a2 = 1.0 if p < 0.6 else 1.0 - (p - 0.6) / 0.4
+			var size = int(17 * fx.size)
+			var col: Color = fx.color
+			col.a = a2
+			_text(f, sp4 + off, fx.text, size, col, Color(0.04, 0.03, 0.08, a2))

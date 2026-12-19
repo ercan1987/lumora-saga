@@ -10,7 +10,8 @@ const PROPS := {
 	"tree": [1, 1], "tree_autumn": [1, 1], "pine": [1, 1], "bush": [1, 1], "rock": [1, 1], "cactus": [1, 1],
 	"crystal": [1, 1], "deadtree": [1, 1], "bones": [0, 0], "house_red": [3, 2], "house_blue": [3, 2],
 	"house_green": [3, 2], "fountain": [2, 1], "stall": [2, 1], "lamp": [1, 1], "fence": [1, 1],
-	"stalagmite": [1, 1], "tent": [2, 1], "altar": [1, 1],
+	"stalagmite": [1, 1], "tent": [2, 1], "altar": [1, 1], "flowerbed": [0, 0], "bench": [0, 0],
+	"crates": [1, 1],
 }
 
 var id: String
@@ -392,6 +393,12 @@ func _town() -> void:
 		var y = rng.randi_range(3, h - 4)
 		if get_t(x, y) != T.COBBLE:
 			place_prop(["tree", "tree_autumn", "bush"][i % 3], x, y)
+	scatter(["tree", "tree_autumn", "pine", "bush", "bush"], 20, 3)
+	scatter(["flowerbed"], 22, 3)
+	place_prop("bench", cx - 4, cy, true)
+	place_prop("bench", cx + 3, cy, true)
+	place_prop("crates", cx - 9, cy - 4, true)
+	place_prop("crates", cx + 8, cy + 2, true)
 	for x in range(cx - 18, cx - 10):
 		place_prop("fence", x, cy + 12)
 	# NPCs

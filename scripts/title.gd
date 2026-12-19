@@ -8,6 +8,7 @@ var stats = {"str": 5, "int": 5, "agi": 5, "luk": 5, "vit": 5, "dex": 5}
 var hair = 0
 var name_edit: LineEdit
 var preview: CharacterView
+var bg_tex: Texture2D
 var hexa: Control
 var panel: PanelContainer
 var menu: VBoxContainer
@@ -41,27 +42,43 @@ func _process(d: float) -> void:
 
 func _draw() -> void:
 	var vs = get_viewport_rect().size
-	for i in 24:
-		var c = Color(0.08, 0.12, 0.28).lerp(Color(0.45, 0.35, 0.6), i / 24.0)
-		draw_rect(Rect2(0, vs.y * i / 24.0, vs.x, vs.y / 24.0 + 1), c)
-	for i in 40:
-		var x = fmod(i * 97.3 + t * (6 + i % 5), vs.x)
-		var y = fmod(i * 53.1, vs.y * 0.6)
-		draw_circle(Vector2(x, y), 1.2 + (i % 3) * 0.6, Color(1, 1, 0.9, 0.4 + 0.3 * sin(t * 2 + i)))
-	# Hügel
+	if bg_tex == null:
+		bg_tex = load("res://assets/ui/title_bg.png")
+	# Hintergrund: gerendertes Dorf, langsamer Kameraschwenk (Ken-Burns)
+	var ts: Vector2 = bg_tex.get_size()
+	var sc: float = max(vs.x / ts.x, vs.y / ts.y) * (1.08 + 0.03 * sin(t * 0.05))
+	var sz = ts * sc
+	var off = (vs - sz) / 2 + Vector2(sin(t * 0.07) * (sz.x - vs.x) * 0.4, cos(t * 0.05) * (sz.y - vs.y) * 0.3)
+	draw_texture_rect(bg_tex, Rect2(off, sz), false)
+	# Abdunklung oben (Titel) und unten (Menü)
 	var pts = PackedVector2Array()
-	pts.append(Vector2(0, vs.y))
-	for i in 33:
-		var x = vs.x * i / 32.0
-		pts.append(Vector2(x, vs.y * 0.78 + sin(i * 0.7) * 18 + sin(i * 0.23) * 30))
-	pts.append(Vector2(vs.x, vs.y))
-	draw_colored_polygon(pts, Color(0.12, 0.2, 0.2))
+	var cols = PackedColorArray()
+	for i in 13:
+		var k = i / 12.0
+		var a = 0.6 * pow(1.0 - k, 2.2) + 0.4 * pow(k, 3.0)
+		pts.append(Vector2(0, vs.y * k))
+		pts.append(Vector2(vs.x, vs.y * k))
+		cols.append(Color(0.03, 0.04, 0.12, a))
+		cols.append(Color(0.03, 0.04, 0.12, a))
+	for i in 12:
+		var q = PackedVector2Array([pts[i * 2], pts[i * 2 + 1], pts[i * 2 + 3], pts[i * 2 + 2]])
+		var qc = PackedColorArray([cols[i * 2], cols[i * 2 + 1], cols[i * 2 + 3], cols[i * 2 + 2]])
+		draw_polygon(q, qc)
+	# schwebende Lichtpartikel
+	for i in 46:
+		var x = fmod(i * 97.3 + t * (8 + i % 7), vs.x + 40) - 20
+		var y = vs.y - fmod(i * 53.1 + t * (10 + i % 5) * 1.6, vs.y + 40)
+		var r = 1.4 + (i % 4) * 0.7
+		var al = 0.35 + 0.3 * sin(t * 1.7 + i)
+		draw_circle(Vector2(x, y), r * 2.6, Color(1, 0.85, 0.55, al * 0.18))
+		draw_circle(Vector2(x, y), r, Color(1, 0.95, 0.8, al))
 	var f = ThemeDB.fallback_font
 	var title = "LUMORA SAGA"
-	for o in [Vector2(3, 3), Vector2(-2, 0), Vector2(2, 0)]:
-		draw_string(f, Vector2(0, 92) + o, title, HORIZONTAL_ALIGNMENT_CENTER, vs.x, 58, Color(0.1, 0.05, 0.2, 0.8))
-	draw_string(f, Vector2(0, 92), title, HORIZONTAL_ALIGNMENT_CENTER, vs.x, 58, Color(1, 0.86, 0.45))
-	draw_string(f, Vector2(0, 124), "Ein klassisches Abenteuer-RPG im Browser", HORIZONTAL_ALIGNMENT_CENTER, vs.x, 16, Color(0.85, 0.88, 1))
+	for o in [Vector2(0, 4), Vector2(3, 3), Vector2(-3, 2), Vector2(0, -2)]:
+		draw_string(f, Vector2(0, 96) + o, title, HORIZONTAL_ALIGNMENT_CENTER, vs.x, 64, Color(0.08, 0.04, 0.18, 0.75))
+	draw_string(f, Vector2(0, 96), title, HORIZONTAL_ALIGNMENT_CENTER, vs.x, 64, Color(1, 0.88, 0.5))
+	draw_rect(Rect2(vs.x / 2 - 150, 108, 300, 1), Color(1, 0.85, 0.5, 0.6))
+	draw_string(f, Vector2(0, 132), "Ein klassisches Abenteuer-RPG im Browser", HORIZONTAL_ALIGNMENT_CENTER, vs.x, 16, Color(0.85, 0.88, 1))
 
 
 func _center(c: Control, ofs: Vector2, sz: Vector2) -> void:
@@ -143,7 +160,7 @@ func _build_creation() -> void:
 	var hl = Label.new()
 	hl.text = "Charaktererstellung"
 	hl.add_theme_font_size_override("font_size", 18)
-	hl.add_theme_color_override("font_color", Color(0.2, 0.25, 0.55))
+	hl.add_theme_color_override("font_color", Color(1.0, 0.88, 0.55))
 	v.add_child(hl)
 	var h = HBoxContainer.new()
 	h.add_theme_constant_override("separation", 18)
@@ -154,13 +171,13 @@ func _build_creation() -> void:
 	var pv = Control.new()
 	pv.custom_minimum_size = Vector2(150, 110)
 	pv.draw.connect(func():
-		pv.draw_rect(Rect2(Vector2.ZERO, pv.size), Color(0.45, 0.68, 0.4))
+		pv.draw_rect(Rect2(Vector2.ZERO, pv.size), Color(0.13, 0.18, 0.32, 0.9))
 		pv.draw_set_transform(Vector2(75, 104), 0, Vector2(1, 0.4))
 		pv.draw_circle(Vector2.ZERO, 22, Color(0, 0, 0, 0.25)))
 	left.add_child(pv)
 	preview = CharacterView.new()
 	preview.position = Vector2(75, 100)
-	preview.scale = Vector2(1.6, 1.6)
+	preview.scale = Vector2(1.75, 1.75)
 	pv.add_child(preview)
 	preview.setup("novice", Game.HAIR_COLORS[hair])
 	name_edit = LineEdit.new()
@@ -182,7 +199,7 @@ func _build_creation() -> void:
 		var sb = StyleBoxFlat.new()
 		sb.bg_color = Game.HAIR_COLORS[i]
 		sb.set_corner_radius_all(4)
-		sb.border_color = Color(0.2, 0.2, 0.3)
+		sb.border_color = Color(0.88, 0.74, 0.44, 0.7)
 		sb.set_border_width_all(1)
 		b.add_theme_stylebox_override("normal", sb)
 		b.add_theme_stylebox_override("hover", sb)
@@ -223,7 +240,7 @@ func _build_creation() -> void:
 	var tip = Label.new()
 	tip.text = "STR: Nahkampf-ATK, Tragkraft\nAGI: Angriffstempo, FLEE\nVIT: HP, Verteidigung\nINT: Magie, SP\nDEX: Treffer, Fernkampf, Zauberzeit\nLUK: Kritisch, Glück"
 	tip.add_theme_font_size_override("font_size", 11)
-	tip.add_theme_color_override("font_color", Color(0.35, 0.37, 0.5))
+	tip.add_theme_color_override("font_color", Color(0.7, 0.74, 0.88))
 	mid.add_child(tip)
 	# Rechts: Hexagon
 	hexa = Control.new()
@@ -276,7 +293,7 @@ func _draw_hex() -> void:
 	for i in 6:
 		var a = -PI / 2 + i * TAU / 6
 		var p = c + Vector2(cos(a), sin(a)) * 80
-		hexa.draw_string(f, p + Vector2(-16, 5), order[i].to_upper(), HORIZONTAL_ALIGNMENT_CENTER, 32, 11, Color(0.2, 0.25, 0.5))
+		hexa.draw_string(f, p + Vector2(-16, 5), order[i].to_upper(), HORIZONTAL_ALIGNMENT_CENTER, 32, 11, Color(0.85, 0.88, 1.0))
 
 
 func _begin() -> void:
@@ -303,7 +320,7 @@ func _code_login() -> void:
 	le.placeholder_text = "Konto-Code"
 	v.add_child(le)
 	var info := Label.new()
-	info.add_theme_color_override("font_color", Color(0.6, 0.2, 0.2))
+	info.add_theme_color_override("font_color", Color(1.0, 0.5, 0.45))
 	v.add_child(info)
 	var h := HBoxContainer.new()
 	v.add_child(h)

@@ -47,6 +47,7 @@ func _ready() -> void:
 	_build_hotbar()
 	_build_menu()
 	_build_banner()
+	_build_cam_buttons()
 	_rotate_hint = PanelContainer.new()
 	_rotate_hint.add_theme_stylebox_override("panel", _sb(Color(0.08, 0.1, 0.22, 0.96), Color(0.9, 0.8, 0.4), 8, 2, 16))
 	var rl = _lbl("Bitte drehe dein Gerät ins Querformat,\num Lumora Saga zu spielen.", 26, Color(1, 0.9, 0.6))
@@ -59,12 +60,47 @@ func _ready() -> void:
 
 
 # ---------------------------------------------------------------- Theme
+## Moderne JRPG-Palette: helle Hintergründe werden zu tiefem, halbtransparentem Nachtblau
+## (bzw. dunkler Variante ihres Farbtons), Ränder werden zu Gold-/Lichtakzenten.
+const UI_BG := Color(0.055, 0.07, 0.15, 0.86)
+const UI_GOLD := Color(0.88, 0.74, 0.44)
+
+
+static func _bgc(c: Color) -> Color:
+	if c.v < 0.55:
+		return c
+	if c.s < 0.15:
+		return Color(UI_BG.r, UI_BG.g, UI_BG.b, UI_BG.a if c.a > 0.5 else c.a)
+	var n = Color.from_hsv(c.h, clamp(c.s * 1.1 + 0.3, 0.0, 0.8), 0.2 + c.s * 0.22, max(c.a, 0.85))
+	return n
+
+
+static func _bdc(c: Color) -> Color:
+	if c.a < 0.01:
+		return c
+	if c.h > 0.55 and c.h < 0.75 and c.v < 0.8:
+		return Color(UI_GOLD.r, UI_GOLD.g, UI_GOLD.b, 0.75 * c.a)
+	return Color.from_hsv(c.h, min(c.s, 0.6), max(c.v, 0.85), c.a)
+
+
+static func _tc(c: Color) -> Color:
+	## Dunkle Schriftfarben (für helle Panels gedacht) -> helle Varianten mit gleichem Farbton.
+	if c.v >= 0.75:
+		return c
+	return Color.from_hsv(c.h, min(c.s, 0.5), min(0.97, 0.74 + c.v * 0.45), c.a)
+
+
 func _sb(bg: Color, border: Color, radius: int = 4, bw: int = 1, pad: int = 6) -> StyleBoxFlat:
 	var s = StyleBoxFlat.new()
-	s.bg_color = bg
-	s.border_color = border
+	s.bg_color = _bgc(bg)
+	s.border_color = _bdc(border)
 	s.set_border_width_all(bw)
-	s.set_corner_radius_all(radius)
+	s.set_corner_radius_all(radius + 3)
+	s.anti_aliasing = true
+	if bg.a > 0.8 and radius >= 6:
+		s.shadow_color = Color(0, 0, 0, 0.35)
+		s.shadow_size = 6
+		s.shadow_offset = Vector2(0, 3)
 	s.content_margin_left = pad
 	s.content_margin_right = pad
 	s.content_margin_top = pad - 2
@@ -75,20 +111,109 @@ func _sb(bg: Color, border: Color, radius: int = 4, bw: int = 1, pad: int = 6) -
 func _make_theme() -> Theme:
 	var t = Theme.new()
 	t.default_font_size = 13
-	t.set_stylebox("panel", "PanelContainer", _sb(Color(0.93, 0.95, 0.99, 1.0), Color(0.35, 0.45, 0.7), 6, 2, 8))
-	t.set_stylebox("panel", "Panel", _sb(Color(0.93, 0.95, 0.99, 0.97), Color(0.35, 0.45, 0.7), 6, 2, 8))
-	t.set_stylebox("normal", "Button", _sb(Color(0.85, 0.89, 0.97), Color(0.5, 0.58, 0.8), 4, 1, 6))
-	t.set_stylebox("hover", "Button", _sb(Color(0.93, 0.96, 1.0), Color(0.4, 0.5, 0.85), 4, 1, 6))
-	t.set_stylebox("pressed", "Button", _sb(Color(0.7, 0.78, 0.95), Color(0.3, 0.4, 0.75), 4, 1, 6))
-	t.set_stylebox("disabled", "Button", _sb(Color(0.85, 0.86, 0.9, 0.6), Color(0.6, 0.62, 0.7), 4, 1, 6))
+	var panel = _sb(Color(0.93, 0.95, 0.99, 1.0), Color(0.35, 0.45, 0.7), 6, 2, 10)
+	t.set_stylebox("panel", "PanelContainer", panel)
+	t.set_stylebox("panel", "Panel", panel)
+	var bn = StyleBoxFlat.new()
+	bn.bg_color = Color(0.13, 0.17, 0.32, 0.92)
+	bn.border_color = Color(0.42, 0.52, 0.85, 0.55)
+	bn.set_border_width_all(1)
+	bn.border_width_bottom = 2
+	bn.set_corner_radius_all(7)
+	bn.anti_aliasing = true
+	bn.content_margin_left = 8
+	bn.content_margin_right = 8
+	bn.content_margin_top = 4
+	bn.content_margin_bottom = 4
+	var bh = bn.duplicate()
+	bh.bg_color = Color(0.2, 0.27, 0.48, 0.96)
+	bh.border_color = UI_GOLD
+	var bp = bn.duplicate()
+	bp.bg_color = Color(0.08, 0.1, 0.2, 0.96)
+	bp.border_color = UI_GOLD
+	var bd = bn.duplicate()
+	bd.bg_color = Color(0.1, 0.11, 0.17, 0.6)
+	bd.border_color = Color(0.3, 0.32, 0.4, 0.4)
+	t.set_stylebox("normal", "Button", bn)
+	t.set_stylebox("hover", "Button", bh)
+	t.set_stylebox("pressed", "Button", bp)
+	t.set_stylebox("disabled", "Button", bd)
 	t.set_stylebox("focus", "Button", StyleBoxEmpty.new())
-	t.set_color("font_color", "Button", Color(0.12, 0.15, 0.3))
-	t.set_color("font_hover_color", "Button", Color(0.1, 0.12, 0.35))
-	t.set_color("font_pressed_color", "Button", Color(0.05, 0.08, 0.25))
-	t.set_color("font_disabled_color", "Button", Color(0.45, 0.47, 0.55))
-	t.set_color("font_color", "Label", Color(0.12, 0.14, 0.25))
-	t.set_stylebox("normal", "LineEdit", _sb(Color(1, 1, 1), Color(0.5, 0.58, 0.8), 3, 1, 6))
-	t.set_color("font_color", "LineEdit", Color(0.1, 0.1, 0.2))
+	t.set_color("font_color", "Button", Color(0.93, 0.95, 1.0))
+	t.set_color("font_hover_color", "Button", Color(1.0, 0.93, 0.7))
+	t.set_color("font_pressed_color", "Button", Color(1.0, 0.86, 0.5))
+	t.set_color("font_disabled_color", "Button", Color(0.5, 0.52, 0.6))
+	t.set_color("font_color", "Label", Color(0.92, 0.94, 1.0))
+	t.set_color("font_shadow_color", "Label", Color(0, 0, 0, 0.45))
+	t.set_constant("shadow_offset_y", "Label", 1)
+	t.set_color("font_color", "CheckBox", Color(0.92, 0.94, 1.0))
+	t.set_color("font_hover_color", "CheckBox", Color(1.0, 0.93, 0.7))
+	t.set_color("default_color", "RichTextLabel", Color(0.92, 0.94, 1.0))
+	var le = StyleBoxFlat.new()
+	le.bg_color = Color(0.03, 0.04, 0.09, 0.75)
+	le.border_color = Color(0.42, 0.52, 0.85, 0.5)
+	le.set_border_width_all(1)
+	le.set_corner_radius_all(7)
+	le.content_margin_left = 8
+	le.content_margin_right = 8
+	le.content_margin_top = 4
+	le.content_margin_bottom = 4
+	t.set_stylebox("normal", "LineEdit", le)
+	var lf = le.duplicate()
+	lf.border_color = UI_GOLD
+	t.set_stylebox("focus", "LineEdit", lf)
+	t.set_color("font_color", "LineEdit", Color(0.95, 0.96, 1.0))
+	t.set_color("font_placeholder_color", "LineEdit", Color(0.6, 0.64, 0.78, 0.7))
+	t.set_color("caret_color", "LineEdit", UI_GOLD)
+	var pbg = StyleBoxFlat.new()
+	pbg.bg_color = Color(0.03, 0.04, 0.09, 0.8)
+	pbg.set_corner_radius_all(4)
+	var pfg = StyleBoxFlat.new()
+	pfg.bg_color = Color(0.4, 0.75, 1.0)
+	pfg.set_corner_radius_all(4)
+	t.set_stylebox("background", "ProgressBar", pbg)
+	t.set_stylebox("fill", "ProgressBar", pfg)
+	t.set_color("font_color", "ProgressBar", Color.WHITE)
+	var sl = StyleBoxFlat.new()
+	sl.bg_color = Color(0.03, 0.04, 0.09, 0.8)
+	sl.set_corner_radius_all(3)
+	sl.content_margin_top = 3
+	sl.content_margin_bottom = 3
+	t.set_stylebox("slider", "HSlider", sl)
+	var ga = StyleBoxFlat.new()
+	ga.bg_color = UI_GOLD
+	ga.set_corner_radius_all(3)
+	ga.content_margin_top = 3
+	ga.content_margin_bottom = 3
+	t.set_stylebox("grabber_area", "HSlider", ga)
+	t.set_stylebox("grabber_area_highlight", "HSlider", ga)
+	var sg = StyleBoxFlat.new()
+	sg.bg_color = Color(0.4, 0.5, 0.8, 0.6)
+	sg.set_corner_radius_all(4)
+	sg.content_margin_left = 4
+	sg.content_margin_right = 4
+	t.set_stylebox("grabber", "VScrollBar", sg)
+	var sgh = sg.duplicate()
+	sgh.bg_color = UI_GOLD
+	t.set_stylebox("grabber_highlight", "VScrollBar", sgh)
+	t.set_stylebox("grabber_pressed", "VScrollBar", sgh)
+	var ss = StyleBoxFlat.new()
+	ss.bg_color = Color(0, 0, 0, 0.25)
+	ss.set_corner_radius_all(4)
+	ss.content_margin_left = 4
+	ss.content_margin_right = 4
+	t.set_stylebox("scroll", "VScrollBar", ss)
+	var ps = StyleBoxFlat.new()
+	ps.bg_color = Color(0.05, 0.07, 0.15, 0.96)
+	ps.border_color = UI_GOLD
+	ps.set_border_width_all(1)
+	ps.set_corner_radius_all(8)
+	ps.content_margin_left = 10
+	ps.content_margin_right = 10
+	ps.content_margin_top = 6
+	ps.content_margin_bottom = 6
+	t.set_stylebox("panel", "TooltipPanel", ps)
+	t.set_color("font_color", "TooltipLabel", Color(0.95, 0.96, 1.0))
 	return t
 
 
@@ -100,11 +225,13 @@ func _anchor(c: Control, preset: int, ofs: Vector2, sz: Vector2) -> void:
 	c.offset_bottom = ofs.y + sz.y
 
 
-func _lbl(text: String, size: int = 13, col: Color = Color(0.12, 0.14, 0.25)) -> Label:
+func _lbl(text: String, size: int = 13, col: Color = Color(0.92, 0.94, 1.0)) -> Label:
 	var l = Label.new()
 	l.text = text
 	l.add_theme_font_size_override("font_size", size)
-	l.add_theme_color_override("font_color", col)
+	l.add_theme_color_override("font_color", _tc(col))
+	l.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.5))
+	l.add_theme_constant_override("shadow_offset_y", 1)
 	return l
 
 
@@ -149,8 +276,10 @@ class Win extends PanelContainer:
 		add_child(v)
 		var bar = PanelContainer.new()
 		var sb = StyleBoxFlat.new()
-		sb.bg_color = Color(0.36, 0.48, 0.78)
-		sb.set_corner_radius_all(4)
+		sb.bg_color = Color(0.16, 0.22, 0.42, 0.95)
+		sb.border_color = Color(0.88, 0.74, 0.44, 0.6)
+		sb.border_width_bottom = 1
+		sb.set_corner_radius_all(7)
 		sb.content_margin_left = 8
 		sb.content_margin_right = 4
 		sb.content_margin_top = 2
@@ -161,7 +290,8 @@ class Win extends PanelContainer:
 		bar.add_child(h)
 		title_lbl = Label.new()
 		title_lbl.text = t
-		title_lbl.add_theme_color_override("font_color", Color.WHITE)
+		title_lbl.add_theme_color_override("font_color", Color(1.0, 0.9, 0.62))
+		title_lbl.add_theme_font_size_override("font_size", 14)
 		title_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		h.add_child(title_lbl)
 		if closable:
@@ -248,8 +378,9 @@ func _draw_info() -> void:
 		return
 	var f = ThemeDB.fallback_font
 	info.draw_style_box(_sb(Color(0.93, 0.95, 0.99, 0.93), Color(0.35, 0.45, 0.7), 6, 2), Rect2(Vector2.ZERO, info.size))
-	info.draw_rect(Rect2(2, 2, info.size.x - 4, 18), Color(0.36, 0.48, 0.78))
-	info.draw_string(f, Vector2(8, 16), "%s  ·  %s" % [P.name, Game.job().name], HORIZONTAL_ALIGNMENT_LEFT, 220, 13, Color.WHITE)
+	info.draw_rect(Rect2(8, 21, info.size.x - 16, 1), Color(0.88, 0.74, 0.44, 0.5))
+	info.draw_string(f, Vector2(9, 16), P.name, HORIZONTAL_ALIGNMENT_LEFT, 130, 13, Color(1.0, 0.9, 0.62))
+	info.draw_string(f, Vector2(9, 16), Game.job().name, HORIZONTAL_ALIGNMENT_RIGHT, info.size.x - 18, 12, Color(0.7, 0.8, 1.0))
 	var y = 26.0
 	_bar(f, y, "HP", int(P.hp), int(D.maxhp), Color(0.3, 0.8, 0.35) if float(P.hp) / D.maxhp > 0.25 else Color(0.9, 0.3, 0.3))
 	y += 17
@@ -257,32 +388,32 @@ func _draw_info() -> void:
 	y += 19
 	var bn = Game.base_need()
 	var bp = 1.0 if bn == 0 else float(P.bexp) / bn
-	info.draw_string(f, Vector2(8, y + 10), "Base Lv %d" % P.blv, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.15, 0.17, 0.3))
+	info.draw_string(f, Vector2(8, y + 10), "Base Lv %d" % P.blv, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, _tc(Color(0.15, 0.17, 0.3)))
 	_thin(Vector2(78, y + 3), 150, bp, Color(0.95, 0.75, 0.25))
-	info.draw_string(f, Vector2(196, y + 10), "%.1f%%" % (bp * 100), HORIZONTAL_ALIGNMENT_RIGHT, 32, 10, Color(0.3, 0.3, 0.4))
+	info.draw_string(f, Vector2(196, y + 10), "%.1f%%" % (bp * 100), HORIZONTAL_ALIGNMENT_RIGHT, 32, 10, _tc(Color(0.3, 0.3, 0.4)))
 	y += 15
 	var jn = Game.job_need()
 	var jp = 1.0 if int(P.jlv) >= int(Game.job().job_max) else float(P.jexp) / max(1, jn)
-	info.draw_string(f, Vector2(8, y + 10), "Job Lv %d" % P.jlv, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.15, 0.17, 0.3))
+	info.draw_string(f, Vector2(8, y + 10), "Job Lv %d" % P.jlv, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, _tc(Color(0.15, 0.17, 0.3)))
 	_thin(Vector2(78, y + 3), 150, jp, Color(0.95, 0.55, 0.3))
-	info.draw_string(f, Vector2(196, y + 10), "%.1f%%" % (jp * 100), HORIZONTAL_ALIGNMENT_RIGHT, 32, 10, Color(0.3, 0.3, 0.4))
+	info.draw_string(f, Vector2(196, y + 10), "%.1f%%" % (jp * 100), HORIZONTAL_ALIGNMENT_RIGHT, 32, 10, _tc(Color(0.3, 0.3, 0.4)))
 	y += 17
 	var wr = Game.weight_ratio()
-	var wc = Color(0.2, 0.25, 0.4) if wr < 0.5 else (Color(0.8, 0.5, 0.1) if wr < 0.9 else Color(0.9, 0.2, 0.2))
+	var wc = Color(0.75, 0.8, 0.95) if wr < 0.5 else (Color(1.0, 0.7, 0.3) if wr < 0.9 else Color(1.0, 0.4, 0.35))
 	info.draw_string(f, Vector2(8, y + 10), "Gewicht %d/%d" % [D.weight, D.maxweight], HORIZONTAL_ALIGNMENT_LEFT, -1, 11, wc)
-	info.draw_string(f, Vector2(130, y + 10), "%s Gold" % _fmt(int(P.gold)), HORIZONTAL_ALIGNMENT_RIGHT, 100, 11, Color(0.55, 0.42, 0.05))
+	info.draw_string(f, Vector2(130, y + 10), "%s Gold" % _fmt(int(P.gold)), HORIZONTAL_ALIGNMENT_RIGHT, 100, 11, _tc(Color(0.55, 0.42, 0.05)))
 
 
 func _bar(f: Font, y: float, name: String, v: int, mx: int, col: Color) -> void:
-	info.draw_string(f, Vector2(8, y + 11), name, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.15, 0.17, 0.3))
+	info.draw_string(f, Vector2(8, y + 11), name, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, _tc(Color(0.15, 0.17, 0.3)))
 	var r = Rect2(30, y + 1, 198, 13)
-	info.draw_rect(r, Color(0.2, 0.22, 0.3))
+	info.draw_rect(r, Color(0.02, 0.03, 0.07, 0.85))
 	info.draw_rect(Rect2(r.position + Vector2(1, 1), Vector2((r.size.x - 2) * clamp(float(v) / max(1, mx), 0, 1), r.size.y - 2)), col)
 	info.draw_string(f, Vector2(30, y + 12), "%d / %d" % [v, mx], HORIZONTAL_ALIGNMENT_CENTER, 198, 11, Color.WHITE)
 
 
 func _thin(p: Vector2, w: float, pct: float, col: Color) -> void:
-	info.draw_rect(Rect2(p, Vector2(w * 0.78, 7)), Color(0.2, 0.22, 0.3))
+	info.draw_rect(Rect2(p, Vector2(w * 0.78, 7)), Color(0.02, 0.03, 0.07, 0.85))
 	info.draw_rect(Rect2(p + Vector2(1, 1), Vector2((w * 0.78 - 2) * clamp(pct, 0, 1), 5)), col)
 
 
@@ -304,6 +435,18 @@ func _build_minimap() -> void:
 	root.add_child(minimap)
 
 
+func _build_cam_buttons() -> void:
+	var h = HBoxContainer.new()
+	_anchor(h, Control.PRESET_TOP_RIGHT, Vector2(-156, 140), Vector2(150, 30))
+	h.add_theme_constant_override("separation", 2)
+	root.add_child(h)
+	for e in [["<", func(): world.view3d.rotate_cam(-45)], [">", func(): world.view3d.rotate_cam(45)], ["+", func(): world.view3d.zoom_cam(0.85)], ["-", func(): world.view3d.zoom_cam(1.15)], ["R", func(): world.view3d.reset_cam()]]:
+		var b = _btn(e[0], e[1])
+		b.custom_minimum_size = Vector2(28, 26)
+		b.tooltip_text = "Kamera (rechte Maustaste ziehen: drehen, Mausrad: zoomen)"
+		h.add_child(b)
+
+
 func on_map_loaded() -> void:
 	mini_tex = ImageTexture.create_from_image(world.gen.minimap_image())
 	minimap.queue_redraw()
@@ -315,7 +458,7 @@ func _draw_minimap() -> void:
 	var f = ThemeDB.fallback_font
 	var r = Rect2(0, 18, 150, 112)
 	minimap.draw_style_box(_sb(Color(0.93, 0.95, 0.99, 0.9), Color(0.35, 0.45, 0.7), 6, 2), Rect2(0, 0, 150, 130))
-	minimap.draw_string(f, Vector2(0, 14), DB.MAPS[world.map_id].name, HORIZONTAL_ALIGNMENT_CENTER, 150, 12, Color(0.15, 0.2, 0.4))
+	minimap.draw_string(f, Vector2(0, 14), DB.MAPS[world.map_id].name, HORIZONTAL_ALIGNMENT_CENTER, 150, 12, _tc(Color(0.15, 0.2, 0.4)))
 	var g = world.gen
 	var sc: float = min((r.size.x - 8) / g.w, (r.size.y - 8) / g.h)
 	var off = r.position + (r.size - Vector2(g.w, g.h) * sc) / 2
@@ -427,12 +570,12 @@ class HotSlot extends Control:
 				var tex: Texture2D = ui._icon(e.id)
 				draw_texture_rect(tex, Rect2(5, 4, 32, 32), false)
 				var n = Game.count_item(e.id)
-				draw_string(f, Vector2(2, 39), str(n), HORIZONTAL_ALIGNMENT_RIGHT, size.x - 5, 11, Color(0.1, 0.1, 0.2) if n > 0 else Color(0.8, 0.2, 0.2))
+				draw_string(f, Vector2(2, 39), str(n), HORIZONTAL_ALIGNMENT_RIGHT, size.x - 5, 11, Color(1, 1, 1) if n > 0 else Color(1, 0.4, 0.35))
 			else:
 				ui.draw_skill_badge(self, e.id, Rect2(5, 5, 32, 30))
 				if ui.world and ui.world.player and ui.world.player.skill_delay > 0:
 					draw_rect(Rect2(3, 3, size.x - 6, size.y - 6), Color(0, 0, 0, 0.35))
-		draw_string(f, Vector2(4, 13), str(i + 1), HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(0.3, 0.35, 0.6))
+		draw_string(f, Vector2(4, 13), str(i + 1), HORIZONTAL_ALIGNMENT_LEFT, -1, 10, ui._tc(Color(0.3, 0.35, 0.6)))
 
 
 func draw_skill_badge(c: CanvasItem, id: String, r: Rect2) -> void:
@@ -660,7 +803,7 @@ func _open_inv() -> void:
 		b.expand_icon = true
 		b.tooltip_text = Game.item_label(e) + "\n" + DB.item_desc(e.id)
 		if int(e.n) > 1:
-			var l = _lbl(str(e.n), 10, Color(0.1, 0.1, 0.2))
+			var l = _lbl(str(e.n), 11, Color(1, 1, 1))
 			l.position = Vector2(2, 28)
 			b.add_child(l)
 		if i == inv_sel:
@@ -759,7 +902,7 @@ func _open_equip() -> void:
 	g.columns = 2
 	w.body.add_child(g)
 	for slot in DB.EQUIP_SLOTS:
-		g.add_child(_lbl(DB.SLOT_NAMES[slot], 12, Color(0.3, 0.35, 0.6)))
+		g.add_child(_lbl(DB.SLOT_NAMES[slot], 12, _tc(Color(0.3, 0.35, 0.6))))
 		var e = Game.P.equip.get(slot)
 		var sl: String = slot
 		var b = _btn(Game.item_label(e) if e != null else "—", func(): Game.unequip(sl), 200)
@@ -813,7 +956,7 @@ func _open_skills() -> void:
 			_open_skills(), 210)
 		nb.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		if lv == 0:
-			nb.add_theme_color_override("font_color", Color(0.45, 0.47, 0.6))
+			nb.add_theme_color_override("font_color", Color(0.62, 0.65, 0.78))
 		if skill_sel == id:
 			nb.add_theme_stylebox_override("normal", _sb(Color(1, 0.92, 0.65), Color(0.85, 0.6, 0.2), 4, 1, 6))
 		row.add_child(nb)
@@ -979,7 +1122,7 @@ func _render_shop() -> void:
 			nl.mouse_filter = Control.MOUSE_FILTER_PASS
 			row.add_child(nl)
 			var price = Game.buy_price(id)
-			row.add_child(_lbl("%s G" % _fmt(price), 12, Color(0.55, 0.42, 0.05)))
+			row.add_child(_lbl("%s G" % _fmt(price), 12, _tc(Color(0.55, 0.42, 0.05))))
 			var iid: String = id
 			if Game.is_stackable(id):
 				row.add_child(_btn("1", func(): _buy(iid, 1)))
@@ -1006,14 +1149,14 @@ func _render_shop() -> void:
 			nl.custom_minimum_size.x = 190
 			row.add_child(nl)
 			var p = Game.sell_price(e.id)
-			row.add_child(_lbl("%s G" % _fmt(p), 12, Color(0.55, 0.42, 0.05)))
+			row.add_child(_lbl("%s G" % _fmt(p), 12, _tc(Color(0.55, 0.42, 0.05))))
 			var ii = i
 			row.add_child(_btn("1", func(): _sell(ii, 1)))
 			if int(e.n) > 1:
 				row.add_child(_btn("Alle", func(): _sell(ii, int(Game.P.inv[ii].n))))
 	var bottom = HBoxContainer.new()
 	w.body.add_child(bottom)
-	bottom.add_child(_lbl("%s Gold" % _fmt(int(Game.P.gold)), 13, Color(0.55, 0.42, 0.05)))
+	bottom.add_child(_lbl("%s Gold" % _fmt(int(Game.P.gold)), 13, _tc(Color(0.55, 0.42, 0.05))))
 	var sp = Control.new()
 	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	bottom.add_child(sp)
@@ -1112,11 +1255,11 @@ func _refine(en: Dictionary, gold: int) -> void:
 		Audio.ui("refine_ok", 0.0)
 		e.ref = r + 1
 		Game.msg.emit("Erfolg! %s" % Game.item_label(e), Color(0.6, 1, 0.6))
-		world.float_text(world.player.position + Vector2(0, -90), "Erfolg!", Color(0.6, 1, 0.6), 1.3)
+		world.float_text(Vector3(world.player.position.x, world.player.position.y, -(-90)), "Erfolg!", Color(0.6, 1, 0.6), 1.3)
 	else:
 		Game.msg.emit("Fehlschlag... %s ist zerbrochen." % DB.item(e.id).name, Color(1, 0.4, 0.4))
 		Audio.ui("refine_fail", 0.0)
-		world.float_text(world.player.position + Vector2(0, -90), "Zerbrochen!", Color(1, 0.4, 0.4), 1.3)
+		world.float_text(Vector3(world.player.position.x, world.player.position.y, -(-90)), "Zerbrochen!", Color(1, 0.4, 0.4), 1.3)
 		if en.where == "slot":
 			Game.P.equip[en.key] = null
 		else:

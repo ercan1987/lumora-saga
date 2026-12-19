@@ -73,6 +73,8 @@ func load_map(id: String, from_map: String = "", at: Vector2i = Vector2i(-1, -1)
 				astar.set_point_solid(Vector2i(x, y), true)
 	# Requisiten
 	for p in gen.props:
+		if not ResourceLoader.exists("res://assets/props/%s.png" % p.name):
+			continue
 		var s = Sprite2D.new()
 		s.texture = load("res://assets/props/%s.png" % p.name)
 		var fp: Array = MapGen.PROPS[p.name]
@@ -132,6 +134,8 @@ func load_map(id: String, from_map: String = "", at: Vector2i = Vector2i(-1, -1)
 	Audio.environment(mdef.get("env", "field"))
 	if from_map != "" or at.x >= 0:
 		Audio.ui("warp", -4.0)
+	if view3d:
+		view3d.build_map()
 	if ui:
 		ui.on_map_loaded()
 	Game.msg.emit("Du betrittst: %s" % DB.MAPS[id].name, Color(0.7, 1, 0.8))
@@ -248,7 +252,7 @@ func _process(delta: float) -> void:
 			var v = int(Game.buffs.pr_sanctuary.vals.get("regen", 0))
 			if v > 0 and int(Game.P.hp) < int(Game.D.maxhp):
 				Game.P.hp = min(Game.D.maxhp, int(Game.P.hp) + v)
-				float_text(player.position + Vector2(0, -50), "+%d" % v, Color(0.5, 1, 0.5), 0.9)
+				float_text(Vector3(player.position.x, player.position.y, -(-50)), "+%d" % v, Color(0.5, 1, 0.5), 0.9)
 				Game.changed.emit()
 		if not Game.buffs.is_empty():
 			Game.calc()
@@ -310,6 +314,8 @@ func _store_pos() -> void:
 
 
 func _update_hover() -> void:
+	if view3d != null:
+		return
 	var mp = get_global_mouse_position()
 	var h = _mob_at(mp)
 	if h != hovered:
@@ -331,10 +337,15 @@ func _mob_at(p: Vector2):
 
 
 # ---------------------------------------------------------------- Eingabe
+var view3d = null  # 3D-Darstellung (übernimmt Maus-Eingaben)
+
+
 func _unhandled_input(ev: InputEvent) -> void:
 	if player == null:
 		return
 	if ev is InputEventMouseButton and ev.pressed:
+		if view3d != null:
+			return
 		var mp = get_global_mouse_position()
 		if ev.button_index == MOUSE_BUTTON_RIGHT:
 			cancel_targeting()
@@ -342,41 +353,15 @@ func _unhandled_input(ev: InputEvent) -> void:
 		if ev.button_index != MOUSE_BUTTON_LEFT:
 			return
 		get_viewport().set_input_as_handled()
-		if player.dead:
-			return
-		var m = _mob_at(mp)
-		if not targeting.is_empty():
-			var s: Dictionary = DB.SKILLS[targeting.id]
-			var ground_ok: bool = s.type in ["aoe_target", "magic_aoe"]
-			var self_ok: bool = s.type == "heal"
-			if m:
-				_queue_skill(targeting.id, targeting.lv, m, m.position)
-				targeting = {}
-			elif self_ok and player.position.distance_to(mp) < 40:
-				_queue_skill(targeting.id, targeting.lv, null, player.position)
-				targeting = {}
-			elif ground_ok:
-				_queue_skill(targeting.id, targeting.lv, null, mp)
-				targeting = {}
-			else:
-				Game.msg.emit("Ziel: Tippe auf ein Monster.", Color(1, 0.9, 0.6))
-			ui.set_targeting("")
-			return
+		var it_hit = null
 		for it in items:
 			if is_instance_valid(it) and it.hit_rect().has_point(mp):
-				player.walk_to(it.position)
-				player.action = {"type": "pickup", "item": it}
-				return
-		if m:
-			player.attack(m)
-			return
+				it_hit = it
+		var npc_hit = null
 		for n in npcs:
 			if n.hit_rect().has_point(mp):
-				player.walk_to(n.position)
-				player.action = {"type": "talk", "npc": n}
-				return
-		player.walk_to(mp)
-		float_marker(mp)
+				npc_hit = n
+		click_at(mp, _mob_at(mp), npc_hit, it_hit, player.position.distance_to(mp) < 40)
 	elif ev is InputEventKey and ev.pressed and not ev.echo:
 		var k: int = ev.keycode
 		if k >= KEY_1 and k <= KEY_9:
@@ -385,6 +370,42 @@ func _unhandled_input(ev: InputEvent) -> void:
 			player.toggle_sit()
 		elif k == KEY_ESCAPE:
 			cancel_targeting()
+
+
+func click_at(mp: Vector2, m, npc_hit, it_hit, on_self: bool) -> void:
+	## Klick/Tipp auf die Welt: Ziel, NPC, Item oder Boden.
+	if player.dead:
+		return
+	if not targeting.is_empty():
+		var s: Dictionary = DB.SKILLS[targeting.id]
+		var ground_ok: bool = s.type in ["aoe_target", "magic_aoe"]
+		var self_ok: bool = s.type == "heal"
+		if m:
+			_queue_skill(targeting.id, targeting.lv, m, m.position)
+			targeting = {}
+		elif self_ok and on_self:
+			_queue_skill(targeting.id, targeting.lv, null, player.position)
+			targeting = {}
+		elif ground_ok:
+			_queue_skill(targeting.id, targeting.lv, null, mp)
+			targeting = {}
+		else:
+			Game.msg.emit("Ziel: Tippe auf ein Monster.", Color(1, 0.9, 0.6))
+		ui.set_targeting("")
+		return
+	if it_hit:
+		player.walk_to(it_hit.position)
+		player.action = {"type": "pickup", "item": it_hit}
+		return
+	if m:
+		player.attack(m)
+		return
+	if npc_hit:
+		player.walk_to(npc_hit.position)
+		player.action = {"type": "talk", "npc": npc_hit}
+		return
+	player.walk_to(mp)
+	float_marker(mp)
 
 
 func float_marker(p: Vector2) -> void:
@@ -432,14 +453,14 @@ func use_item(idx: int) -> void:
 		var v = randi_range(it.heal[0], it.heal[1])
 		v = int(v * (1.0 + Game.D.s.vit * 0.02))
 		Game.P.hp = min(Game.D.maxhp, int(Game.P.hp) + v)
-		float_text(player.position + Vector2(0, -56), "+%d" % v, Color(0.5, 1, 0.5))
+		float_text(Vector3(player.position.x, player.position.y, -(-56)), "+%d" % v, Color(0.5, 1, 0.5))
 		FX.make(fx_layer, "heal", player.position)
 		Audio.ui("potion", -2.0)
 	if it.has("sp"):
 		Audio.ui("potion", -2.0)
 		var v2 = randi_range(it.sp[0], it.sp[1])
 		Game.P.sp = min(Game.D.maxsp, int(Game.P.sp) + v2)
-		float_text(player.position + Vector2(0, -56), "+%d SP" % v2, Color(0.5, 0.7, 1))
+		float_text(Vector3(player.position.x, player.position.y, -(-56)), "+%d SP" % v2, Color(0.5, 0.7, 1))
 	if it.get("cure", false):
 		Game.status.clear()
 		Audio.ui("potion", -2.0)
@@ -553,7 +574,7 @@ func _skill_ok(id: String, lv: int) -> bool:
 	if int(Game.P.sp) < DB.skill_sp(id, lv):
 		Game.msg.emit("Nicht genug SP.", Color(0.6, 0.7, 1))
 		Audio.ui("ui_error", -4.0)
-		float_text(player.position + Vector2(0, -60), "SP!", Color(0.6, 0.7, 1), 0.8)
+		float_text(Vector3(player.position.x, player.position.y, -(-60)), "SP!", Color(0.6, 0.7, 1), 0.8)
 		return false
 	if s.has("need") and not s.need.has(Game.D.wtype):
 		Game.msg.emit("%s benötigt: %s" % [s.name, DB.WEAPON_NAMES[s.need[0]]], Color(1, 0.6, 0.5))
@@ -578,7 +599,7 @@ func begin_cast(id: String, lv: int, tgt, pos: Vector2) -> void:
 		player.casting = c
 		snd(DB.CAST_SFX[int(s.get("element", 0))], player.position, -2.0, 0.02)
 		mp.send_act("cast", null, {"s": id})
-		float_text(player.position + Vector2(0, -78), s.name, Color(1, 1, 0.8), 0.7)
+		float_text(Vector3(player.position.x, player.position.y, -(-78)), s.name, Color(1, 1, 0.8), 0.7)
 	else:
 		finish_cast(c)
 
@@ -595,7 +616,7 @@ func finish_cast(c: Dictionary) -> void:
 		Game.P.gold = int(Game.P.gold) - int(DB.skill_val(s.gold, lv))
 	player.skill_delay = max(0.3, DB.skill_val(s.get("delay"), lv) if s.has("delay") else 0.5)
 	player.attack_anim = 0.25
-	float_text(player.position + Vector2(0, -80), s.name + "!", Color(1, 1, 0.75), 0.75)
+	float_text(Vector3(player.position.x, player.position.y, -(-80)), s.name + "!", Color(1, 1, 0.75), 0.75)
 	var pos: Vector2 = c.pos if tgt == null else tgt.position
 	_skill_sound(id, s, pos)
 	mp.send_act("sk", tgt, {"s": id, "px": pos.x, "py": pos.y})
@@ -689,9 +710,9 @@ func _skill_phys_single(id: String, lv: int, m) -> void:
 		for i in hits:
 			_arrow(player.position, m.position, i * 0.08)
 	else:
-		FX.make(fx_layer, "slash", m.position + Vector2(0, -20))
+		FX.make(fx_layer, "slash", Vector3(m.position.x, m.position.y, -(-20)))
 	if missed:
-		float_text(m.position + Vector2(0, -m.size_px.y), "MISS", Color(0.8, 0.8, 0.85))
+		float_text(Vector3(m.position.x, m.position.y, -(-m.size_px.y)), "MISS", Color(0.8, 0.8, 0.85))
 		snd("miss", m.position, -4.0)
 		m.take_hit(0)
 		return
@@ -708,7 +729,7 @@ func _skill_phys_single(id: String, lv: int, m) -> void:
 			var part = total / split
 			get_tree().create_timer(i * 0.06).timeout.connect(func():
 				if is_instance_valid(m):
-					float_text(m.position + Vector2(randf_range(-8, 8), -m.size_px.y - i * 3), str(part), Color(1, 0.95, 0.95), 0.9))
+					float_text(Vector3(m.position.x + (randf_range(-8, 8)), m.position.y, -(-m.size_px.y - i * 3)), str(part), Color(1, 0.95, 0.95), 0.9))
 		apply_mob_damage(m, total, false, true)
 	else:
 		apply_mob_damage(m, total, r.get("crit", false))
@@ -731,16 +752,18 @@ func _skill_magic_single(id: String, lv: int, m) -> void:
 	var col: Color = DB.ELEMENT_COLORS[elem]
 	var n: int = min(hits, 6)
 	for i in n:
-		var f = FX.make(fx_layer, "proj", player.position + Vector2(0, -30))
-		f.from = player.position + Vector2(randf_range(-10, 10), -30 - i * 4)
-		f.to = m.position + Vector2(0, -m.size_px.y / 2)
+		var f = FX.make(fx_layer, "proj", Vector3(player.position.x, player.position.y, -(-30)))
+		f.from = player.position + Vector2(randf_range(-10, 10), 0)
+		f.from_h = 30 + i * 4
+		f.to = m.position
+		f.to_h = m.size_px.y / 2
 		f.life = 0.25 + i * 0.07
 		f.color = col
 		f.size = 1.2
 	var mm = m
 	get_tree().create_timer(0.3).timeout.connect(func():
 		if is_instance_valid(mm) and not mm.dead:
-			var b = FX.make(fx_layer, "burst", mm.position + Vector2(0, -mm.size_px.y / 2))
+			var b = FX.make(fx_layer, "burst", Vector3(mm.position.x, mm.position.y, -(-mm.size_px.y / 2)))
 			b.color = col
 			b.radius = 20
 			b.life = 0.35
@@ -768,7 +791,7 @@ func _skill_phys_area(id: String, lv: int, center: Vector2, around_self: bool) -
 			continue
 		var r = phys_damage(m, mod, elem, 0, 0, int(s.get("crit_bonus", 0)), false)
 		if r.miss:
-			float_text(m.position + Vector2(0, -m.size_px.y), "MISS", Color(0.8, 0.8, 0.85))
+			float_text(Vector3(m.position.x, m.position.y, -(-m.size_px.y)), "MISS", Color(0.8, 0.8, 0.85))
 			m.take_hit(0)
 			continue
 		apply_mob_damage(m, r.dmg, r.crit)
@@ -832,7 +855,7 @@ func _skill_heal(id: String, lv: int, tgt) -> void:
 		apply_mob_damage(tgt, max(0, dmg), false)
 		return
 	Game.P.hp = min(Game.D.maxhp, int(Game.P.hp) + amount)
-	float_text(player.position + Vector2(0, -56), "+%d" % amount, Color(0.5, 1, 0.5))
+	float_text(Vector3(player.position.x, player.position.y, -(-56)), "+%d" % amount, Color(0.5, 1, 0.5))
 	FX.make(fx_layer, "heal", player.position)
 
 
@@ -865,9 +888,9 @@ func _steal(lv: int, m) -> void:
 		m.stolen = true
 		if Game.add_item(pick[0], 1):
 			Game.msg.emit("Gestohlen: %s!" % DB.item(pick[0]).name, Color(0.9, 1, 0.6))
-			float_text(m.position + Vector2(0, -m.size_px.y), "Gestohlen!", Color(0.9, 1, 0.6))
+			float_text(Vector3(m.position.x, m.position.y, -(-m.size_px.y)), "Gestohlen!", Color(0.9, 1, 0.6))
 	else:
-		float_text(m.position + Vector2(0, -m.size_px.y), "Fehlgeschlagen", Color(0.8, 0.8, 0.85))
+		float_text(Vector3(m.position.x, m.position.y, -(-m.size_px.y)), "Fehlgeschlagen", Color(0.8, 0.8, 0.85))
 	m.aggro_on = true
 
 
@@ -887,7 +910,7 @@ func _try_status(s: Dictionary, lv: int, m) -> void:
 		snd(s.status, m.position, -2.0, 0.0)
 		mp.mob_status(m, s.status, dur)
 		var names = {"freeze": "Eingefroren!", "stun": "Betäubt!", "poison": "Vergiftet!"}
-		float_text(m.position + Vector2(0, -m.size_px.y - 14), names[s.status], Color(0.7, 0.9, 1), 0.8)
+		float_text(Vector3(m.position.x, m.position.y, -(-m.size_px.y - 14)), names[s.status], Color(0.7, 0.9, 1), 0.8)
 		m.stop()
 
 
@@ -912,9 +935,11 @@ func _knockback(m, tiles: int, from: Vector2 = Vector2.INF) -> void:
 
 
 func _arrow(a: Vector2, b: Vector2, delay: float = 0.0) -> void:
-	var f = FX.make(fx_layer, "proj", a + Vector2(0, -26))
-	f.from = a + Vector2(0, -26)
-	f.to = b + Vector2(0, -16)
+	var f = FX.make(fx_layer, "proj", Vector3(a.x, a.y, -(-26)))
+	f.from = a
+	f.from_h = 26
+	f.to = b
+	f.to_h = 16
 	f.life = 0.18 + delay
 	f.size = 0.3
 
@@ -982,9 +1007,9 @@ func player_auto_attack(m) -> void:
 	if bow:
 		_arrow(player.position, m.position)
 	elif not r.miss:
-		FX.make(fx_layer, "slash", m.position + Vector2(0, -20)).life = 0.2
+		FX.make(fx_layer, "slash", Vector3(m.position.x, m.position.y, -(-20))).life = 0.2
 	if r.miss:
-		float_text(m.position + Vector2(0, -m.size_px.y), "MISS", Color(0.8, 0.8, 0.85))
+		float_text(Vector3(m.position.x, m.position.y, -(-m.size_px.y)), "MISS", Color(0.8, 0.8, 0.85))
 		snd("miss", m.position, -5.0)
 		m.take_hit(0)
 		return
@@ -1010,7 +1035,7 @@ func player_auto_attack(m) -> void:
 		var mm = m
 		get_tree().create_timer(0.25).timeout.connect(func():
 			if is_instance_valid(mm) and not mm.dead:
-				float_text(mm.position + Vector2(0, -mm.size_px.y - 22), "Falke!", Color(0.6, 1, 1), 0.8)
+				float_text(Vector3(mm.position.x, mm.position.y, -(-mm.size_px.y - 22)), "Falke!", Color(0.6, 1, 1), 0.8)
 				apply_mob_damage(mm, fd, false))
 
 
@@ -1026,9 +1051,9 @@ func apply_mob_damage(m, dmg: int, crit: bool, silent: bool = false, double: boo
 		var txt = str(dmg)
 		if double:
 			txt = "%d ×2" % dmg
-		float_text(m.position + Vector2(randf_range(-6, 6), -m.size_px.y), txt, col, sz)
+		float_text(Vector3(m.position.x + (randf_range(-6, 6)), m.position.y, -(-m.size_px.y)), txt, col, sz)
 		if crit:
-			var b = FX.make(fx_layer, "burst", m.position + Vector2(0, -m.size_px.y / 2))
+			var b = FX.make(fx_layer, "burst", Vector3(m.position.x, m.position.y, -(-m.size_px.y / 2)))
 			b.color = Color(1, 0.4, 0.2)
 			b.radius = 22
 			b.life = 0.25
@@ -1084,7 +1109,7 @@ func resolve_kill(m, dealers: Dictionary) -> void:
 		Game.msg.emit("MVP! Du hast den %s besiegt!" % md.name, Color(1, 0.8, 0.2))
 		mp.announce("MVP! %s hat den %s besiegt!" % [Game.P.name, md.name])
 		Audio.jingle("mvp")
-		float_text(player.position + Vector2(0, -90), "MVP!", Color(1, 0.8, 0.2), 2.0)
+		float_text(Vector3(player.position.x, player.position.y, -(-90)), "MVP!", Color(1, 0.8, 0.2), 2.0)
 		Game.add_item("ore", 5, false)
 		Game.add_item("pot_white", 5, false)
 		FX.make(fx_layer, "levelup", player.position)
@@ -1096,20 +1121,22 @@ func mob_attack(m) -> void:
 		return
 	if Game.god:
 		mob_snd(m, "attack", -3.0)
-		float_text(player.position + Vector2(0, -60), "0", Color(0.8, 0.8, 1))
+		float_text(Vector3(player.position.x, player.position.y, -(-60)), "0", Color(0.8, 0.8, 1))
 		return
 	var md: Dictionary = m.d
 	mob_snd(m, "attack", -3.0)
 	if md.get("ranged", false) or md.range > 1:
-		var f = FX.make(fx_layer, "proj", m.position + Vector2(0, -m.size_px.y / 2))
-		f.from = f.position
-		f.to = player.position + Vector2(0, -26)
+		var f = FX.make(fx_layer, "proj", Vector3(m.position.x, m.position.y, -(-m.size_px.y / 2)))
+		f.from = m.position
+		f.from_h = m.size_px.y / 2
+		f.to = player.position
+		f.to_h = 26
 		f.life = 0.25
 		f.color = DB.ELEMENT_COLORS[md.el]
 		f.size = 0.8
 	# Perfektes Ausweichen
 	if randf() * 100.0 < Game.D.pdodge:
-		float_text(player.position + Vector2(0, -60), "Glück!", Color(0.6, 1, 0.9))
+		float_text(Vector3(player.position.x, player.position.y, -(-60)), "Glück!", Color(0.6, 1, 0.9))
 		return
 	var attackers = 0
 	for o in mobs:
@@ -1118,7 +1145,7 @@ func mob_attack(m) -> void:
 	var flee: float = Game.D.flee * (1.0 - max(0, attackers - 2) * 0.1)
 	var hit_ch: float = clamp(80.0 + md.lv + md.dex - flee, 5.0, 95.0)
 	if randf() * 100.0 >= hit_ch:
-		float_text(player.position + Vector2(0, -60), "MISS", Color(0.7, 0.9, 1))
+		float_text(Vector3(player.position.x, player.position.y, -(-60)), "MISS", Color(0.7, 0.9, 1))
 		snd("miss", player.position, -6.0)
 		return
 	var dmg = float(randi_range(md.atk1, md.atk2))
@@ -1135,7 +1162,7 @@ func mob_attack(m) -> void:
 		player.queue_redraw()
 	Game.P.hp = int(Game.P.hp) - out
 	snd("player_hurt" if out > 0 else "hit_metal", player.position, -1.0)
-	float_text(player.position + Vector2(randf_range(-6, 6), -60), str(out), Color(1, 0.35, 0.35))
+	float_text(Vector3(player.position.x + (randf_range(-6, 6)), player.position.y, -(-60)), str(out), Color(1, 0.35, 0.35))
 	player.view.modulate = Color(1.6, 0.6, 0.6)
 	if player.sitting:
 		player.stand_up()
@@ -1146,7 +1173,7 @@ func mob_attack(m) -> void:
 		snd("poison", player.position)
 	if md.id in ["kristallwyrm", "moosgolem"] and randf() < 0.06:
 		Game.status["stun"] = Game.now() + 1.5
-		float_text(player.position + Vector2(0, -80), "Betäubt!", Color(1, 0.95, 0.5))
+		float_text(Vector3(player.position.x, player.position.y, -(-80)), "Betäubt!", Color(1, 0.95, 0.5))
 		snd("stun", player.position)
 	if md.id == "kristallwyrm" and randf() < 0.15:
 		_wyrm_breath(m)
@@ -1163,7 +1190,7 @@ func _wyrm_breath(m) -> void:
 	b.life = 0.6
 	var dmg = int(randi_range(m.d.atk1, m.d.atk2) * 1.5 * (100.0 - Game.D.mdef) / 100.0)
 	Game.P.hp = int(Game.P.hp) - dmg
-	float_text(player.position + Vector2(0, -80), "Frostatem %d" % dmg, Color(0.6, 0.85, 1), 1.2)
+	float_text(Vector3(player.position.x, player.position.y, -(-80)), "Frostatem %d" % dmg, Color(0.6, 0.85, 1), 1.2)
 
 
 func _player_die() -> void:
@@ -1200,11 +1227,11 @@ func _on_level_up(kind: String) -> void:
 	if player:
 		var f = FX.make(fx_layer, "levelup", player.position)
 		f.life = 1.4
-		float_text(player.position + Vector2(0, -95), "Base Level Up!" if kind == "base" else "Job Level Up!",
+		float_text(Vector3(player.position.x, player.position.y, -(-95)), "Base Level Up!" if kind == "base" else "Job Level Up!",
 			Color(1, 0.9, 0.3) if kind == "base" else Color(1, 0.75, 0.45), 1.4)
 
 
-func float_text(p: Vector2, s: String, c: Color, size: float = 1.0) -> void:
+func float_text(p, s: String, c: Color, size: float = 1.0) -> void:
 	var f = FX.make(fx_layer, "text", p)
 	f.text = s
 	f.color = c

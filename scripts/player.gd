@@ -282,7 +282,7 @@ func _regen(delta: float) -> void:
 		if lv > 0 and int(Game.P.hp) < int(Game.D.maxhp):
 			var v = int(lv * 5 + Game.D.maxhp * 0.002 * lv)
 			Game.P.hp = min(Game.D.maxhp, int(Game.P.hp) + v)
-			world.float_text(position + Vector2(0, -50), "+%d" % v, Color(0.5, 1, 0.5), 0.8)
+			world.float_text(Vector3(position.x, position.y, -(-50)), "+%d" % v, Color(0.5, 1, 0.5), 0.8)
 			Game.changed.emit()
 	# Heiliger Grund
 	if Game.buffs.has("pr_sanctuary"):
@@ -294,7 +294,7 @@ func _regen(delta: float) -> void:
 			if int(Game.P.hp) > Game.D.maxhp / 4:
 				var dmg: int = max(1, Game.D.maxhp / 50)
 				Game.P.hp = int(Game.P.hp) - dmg
-				world.float_text(position + Vector2(0, -50), str(dmg), Color(0.8, 0.5, 1), 0.8)
+				world.float_text(Vector3(position.x, position.y, -(-50)), str(dmg), Color(0.8, 0.5, 1), 0.8)
 				Game.changed.emit()
 
 

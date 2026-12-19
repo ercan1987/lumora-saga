@@ -320,7 +320,7 @@ func _on_msg(ch: String, from: String, e: String, p: Dictionary) -> void:
 						m3.aggro_on = true
 					m3.take_hit(dmg, false)
 					m3.aggro_on = true
-					world.float_text(m3.position + Vector2(randf_range(-6, 6), -m3.size_px.y), str(dmg), Color(0.85, 0.9, 1), 0.9)
+					world.float_text(Vector3(m3.position.x + (randf_range(-6, 6)), m3.position.y, -(-m3.size_px.y)), str(dmg), Color(0.85, 0.9, 1), 0.9)
 					mob_hp(m3)
 					if m3.dead:
 						world._kill(m3)
@@ -396,7 +396,7 @@ func _remote_act(r, p: Dictionary) -> void:
 				var s: Dictionary = DB.SKILLS[sid]
 				var el := int(s.get("element", 0))
 				var pos := Vector2(float(p.get("px", r.position.x)), float(p.get("py", r.position.y)))
-				world.float_text(r.position + Vector2(0, -80), s.name + "!", Color(1, 1, 0.75), 0.7)
+				world.float_text(Vector3(r.position.x, r.position.y, -(-80)), s.name + "!", Color(1, 1, 0.75), 0.7)
 				var b = FX.make(world.fx_layer, "burst", pos)
 				b.color = DB.ELEMENT_COLORS[el]
 				b.radius = 32 + 32 * float(s.get("radius", 0))
