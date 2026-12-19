@@ -1,0 +1,1052 @@
+extends CanvasLayer
+## Komplette Oberfläche im Stil klassischer MMORPG-Fenster.
+
+const REFINE_CHANCE := [100, 100, 100, 100, 60, 45, 30, 20, 12, 6]
+var world: World
+var root: Control
+var theme: Theme
+var info: Control
+var minimap: Control
+var log_box: RichTextLabel
+var hotslots: Array = []
+var target_banner: PanelContainer
+var target_label: Label
+var wins = {}
+var inv_tab = "use"
+var inv_sel = -1
+var last_click = {"i": -1, "t": 0.0}
+var skill_sel = ""
+var shop_items: Array = []
+var shop_title = ""
+var dialog_cb: Callable
+var mini_tex: ImageTexture
+var card_mode = -1
+var _hot_t = 0.0
+var _rotate_hint: PanelContainer
+
+
+func _ready() -> void:
+	layer = 10
+	_preload_icons()
+	theme = _make_theme()
+	root = Control.new()
+	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	root.size = root.get_viewport_rect().size
+	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.theme = theme
+	add_child(root)
+	_build_info()
+	_build_minimap()
+	_build_log()
+	_build_hotbar()
+	_build_menu()
+	_build_banner()
+	_rotate_hint = PanelContainer.new()
+	_rotate_hint.add_theme_stylebox_override("panel", _sb(Color(0.08, 0.1, 0.22, 0.96), Color(0.9, 0.8, 0.4), 8, 2, 16))
+	var rl = _lbl("Bitte drehe dein Gerät ins Querformat,\num Lumora Saga zu spielen.", 26, Color(1, 0.9, 0.6))
+	rl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_rotate_hint.add_child(rl)
+	_rotate_hint.visible = false
+	root.add_child(_rotate_hint)
+	Game.msg.connect(_on_msg)
+	Game.changed.connect(_on_changed)
+
+
+# ---------------------------------------------------------------- Theme
+func _sb(bg: Color, border: Color, radius: int = 4, bw: int = 1, pad: int = 6) -> StyleBoxFlat:
+	var s = StyleBoxFlat.new()
+	s.bg_color = bg
+	s.border_color = border
+	s.set_border_width_all(bw)
+	s.set_corner_radius_all(radius)
+	s.content_margin_left = pad
+	s.content_margin_right = pad
+	s.content_margin_top = pad - 2
+	s.content_margin_bottom = pad - 2
+	return s
+
+
+func _make_theme() -> Theme:
+	var t = Theme.new()
+	t.default_font_size = 13
+	t.set_stylebox("panel", "PanelContainer", _sb(Color(0.93, 0.95, 0.99, 1.0), Color(0.35, 0.45, 0.7), 6, 2, 8))
+	t.set_stylebox("panel", "Panel", _sb(Color(0.93, 0.95, 0.99, 0.97), Color(0.35, 0.45, 0.7), 6, 2, 8))
+	t.set_stylebox("normal", "Button", _sb(Color(0.85, 0.89, 0.97), Color(0.5, 0.58, 0.8), 4, 1, 6))
+	t.set_stylebox("hover", "Button", _sb(Color(0.93, 0.96, 1.0), Color(0.4, 0.5, 0.85), 4, 1, 6))
+	t.set_stylebox("pressed", "Button", _sb(Color(0.7, 0.78, 0.95), Color(0.3, 0.4, 0.75), 4, 1, 6))
+	t.set_stylebox("disabled", "Button", _sb(Color(0.85, 0.86, 0.9, 0.6), Color(0.6, 0.62, 0.7), 4, 1, 6))
+	t.set_stylebox("focus", "Button", StyleBoxEmpty.new())
+	t.set_color("font_color", "Button", Color(0.12, 0.15, 0.3))
+	t.set_color("font_hover_color", "Button", Color(0.1, 0.12, 0.35))
+	t.set_color("font_pressed_color", "Button", Color(0.05, 0.08, 0.25))
+	t.set_color("font_disabled_color", "Button", Color(0.45, 0.47, 0.55))
+	t.set_color("font_color", "Label", Color(0.12, 0.14, 0.25))
+	t.set_stylebox("normal", "LineEdit", _sb(Color(1, 1, 1), Color(0.5, 0.58, 0.8), 3, 1, 6))
+	t.set_color("font_color", "LineEdit", Color(0.1, 0.1, 0.2))
+	return t
+
+
+func _anchor(c: Control, preset: int, ofs: Vector2, sz: Vector2) -> void:
+	c.set_anchors_preset(preset)
+	c.offset_left = ofs.x
+	c.offset_top = ofs.y
+	c.offset_right = ofs.x + sz.x
+	c.offset_bottom = ofs.y + sz.y
+
+
+func _lbl(text: String, size: int = 13, col: Color = Color(0.12, 0.14, 0.25)) -> Label:
+	var l = Label.new()
+	l.text = text
+	l.add_theme_font_size_override("font_size", size)
+	l.add_theme_color_override("font_color", col)
+	return l
+
+
+func _btn(text: String, cb: Callable, minw: int = 0) -> Button:
+	var b = Button.new()
+	b.text = text
+	b.focus_mode = Control.FOCUS_NONE
+	if minw > 0:
+		b.custom_minimum_size.x = minw
+	b.pressed.connect(cb)
+	return b
+
+
+var _icons = {}
+
+
+func _icon(id: String) -> Texture2D:
+	var name: String = DB.item(id).icon
+	if not _icons.has(name):
+		_icons[name] = load("res://assets/icons/%s.png" % name)
+	return _icons[name]
+
+
+func _preload_icons() -> void:
+	for id in DB.ITEMS:
+		_icon(id)
+	_icon("card_gelblob")
+
+
+# ---------------------------------------------------------------- Fenster
+class Win extends PanelContainer:
+	var body: VBoxContainer
+	var title_lbl: Label
+	var dragging = false
+	var ui
+
+	func _init(t: String, u, closable: bool = true) -> void:
+		ui = u
+		var v = VBoxContainer.new()
+		v.add_theme_constant_override("separation", 4)
+		add_child(v)
+		var bar = PanelContainer.new()
+		var sb = StyleBoxFlat.new()
+		sb.bg_color = Color(0.36, 0.48, 0.78)
+		sb.set_corner_radius_all(4)
+		sb.content_margin_left = 8
+		sb.content_margin_right = 4
+		sb.content_margin_top = 2
+		sb.content_margin_bottom = 2
+		bar.add_theme_stylebox_override("panel", sb)
+		v.add_child(bar)
+		var h = HBoxContainer.new()
+		bar.add_child(h)
+		title_lbl = Label.new()
+		title_lbl.text = t
+		title_lbl.add_theme_color_override("font_color", Color.WHITE)
+		title_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		h.add_child(title_lbl)
+		if closable:
+			var x = Button.new()
+			x.text = "×"
+			x.focus_mode = Control.FOCUS_NONE
+			x.custom_minimum_size = Vector2(26, 22)
+			x.pressed.connect(func(): visible = false)
+			h.add_child(x)
+		bar.gui_input.connect(_drag)
+		body = VBoxContainer.new()
+		body.add_theme_constant_override("separation", 4)
+		v.add_child(body)
+
+	func _drag(ev: InputEvent) -> void:
+		if ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_LEFT:
+			dragging = ev.pressed
+		elif ev is InputEventMouseMotion and dragging:
+			position += ev.relative
+			var vs = get_viewport().get_visible_rect().size
+			position.x = clamp(position.x, -size.x + 60, vs.x - 60)
+			position.y = clamp(position.y, 0, vs.y - 30)
+
+	func clear() -> void:
+		for c in body.get_children():
+			body.remove_child(c)
+			c.queue_free()
+
+
+func _win(key: String, title: String, pos: Vector2, closable: bool = true) -> Win:
+	if wins.has(key):
+		return wins[key]
+	var w = Win.new(title, self, closable)
+	w.position = pos
+	w.visible = false
+	root.add_child(w)
+	wins[key] = w
+	return w
+
+
+func toggle(key: String) -> void:
+	var builders = {"status": _open_status, "inv": _open_inv, "equip": _open_equip, "skills": _open_skills, "menu": _open_menu}
+	if wins.has(key) and wins[key].visible:
+		wins[key].visible = false
+		return
+	builders[key].call()
+
+
+func _show(w: Win) -> void:
+	w.visible = true
+	w.reset_size()
+	w.move_to_front()
+	await get_tree().process_frame
+	var vs = root.get_viewport_rect().size
+	w.position.x = clamp(w.position.x, 0, max(0, vs.x - w.size.x))
+	w.position.y = clamp(w.position.y, 0, max(0, vs.y - w.size.y))
+
+
+func any_window_open() -> bool:
+	for k in wins:
+		if wins[k].visible:
+			return true
+	return false
+
+
+# ---------------------------------------------------------------- Info-Fenster (oben links)
+func _build_info() -> void:
+	info = Control.new()
+	info.position = Vector2(6, 6)
+	info.size = Vector2(236, 112)
+	info.mouse_filter = Control.MOUSE_FILTER_STOP
+	info.draw.connect(_draw_info)
+	root.add_child(info)
+
+
+func _draw_info() -> void:
+	var P = Game.P
+	var D = Game.D
+	if P.is_empty() or D.is_empty():
+		return
+	var f = ThemeDB.fallback_font
+	info.draw_style_box(_sb(Color(0.93, 0.95, 0.99, 0.93), Color(0.35, 0.45, 0.7), 6, 2), Rect2(Vector2.ZERO, info.size))
+	info.draw_rect(Rect2(2, 2, info.size.x - 4, 18), Color(0.36, 0.48, 0.78))
+	info.draw_string(f, Vector2(8, 16), "%s  ·  %s" % [P.name, Game.job().name], HORIZONTAL_ALIGNMENT_LEFT, 220, 13, Color.WHITE)
+	var y = 26.0
+	_bar(f, y, "HP", int(P.hp), int(D.maxhp), Color(0.3, 0.8, 0.35) if float(P.hp) / D.maxhp > 0.25 else Color(0.9, 0.3, 0.3))
+	y += 17
+	_bar(f, y, "SP", int(P.sp), int(D.maxsp), Color(0.35, 0.55, 0.95))
+	y += 19
+	var bn = Game.base_need()
+	var bp = 1.0 if bn == 0 else float(P.bexp) / bn
+	info.draw_string(f, Vector2(8, y + 10), "Base Lv %d" % P.blv, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.15, 0.17, 0.3))
+	_thin(Vector2(78, y + 3), 150, bp, Color(0.95, 0.75, 0.25))
+	info.draw_string(f, Vector2(196, y + 10), "%.1f%%" % (bp * 100), HORIZONTAL_ALIGNMENT_RIGHT, 32, 10, Color(0.3, 0.3, 0.4))
+	y += 15
+	var jn = Game.job_need()
+	var jp = 1.0 if int(P.jlv) >= int(Game.job().job_max) else float(P.jexp) / max(1, jn)
+	info.draw_string(f, Vector2(8, y + 10), "Job Lv %d" % P.jlv, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.15, 0.17, 0.3))
+	_thin(Vector2(78, y + 3), 150, jp, Color(0.95, 0.55, 0.3))
+	info.draw_string(f, Vector2(196, y + 10), "%.1f%%" % (jp * 100), HORIZONTAL_ALIGNMENT_RIGHT, 32, 10, Color(0.3, 0.3, 0.4))
+	y += 17
+	var wr = Game.weight_ratio()
+	var wc = Color(0.2, 0.25, 0.4) if wr < 0.5 else (Color(0.8, 0.5, 0.1) if wr < 0.9 else Color(0.9, 0.2, 0.2))
+	info.draw_string(f, Vector2(8, y + 10), "Gewicht %d/%d" % [D.weight, D.maxweight], HORIZONTAL_ALIGNMENT_LEFT, -1, 11, wc)
+	info.draw_string(f, Vector2(130, y + 10), "%s Gold" % _fmt(int(P.gold)), HORIZONTAL_ALIGNMENT_RIGHT, 100, 11, Color(0.55, 0.42, 0.05))
+
+
+func _bar(f: Font, y: float, name: String, v: int, mx: int, col: Color) -> void:
+	info.draw_string(f, Vector2(8, y + 11), name, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.15, 0.17, 0.3))
+	var r = Rect2(30, y + 1, 198, 13)
+	info.draw_rect(r, Color(0.2, 0.22, 0.3))
+	info.draw_rect(Rect2(r.position + Vector2(1, 1), Vector2((r.size.x - 2) * clamp(float(v) / max(1, mx), 0, 1), r.size.y - 2)), col)
+	info.draw_string(f, Vector2(30, y + 12), "%d / %d" % [v, mx], HORIZONTAL_ALIGNMENT_CENTER, 198, 11, Color.WHITE)
+
+
+func _thin(p: Vector2, w: float, pct: float, col: Color) -> void:
+	info.draw_rect(Rect2(p, Vector2(w * 0.78, 7)), Color(0.2, 0.22, 0.3))
+	info.draw_rect(Rect2(p + Vector2(1, 1), Vector2((w * 0.78 - 2) * clamp(pct, 0, 1), 5)), col)
+
+
+static func _fmt(n: int) -> String:
+	var s = str(n)
+	var out = ""
+	while s.length() > 3:
+		out = "." + s.substr(s.length() - 3) + out
+		s = s.substr(0, s.length() - 3)
+	return s + out
+
+
+# ---------------------------------------------------------------- Minimap
+func _build_minimap() -> void:
+	minimap = Control.new()
+	_anchor(minimap, Control.PRESET_TOP_RIGHT, Vector2(-156, 6), Vector2(150, 130))
+	minimap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	minimap.draw.connect(_draw_minimap)
+	root.add_child(minimap)
+
+
+func on_map_loaded() -> void:
+	mini_tex = ImageTexture.create_from_image(world.gen.minimap_image())
+	minimap.queue_redraw()
+
+
+func _draw_minimap() -> void:
+	if world == null or world.gen == null or mini_tex == null:
+		return
+	var f = ThemeDB.fallback_font
+	var r = Rect2(0, 18, 150, 112)
+	minimap.draw_style_box(_sb(Color(0.93, 0.95, 0.99, 0.9), Color(0.35, 0.45, 0.7), 6, 2), Rect2(0, 0, 150, 130))
+	minimap.draw_string(f, Vector2(0, 14), DB.MAPS[world.map_id].name, HORIZONTAL_ALIGNMENT_CENTER, 150, 12, Color(0.15, 0.2, 0.4))
+	var g = world.gen
+	var sc: float = min((r.size.x - 8) / g.w, (r.size.y - 8) / g.h)
+	var off = r.position + (r.size - Vector2(g.w, g.h) * sc) / 2
+	minimap.draw_texture_rect(mini_tex, Rect2(off, Vector2(g.w, g.h) * sc), false)
+	for p in world.portals:
+		minimap.draw_circle(off + Vector2(p.tx + 0.5, p.ty + 0.5) * sc, 3, Color(1, 0.4, 0.7))
+	for n in world.npcs:
+		minimap.draw_circle(off + n.position / 32.0 * sc, 2.5, Color(0.2, 0.9, 0.4))
+	for m in world.mobs:
+		if m.d.get("mvp", false) and not m.dead:
+			minimap.draw_circle(off + m.position / 32.0 * sc, 3.5, Color(1, 0.6, 0.1))
+	if world.player:
+		var pp: Vector2 = off + world.player.position / 32.0 * sc
+		minimap.draw_circle(pp, 3.5, Color(1, 1, 1))
+		minimap.draw_circle(pp, 2.5, Color(0.95, 0.15, 0.15))
+
+
+func _process(_d: float) -> void:
+	if root.size != root.get_viewport_rect().size:
+		root.size = root.get_viewport_rect().size
+	if minimap:
+		minimap.queue_redraw()
+	var vs = root.size
+	_rotate_hint.visible = vs.y > vs.x * 1.15
+	if _rotate_hint.visible:
+		_rotate_hint.position = (vs - _rotate_hint.size) / 2
+		_rotate_hint.move_to_front()
+	_hot_t += _d
+	if _hot_t > 0.25:
+		_hot_t = 0.0
+		_redraw_hot()
+
+
+# ---------------------------------------------------------------- Chat-Log
+func _build_log() -> void:
+	var p = PanelContainer.new()
+	var sb = _sb(Color(0.05, 0.07, 0.15, 0.55), Color(0.3, 0.35, 0.55, 0.6), 6, 1, 6)
+	p.add_theme_stylebox_override("panel", sb)
+	_anchor(p, Control.PRESET_BOTTOM_LEFT, Vector2(6, -126), Vector2(340, 120))
+	p.custom_minimum_size = Vector2(340, 120)
+	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(p)
+	log_box = RichTextLabel.new()
+	log_box.scroll_following = true
+	log_box.bbcode_enabled = true
+	log_box.add_theme_font_size_override("normal_font_size", 12)
+	log_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	p.add_child(log_box)
+
+
+func _on_msg(text: String, col: Color) -> void:
+	log_box.append_text("[color=#%s]%s[/color]\n" % [col.to_html(false), text])
+	if log_box.get_line_count() > 80:
+		log_box.remove_paragraph(0)
+
+
+# ---------------------------------------------------------------- Hotbar
+class HotSlot extends Control:
+	var i = 0
+	var ui
+	var press_t = 0.0
+
+	func _ready() -> void:
+		custom_minimum_size = Vector2(42, 42)
+		mouse_filter = Control.MOUSE_FILTER_STOP
+		tooltip_text = "Taste %d · Rechtsklick/gedrückt halten: leeren" % (i + 1)
+
+	func _gui_input(ev: InputEvent) -> void:
+		if ev is InputEventMouseButton:
+			if ev.button_index == MOUSE_BUTTON_RIGHT and ev.pressed:
+				Game.P.hotbar[i] = null
+				queue_redraw()
+			elif ev.button_index == MOUSE_BUTTON_LEFT:
+				if ev.pressed:
+					press_t = Time.get_ticks_msec() / 1000.0
+				else:
+					if Time.get_ticks_msec() / 1000.0 - press_t > 0.7:
+						Game.P.hotbar[i] = null
+						queue_redraw()
+					else:
+						ui.world.use_hotbar(i)
+			accept_event()
+
+	func _draw() -> void:
+		var r = Rect2(Vector2.ZERO, size)
+		draw_style_box(ui._sb(Color(0.9, 0.93, 0.99, 0.92), Color(0.35, 0.45, 0.7), 5, 2), r)
+		var e = Game.P.hotbar[i] if not Game.P.is_empty() else null
+		var f = ThemeDB.fallback_font
+		if e != null:
+			if e.t == "item":
+				var tex: Texture2D = ui._icon(e.id)
+				draw_texture_rect(tex, Rect2(5, 4, 32, 32), false)
+				var n = Game.count_item(e.id)
+				draw_string(f, Vector2(2, 39), str(n), HORIZONTAL_ALIGNMENT_RIGHT, size.x - 5, 11, Color(0.1, 0.1, 0.2) if n > 0 else Color(0.8, 0.2, 0.2))
+			else:
+				ui.draw_skill_badge(self, e.id, Rect2(5, 5, 32, 30))
+				if ui.world and ui.world.player and ui.world.player.skill_delay > 0:
+					draw_rect(Rect2(3, 3, size.x - 6, size.y - 6), Color(0, 0, 0, 0.35))
+		draw_string(f, Vector2(4, 13), str(i + 1), HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(0.3, 0.35, 0.6))
+
+
+func draw_skill_badge(c: CanvasItem, id: String, r: Rect2) -> void:
+	var s: Dictionary = DB.SKILLS[id]
+	var col = Color(0.55, 0.6, 0.75)
+	match s.type:
+		"melee", "ranged", "aoe_target", "aoe_self": col = Color(0.85, 0.45, 0.3)
+		"bolt", "magic", "magic_aoe": col = DB.ELEMENT_COLORS[s.get("element", 0)].darkened(0.25)
+		"heal": col = Color(0.4, 0.8, 0.45)
+		"buff": col = Color(0.9, 0.75, 0.3)
+		"passive": col = Color(0.55, 0.55, 0.65)
+		"special": col = Color(0.6, 0.45, 0.8)
+	c.draw_rect(r, col)
+	c.draw_rect(r, Color(0.1, 0.1, 0.2), false, 1.5)
+	var words: PackedStringArray = s.name.split(" ")
+	var ab = ""
+	for w in words:
+		if w.length() > 0 and ab.length() < 2:
+			ab += w.substr(0, 1)
+	if ab.length() < 2:
+		ab = s.name.substr(0, 2)
+	var f = ThemeDB.fallback_font
+	c.draw_string(f, r.position + Vector2(0, r.size.y / 2 + 6), ab, HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 16, Color.WHITE)
+
+
+func _build_hotbar() -> void:
+	var h = HBoxContainer.new()
+	h.add_theme_constant_override("separation", 3)
+	_anchor(h, Control.PRESET_CENTER_BOTTOM, Vector2(-95, -50), Vector2(402, 44))
+	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(h)
+	for i in 9:
+		var s = HotSlot.new()
+		s.i = i
+		s.ui = self
+		h.add_child(s)
+		hotslots.append(s)
+
+
+func assign_hotbar(entry: Dictionary) -> void:
+	var hb: Array = Game.P.hotbar
+	for i in hb.size():
+		if hb[i] != null and hb[i].t == entry.t and hb[i].id == entry.id:
+			Game.msg.emit("Liegt bereits auf Taste %d." % (i + 1), Color(0.8, 0.8, 0.9))
+			return
+	var slot = hb.find(null)
+	if slot < 0:
+		slot = 8
+	hb[slot] = entry
+	Game.msg.emit("Auf Taste %d gelegt." % (slot + 1), Color(0.8, 0.9, 1))
+	_redraw_hot()
+
+
+func _redraw_hot() -> void:
+	for s in hotslots:
+		s.queue_redraw()
+
+
+# ---------------------------------------------------------------- Menüleiste
+func _build_menu() -> void:
+	var v = VBoxContainer.new()
+	_anchor(v, Control.PRESET_BOTTOM_RIGHT, Vector2(-96, -236), Vector2(90, 230))
+	v.add_theme_constant_override("separation", 3)
+	root.add_child(v)
+	for e in [["Status (C)", "status"], ["Items (I)", "inv"], ["Ausrüst. (E)", "equip"], ["Skills (K)", "skills"]]:
+		var key: String = e[1]
+		var b = _btn(e[0], func(): toggle(key), 90)
+		b.custom_minimum_size.y = 34
+		v.add_child(b)
+	var sit = _btn("Sitzen (X)", func(): world.player.toggle_sit(), 90)
+	sit.custom_minimum_size.y = 34
+	v.add_child(sit)
+	var m = _btn("Menü", func(): toggle("menu"), 90)
+	m.custom_minimum_size.y = 34
+	v.add_child(m)
+
+
+func _build_banner() -> void:
+	target_banner = PanelContainer.new()
+	_anchor(target_banner, Control.PRESET_CENTER_TOP, Vector2(-150, 8), Vector2(300, 34))
+	target_banner.custom_minimum_size = Vector2(300, 0)
+	target_banner.add_theme_stylebox_override("panel", _sb(Color(1, 0.95, 0.75, 0.95), Color(0.8, 0.6, 0.2), 6, 2))
+	var h = HBoxContainer.new()
+	target_banner.add_child(h)
+	target_label = _lbl("", 13, Color(0.4, 0.25, 0.05))
+	target_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	h.add_child(target_label)
+	h.add_child(_btn("Abbrechen", func(): world.cancel_targeting()))
+	target_banner.visible = false
+	root.add_child(target_banner)
+
+
+func set_targeting(name: String) -> void:
+	target_banner.visible = name != ""
+	target_label.text = "Ziel wählen: %s" % name
+
+
+# ---------------------------------------------------------------- Aktualisieren
+func _on_changed() -> void:
+	info.queue_redraw()
+	_redraw_hot()
+	if wins.has("status") and wins.status.visible:
+		_open_status()
+	if wins.has("inv") and wins.inv.visible:
+		_open_inv()
+	if wins.has("equip") and wins.equip.visible:
+		_open_equip()
+	if wins.has("skills") and wins.skills.visible:
+		_open_skills()
+
+
+var _refresh_lock = false
+
+
+func _unhandled_input(ev: InputEvent) -> void:
+	if ev is InputEventKey and ev.pressed and not ev.echo:
+		if get_viewport().gui_get_focus_owner() is LineEdit:
+			return
+		match ev.keycode:
+			KEY_C, KEY_A: toggle("status")
+			KEY_I: toggle("inv")
+			KEY_E, KEY_Q: toggle("equip")
+			KEY_K, KEY_S: toggle("skills")
+			KEY_ESCAPE:
+				for k in wins:
+					if wins[k].visible and k != "death":
+						wins[k].visible = false
+
+
+# ---------------------------------------------------------------- Status
+func _open_status() -> void:
+	var w = _win("status", "Status", Vector2(250, 60))
+	w.clear()
+	var h = HBoxContainer.new()
+	h.add_theme_constant_override("separation", 16)
+	w.body.add_child(h)
+	var g = GridContainer.new()
+	g.columns = 4
+	g.add_theme_constant_override("h_separation", 6)
+	h.add_child(g)
+	var D = Game.D
+	for k in ["str", "agi", "vit", "int", "dex", "luk"]:
+		g.add_child(_lbl(k.to_upper(), 13, Color(0.2, 0.25, 0.5)))
+		var bonus = int(D.bonus.get(k, 0))
+		g.add_child(_lbl("%d%s" % [Game.P.stats[k], (" + %d" % bonus) if bonus != 0 else ""]))
+		var cost = Game.stat_cost(int(Game.P.stats[k]))
+		var kk: String = k
+		var b = _btn("+", func(): Game.raise_stat(kk))
+		b.disabled = int(Game.P.spoints) < cost or int(Game.P.stats[k]) >= 99
+		b.custom_minimum_size = Vector2(30, 28)
+		g.add_child(b)
+		g.add_child(_lbl(str(cost), 11, Color(0.45, 0.45, 0.55)))
+	var g2 = GridContainer.new()
+	g2.columns = 2
+	g2.add_theme_constant_override("h_separation", 10)
+	h.add_child(g2)
+	var rows = [
+		["ATK", "%d + %d" % [D.satk, D.watk + D.mastery + int(D.bonus_atk_buff)]],
+		["MATK", "%d ~ %d" % [D.matk_min, D.matk_max]],
+		["HIT", str(D.hit)],
+		["FLEE", "%d + %d" % [D.flee, D.pdodge]],
+		["KRIT", "%.1f" % D.crit],
+		["DEF", "%d + %d" % [D.def, D.vdef]],
+		["MDEF", "%d + %d" % [D.mdef, D.smdef]],
+		["ASPD", "%d" % int(D.aspd)],
+		["Waffe", DB.WEAPON_NAMES[D.wtype]],
+	]
+	for r in rows:
+		g2.add_child(_lbl(r[0], 13, Color(0.2, 0.25, 0.5)))
+		g2.add_child(_lbl(r[1]))
+	w.body.add_child(_lbl("Statuspunkte: %d" % Game.P.spoints, 14, Color(0.6, 0.3, 0.05)))
+	if not w.visible:
+		_show(w)
+
+
+# ---------------------------------------------------------------- Inventar
+func _inv_filter(e: Dictionary) -> bool:
+	var t: String = DB.item(e.id).type
+	match inv_tab:
+		"use": return t == "use"
+		"equip": return t in ["weapon", "armor"]
+		_: return t in ["etc", "card"]
+
+
+func _open_inv() -> void:
+	var w = _win("inv", "Inventar", Vector2(500, 50))
+	w.clear()
+	var tabs = HBoxContainer.new()
+	w.body.add_child(tabs)
+	for t in [["Verbrauch", "use"], ["Ausrüstung", "equip"], ["Sonstiges", "etc"]]:
+		var tt: String = t[1]
+		var b = _btn(t[0], func():
+			inv_tab = tt
+			inv_sel = -1
+			card_mode = -1
+			_open_inv())
+		if inv_tab == tt:
+			b.add_theme_stylebox_override("normal", _sb(Color(0.65, 0.75, 0.95), Color(0.3, 0.4, 0.75), 4, 1, 6))
+		tabs.add_child(b)
+	var sc = ScrollContainer.new()
+	sc.custom_minimum_size = Vector2(312, 190)
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	w.body.add_child(sc)
+	var g = GridContainer.new()
+	g.columns = 7
+	sc.add_child(g)
+	var inv: Array = Game.P.inv
+	if inv_sel >= inv.size():
+		inv_sel = -1
+	for i in inv.size():
+		var e: Dictionary = inv[i]
+		if not _inv_filter(e):
+			continue
+		var b = Button.new()
+		b.focus_mode = Control.FOCUS_NONE
+		b.icon = _icon(e.id)
+		b.custom_minimum_size = Vector2(42, 42)
+		b.expand_icon = true
+		b.tooltip_text = Game.item_label(e) + "\n" + DB.item_desc(e.id)
+		if int(e.n) > 1:
+			var l = _lbl(str(e.n), 10, Color(0.1, 0.1, 0.2))
+			l.position = Vector2(2, 28)
+			b.add_child(l)
+		if i == inv_sel:
+			b.add_theme_stylebox_override("normal", _sb(Color(1, 0.92, 0.65), Color(0.85, 0.6, 0.2), 4, 2, 2))
+		var ii = i
+		b.pressed.connect(func(): _inv_click(ii))
+		g.add_child(b)
+	# Details
+	if inv_sel >= 0:
+		var e: Dictionary = inv[inv_sel]
+		var it = DB.item(e.id)
+		w.body.add_child(_lbl(Game.item_label(e), 14, Color(0.15, 0.2, 0.5)))
+		var dl = _lbl(DB.item_desc(e.id), 12)
+		dl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		dl.custom_minimum_size.x = 300
+		w.body.add_child(dl)
+		if e.has("cards") and e.cards.size() > 0:
+			var cn: Array = []
+			for c in e.cards:
+				cn.append(DB.item(c).name)
+			w.body.add_child(_lbl("Karten: " + ", ".join(cn), 12, Color(0.45, 0.3, 0.7)))
+		var act = HBoxContainer.new()
+		w.body.add_child(act)
+		if it.type == "use":
+			act.add_child(_btn("Benutzen", func(): world.use_item(inv_sel)))
+			act.add_child(_btn("Auf Leiste", func(): assign_hotbar({"t": "item", "id": e.id})))
+		elif it.type in ["weapon", "armor"]:
+			act.add_child(_btn("Ausrüsten", func():
+				world.use_item(inv_sel)
+				inv_sel = -1
+				_open_inv()))
+		elif it.type == "card":
+			act.add_child(_btn("Einsetzen", func():
+				card_mode = inv_sel
+				_card_targets()))
+		act.add_child(_btn("Wegwerfen", func():
+			var n: int = int(e.n)
+			Game.remove_index(inv_sel, n)
+			Game.msg.emit("%s x%d weggeworfen." % [it.name, n], Color(0.7, 0.7, 0.75))
+			inv_sel = -1
+			_open_inv()))
+	w.body.add_child(_lbl("Gewicht %d / %d   ·   %s Gold" % [Game.D.weight, Game.D.maxweight, _fmt(int(Game.P.gold))], 12, Color(0.35, 0.35, 0.45)))
+	if not w.visible:
+		_show(w)
+	else:
+		w.reset_size()
+
+
+func _inv_click(i: int) -> void:
+	var t = Time.get_ticks_msec() / 1000.0
+	if last_click.i == i and t - last_click.t < 0.4:
+		var it = DB.item(Game.P.inv[i].id)
+		if it.type in ["use", "weapon", "armor"]:
+			world.use_item(i)
+			inv_sel = -1
+			last_click.i = -1
+			_open_inv()
+			return
+	last_click = {"i": i, "t": t}
+	inv_sel = i
+	_open_inv()
+
+
+func _card_targets() -> void:
+	var card: Dictionary = Game.P.inv[card_mode]
+	var ci = DB.item(card.id)
+	var opts: Array = []
+	var idxs: Array = []
+	for i in Game.P.inv.size():
+		var e: Dictionary = Game.P.inv[i]
+		var it = DB.item(e.id)
+		if not (it.type in ["weapon", "armor"]):
+			continue
+		var sl: String = "weapon" if it.type == "weapon" else it.slot
+		if sl == ci.slot and e.cards.size() < int(it.get("slots", 0)):
+			opts.append(Game.item_label(e))
+			idxs.append(i)
+	if opts.is_empty():
+		dialog(ci.name, "Kein passendes Item mit freiem Slot im Inventar.\nPlatz: %s. Ausgerüstete Items zuerst ablegen." % ("Accessoire" if ci.slot == "acc" else DB.SLOT_NAMES[ci.slot]), [], func(_k): close_dialog())
+		return
+	opts.append("Abbrechen")
+	dialog(ci.name, "In welches Item einsetzen? (Endgültig!)", opts, func(k):
+		close_dialog()
+		if k >= 0 and k < idxs.size():
+			Game.compound_card(card_mode, idxs[k])
+		card_mode = -1
+		inv_sel = -1
+		_open_inv())
+
+
+# ---------------------------------------------------------------- Ausrüstung
+func _open_equip() -> void:
+	var w = _win("equip", "Ausrüstung", Vector2(250, 260))
+	w.clear()
+	var g = GridContainer.new()
+	g.columns = 2
+	w.body.add_child(g)
+	for slot in DB.EQUIP_SLOTS:
+		g.add_child(_lbl(DB.SLOT_NAMES[slot], 12, Color(0.3, 0.35, 0.6)))
+		var e = Game.P.equip.get(slot)
+		var sl: String = slot
+		var b = _btn(Game.item_label(e) if e != null else "—", func(): Game.unequip(sl), 200)
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		if e != null:
+			b.icon = _icon(e.id)
+			var tip = DB.item_desc(e.id)
+			if e.get("cards", []).size() > 0:
+				var cn: Array = []
+				for c in e.cards:
+					cn.append(DB.item(c).name)
+				tip += "\nKarten: " + ", ".join(cn)
+			b.tooltip_text = tip + "\n(Antippen zum Ablegen)"
+		else:
+			b.disabled = true
+		g.add_child(b)
+	w.body.add_child(_lbl("Antippen = ablegen. Ausrüsten im Inventar (Doppeltipp).", 11, Color(0.4, 0.4, 0.5)))
+	if not w.visible:
+		_show(w)
+
+
+# ---------------------------------------------------------------- Skills
+func _open_skills() -> void:
+	var w = _win("skills", "Skills", Vector2(250, 50))
+	w.clear()
+	w.body.add_child(_lbl("Skillpunkte: %d" % Game.P.skpoints, 14, Color(0.6, 0.3, 0.05)))
+	var sc = ScrollContainer.new()
+	sc.custom_minimum_size = Vector2(380, 250)
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	w.body.add_child(sc)
+	var v = VBoxContainer.new()
+	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sc.add_child(v)
+	var cur_job = ""
+	for id in Game.skill_list():
+		var owner = _skill_owner(id)
+		if owner != cur_job:
+			cur_job = owner
+			v.add_child(_lbl("— %s —" % DB.JOBS[owner].name, 12, Color(0.35, 0.4, 0.7)))
+		var s: Dictionary = DB.SKILLS[id]
+		var lv = Game.skill_lv(id)
+		var row = HBoxContainer.new()
+		v.add_child(row)
+		var badge = Control.new()
+		badge.custom_minimum_size = Vector2(28, 26)
+		var sid: String = id
+		badge.draw.connect(func(): draw_skill_badge(badge, sid, Rect2(1, 1, 26, 24)))
+		row.add_child(badge)
+		var nb = _btn("%s  %d/%d" % [s.name, lv, s.max], func():
+			skill_sel = sid
+			_open_skills(), 210)
+		nb.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		if lv == 0:
+			nb.add_theme_color_override("font_color", Color(0.45, 0.47, 0.6))
+		if skill_sel == id:
+			nb.add_theme_stylebox_override("normal", _sb(Color(1, 0.92, 0.65), Color(0.85, 0.6, 0.2), 4, 1, 6))
+		row.add_child(nb)
+		var up = _btn("+", func(): Game.learn(sid))
+		up.custom_minimum_size = Vector2(32, 28)
+		up.disabled = not Game.can_learn(id)
+		row.add_child(up)
+		if s.type != "passive":
+			var hb = _btn("Leiste", func(): assign_hotbar({"t": "skill", "id": sid}))
+			hb.disabled = lv == 0
+			row.add_child(hb)
+	if skill_sel != "" and DB.SKILLS.has(skill_sel):
+		var s: Dictionary = DB.SKILLS[skill_sel]
+		var lv = max(1, Game.skill_lv(skill_sel))
+		var t: String = s.desc
+		if s.type != "passive":
+			t += "\nSP: %d" % DB.skill_sp(skill_sel, lv)
+		if s.has("req"):
+			var rq: Array = []
+			for r in s.req:
+				rq.append("%s Lv %d" % [DB.SKILLS[r].name, s.req[r]])
+			t += "\nVoraussetzung: " + ", ".join(rq)
+		var dl = _lbl(t, 12)
+		dl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		dl.custom_minimum_size.x = 370
+		w.body.add_child(dl)
+	if not w.visible:
+		_show(w)
+
+
+func _skill_owner(id: String) -> String:
+	for j in DB.JOBS:
+		if DB.JOBS[j].skills.has(id):
+			return j
+	return "novice"
+
+
+# ---------------------------------------------------------------- Menü
+func _open_menu() -> void:
+	var w = _win("menu", "Menü", Vector2(360, 120))
+	w.clear()
+	w.body.add_child(_btn("Spiel speichern", func():
+		world._store_pos()
+		Game.save_game()
+		Game.msg.emit("Spiel gespeichert.", Color(0.7, 1, 0.7)), 240))
+	w.body.add_child(_btn("Steuerung & Hilfe", func(): _help(), 240))
+	w.body.add_child(_btn("Zum Titelbildschirm", func():
+		world._store_pos()
+		Game.save_game()
+		get_tree().reload_current_scene(), 240))
+	w.body.add_child(_lbl("Besiegte Monster: %d   ·   MVPs: %d" % [Game.P.kills, Game.P.mvp], 11, Color(0.4, 0.4, 0.5)))
+	if not w.visible:
+		_show(w)
+
+
+func _help() -> void:
+	dialog("Steuerung", "Tippen/Klicken: laufen, Monster angreifen, NPCs ansprechen, Items aufheben.\n1–9: Hotbar (Skills & Tränke)\nC: Status · I: Inventar · E: Ausrüstung · K: Skills\nX: Sitzen (doppelte Regeneration)\nZielskills: Skill wählen, dann Monster antippen. Rechtsklick/Esc bricht ab.\nHotbar-Feld gedrückt halten oder Rechtsklick: Feld leeren.\n\nStatuspunkte & Skillpunkte verteilst du in Status (C) und Skills (K).", [], func(_k): close_dialog())
+
+
+# ---------------------------------------------------------------- Dialog
+func dialog(title: String, text: String, options: Array, cb: Callable) -> void:
+	var w = _win("dialog", title, Vector2(0, 0), false)
+	w.title_lbl.text = title
+	w.clear()
+	var l = _lbl(text, 13)
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.custom_minimum_size.x = 440
+	w.body.add_child(l)
+	dialog_cb = cb
+	if options.is_empty():
+		w.body.add_child(_btn("Schließen", func(): dialog_cb.call(-1)))
+	else:
+		for i in options.size():
+			var ii = i
+			var b = _btn(str(options[i]), func(): dialog_cb.call(ii))
+			b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+			b.custom_minimum_size.y = 30
+			w.body.add_child(b)
+	w.visible = true
+	w.reset_size()
+	w.move_to_front()
+	await get_tree().process_frame
+	var vs = root.get_viewport_rect().size
+	w.position = Vector2((vs.x - w.size.x) / 2, vs.y - w.size.y - 60)
+
+
+func close_dialog() -> void:
+	if wins.has("dialog"):
+		wins.dialog.visible = false
+
+
+func show_death() -> void:
+	dialog("Besiegt", "Du wurdest besiegt...\nKehre zu deinem Speicherpunkt zurück.", ["Zum Speicherpunkt"], func(_k):
+		close_dialog()
+		world.respawn())
+
+
+# ---------------------------------------------------------------- Shop
+func open_shop(items: Array, title: String) -> void:
+	close_dialog()
+	shop_items = items
+	shop_title = title
+	_render_shop()
+
+
+func _render_shop() -> void:
+	var w = _win("shop", "Laden", Vector2(260, 40))
+	var buying = not shop_items.is_empty()
+	w.title_lbl.text = "%s – %s" % [shop_title, "Kaufen" if buying else "Verkaufen"]
+	w.clear()
+	var sc = ScrollContainer.new()
+	sc.custom_minimum_size = Vector2(420, 290)
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	w.body.add_child(sc)
+	var v = VBoxContainer.new()
+	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sc.add_child(v)
+	if buying:
+		for id in shop_items:
+			var it = DB.item(id)
+			var row = HBoxContainer.new()
+			v.add_child(row)
+			var ic = TextureRect.new()
+			ic.texture = _icon(id)
+			ic.custom_minimum_size = Vector2(28, 28)
+			ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			ic.tooltip_text = DB.item_desc(id)
+			row.add_child(ic)
+			var nl = _lbl(it.name, 13)
+			nl.custom_minimum_size.x = 160
+			nl.tooltip_text = DB.item_desc(id)
+			nl.mouse_filter = Control.MOUSE_FILTER_PASS
+			row.add_child(nl)
+			var price = Game.buy_price(id)
+			row.add_child(_lbl("%s G" % _fmt(price), 12, Color(0.55, 0.42, 0.05)))
+			var iid: String = id
+			if Game.is_stackable(id):
+				row.add_child(_btn("1", func(): _buy(iid, 1)))
+				row.add_child(_btn("10", func(): _buy(iid, 10)))
+			else:
+				var err = Game.can_equip(id)
+				var b = _btn("Kaufen", func(): _buy(iid, 1))
+				if err != "":
+					b.tooltip_text = err
+					b.modulate = Color(1, 1, 1, 0.6)
+				row.add_child(b)
+	else:
+		for i in Game.P.inv.size():
+			var e: Dictionary = Game.P.inv[i]
+			var it = DB.item(e.id)
+			var row = HBoxContainer.new()
+			v.add_child(row)
+			var ic = TextureRect.new()
+			ic.texture = _icon(e.id)
+			ic.custom_minimum_size = Vector2(28, 28)
+			ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			row.add_child(ic)
+			var nl = _lbl("%s x%d" % [Game.item_label(e), e.n], 13)
+			nl.custom_minimum_size.x = 190
+			row.add_child(nl)
+			var p = Game.sell_price(e.id)
+			row.add_child(_lbl("%s G" % _fmt(p), 12, Color(0.55, 0.42, 0.05)))
+			var ii = i
+			row.add_child(_btn("1", func(): _sell(ii, 1)))
+			if int(e.n) > 1:
+				row.add_child(_btn("Alle", func(): _sell(ii, int(Game.P.inv[ii].n))))
+	var bottom = HBoxContainer.new()
+	w.body.add_child(bottom)
+	bottom.add_child(_lbl("%s Gold" % _fmt(int(Game.P.gold)), 13, Color(0.55, 0.42, 0.05)))
+	var sp = Control.new()
+	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bottom.add_child(sp)
+	bottom.add_child(_btn("Schließen", func(): w.visible = false))
+	if not w.visible:
+		_show(w)
+
+
+func _buy(id: String, n: int) -> void:
+	var cost = Game.buy_price(id) * n
+	if int(Game.P.gold) < cost:
+		Game.msg.emit("Nicht genug Gold.", Color(1, 0.6, 0.4))
+		return
+	if Game.add_item(id, n):
+		Game.P.gold = int(Game.P.gold) - cost
+		Game.msg.emit("Gekauft: %s x%d für %s Gold." % [DB.item(id).name, n, _fmt(cost)], Color(0.95, 0.9, 0.6))
+		Game.changed.emit()
+	_render_shop()
+
+
+func _sell(i: int, n: int) -> void:
+	if i >= Game.P.inv.size():
+		return
+	var id: String = Game.P.inv[i].id
+	var g = Game.sell_price(id) * n
+	Game.remove_index(i, n)
+	Game.P.gold = int(Game.P.gold) + g
+	Game.msg.emit("Verkauft: %s x%d für %s Gold." % [DB.item(id).name, n, _fmt(g)], Color(0.95, 0.9, 0.6))
+	Game.changed.emit()
+	_render_shop()
+
+
+# ---------------------------------------------------------------- Verfeinern
+func open_refine() -> void:
+	close_dialog()
+	var w = _win("refine", "Verfeinern – Schmied Borin", Vector2(260, 60))
+	w.clear()
+	w.body.add_child(_lbl("Kosten: 1 Lumenerz + Gold. Bis +4 sicher, danach kann das Item zerbrechen!", 12, Color(0.5, 0.25, 0.1)))
+	w.body.add_child(_lbl("Lumenerz im Inventar: %d" % Game.count_item("ore"), 12))
+	var sc = ScrollContainer.new()
+	sc.custom_minimum_size = Vector2(440, 240)
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	w.body.add_child(sc)
+	var v = VBoxContainer.new()
+	sc.add_child(v)
+	var entries: Array = []
+	for slot in DB.EQUIP_SLOTS:
+		if Game.P.equip.get(slot) != null:
+			entries.append({"e": Game.P.equip[slot], "where": "slot", "key": slot})
+	for i in Game.P.inv.size():
+		var e: Dictionary = Game.P.inv[i]
+		if DB.item(e.id).type in ["weapon", "armor"]:
+			entries.append({"e": e, "where": "inv", "key": i})
+	for en in entries:
+		var e: Dictionary = en.e
+		var r = int(e.get("ref", 0))
+		var row = HBoxContainer.new()
+		v.add_child(row)
+		var ic = TextureRect.new()
+		ic.texture = _icon(e.id)
+		ic.custom_minimum_size = Vector2(28, 28)
+		ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		row.add_child(ic)
+		var nl = _lbl(Game.item_label(e) + (" (angelegt)" if en.where == "slot" else ""), 13)
+		nl.custom_minimum_size.x = 200
+		row.add_child(nl)
+		if r >= 10:
+			row.add_child(_lbl("Maximum", 12))
+			continue
+		var gold = 500 * (r + 1)
+		row.add_child(_lbl("%d%% · %s G" % [REFINE_CHANCE[r], _fmt(gold)], 12, Color(0.4, 0.35, 0.2)))
+		var enn: Dictionary = en
+		row.add_child(_btn("+%d" % (r + 1), func(): _refine(enn, gold)))
+	w.body.add_child(_btn("Schließen", func(): w.visible = false))
+	if not w.visible:
+		_show(w)
+
+
+func _refine(en: Dictionary, gold: int) -> void:
+	var e: Dictionary = en.e
+	if Game.count_item("ore") < 1:
+		Game.msg.emit("Du brauchst Lumenerz.", Color(1, 0.6, 0.4))
+		return
+	if int(Game.P.gold) < gold:
+		Game.msg.emit("Nicht genug Gold.", Color(1, 0.6, 0.4))
+		return
+	Game.remove_item("ore", 1)
+	Game.P.gold = int(Game.P.gold) - gold
+	var r = int(e.get("ref", 0))
+	if randi() % 100 < REFINE_CHANCE[r]:
+		e.ref = r + 1
+		Game.msg.emit("Erfolg! %s" % Game.item_label(e), Color(0.6, 1, 0.6))
+		world.float_text(world.player.position + Vector2(0, -90), "Erfolg!", Color(0.6, 1, 0.6), 1.3)
+	else:
+		Game.msg.emit("Fehlschlag... %s ist zerbrochen." % DB.item(e.id).name, Color(1, 0.4, 0.4))
+		world.float_text(world.player.position + Vector2(0, -90), "Zerbrochen!", Color(1, 0.4, 0.4), 1.3)
+		if en.where == "slot":
+			Game.P.equip[en.key] = null
+		else:
+			Game.P.inv.erase(e)
+		world.player.refresh_look()
+	Game.calc()
+	open_refine()

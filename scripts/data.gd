@@ -1,0 +1,559 @@
+extends Node
+## Alle Spieldaten: Jobs, Skills, Monster, Items, Karten, Element-/Größentabellen.
+
+const TILE := 32
+
+# ---------------------------------------------------------------- Grundtabellen
+const STAT_NAMES := ["STR", "AGI", "VIT", "INT", "DEX", "LUK"]
+const ELEMENTS := ["Neutral", "Wasser", "Erde", "Feuer", "Wind", "Gift", "Heilig", "Schatten", "Geist", "Untot"]
+const ELEMENT_COLORS := [Color(1, 1, 1), Color(0.5, 0.75, 1), Color(0.8, 0.65, 0.4), Color(1, 0.5, 0.3),
+	Color(0.6, 1, 0.6), Color(0.7, 0.4, 0.9), Color(1, 0.95, 0.6), Color(0.55, 0.45, 0.7), Color(0.7, 0.9, 1), Color(0.6, 0.6, 0.6)]
+const RACES := {"formlos": "Formlos", "untot": "Untot", "tier": "Tier", "pflanze": "Pflanze", "insekt": "Insekt",
+	"daemon": "Dämon", "mensch": "Humanoid", "drache": "Drache"}
+const SIZES := ["Klein", "Mittel", "Groß"]
+# Angreifer-Element -> Verteidiger-Element (in %)
+const ELEMENT_TABLE := [
+	[100, 100, 100, 100, 100, 100, 100, 100, 25, 100],
+	[100, 25, 100, 150, 50, 100, 75, 100, 100, 100],
+	[100, 100, 25, 50, 150, 100, 75, 100, 100, 100],
+	[100, 50, 150, 25, 100, 100, 75, 100, 100, 125],
+	[100, 175, 50, 100, 25, 100, 75, 100, 100, 100],
+	[100, 100, 125, 125, 125, 0, 75, 50, 100, 50],
+	[100, 100, 100, 100, 100, 100, 0, 125, 100, 150],
+	[100, 100, 100, 100, 100, 50, 125, 0, 100, 25],
+	[25, 100, 100, 100, 100, 100, 75, 75, 125, 100],
+	[100, 100, 100, 125, 100, 50, 100, 0, 100, 0],
+]
+# Waffentyp -> Größenmodifikator [klein, mittel, groß]
+const SIZE_MOD := {
+	"fist": [100, 100, 100], "dagger": [100, 75, 50], "sword": [75, 100, 75], "2hsword": [75, 75, 100],
+	"spear": [75, 75, 100], "mace": [75, 100, 100], "axe": [50, 75, 100], "rod": [100, 100, 100],
+	"bow": [100, 100, 75], "katar": [75, 100, 75],
+}
+const WEAPON_ASPD := {"fist": 8, "dagger": 5, "sword": 0, "2hsword": -6, "spear": -5, "mace": -4,
+	"axe": -8, "rod": -8, "bow": -4, "katar": 6}
+const WEAPON_NAMES := {"fist": "Faust", "dagger": "Dolch", "sword": "Schwert", "2hsword": "Zweihänder",
+	"spear": "Speer", "mace": "Keule", "axe": "Axt", "rod": "Stab", "bow": "Bogen", "katar": "Katar"}
+const SLOT_NAMES := {"weapon": "Waffe", "shield": "Schild", "head": "Kopf", "armor": "Rüstung",
+	"garment": "Umhang", "shoes": "Schuhe", "acc1": "Accessoire", "acc2": "Accessoire"}
+const EQUIP_SLOTS := ["head", "armor", "weapon", "shield", "garment", "shoes", "acc1", "acc2"]
+
+# ---------------------------------------------------------------- Jobs
+var JOBS = {
+	"novice": {"name": "Novize", "tier": 0, "job_max": 10, "hp": [5, 0.0], "sp": 1.0, "aspd": 146,
+		"weapons": ["dagger", "sword", "mace", "axe", "rod"], "skills": ["nv_basic", "nv_firstaid"],
+		"bonus": [], "next": ["swordman", "mage", "archer", "acolyte", "thief", "merchant"],
+		"desc": "Jeder Abenteurer beginnt als Novize."},
+	"swordman": {"name": "Schwertkämpfer", "tier": 1, "job_max": 50, "hp": [5, 0.7], "sp": 2.0, "aspd": 152,
+		"weapons": ["dagger", "sword", "2hsword", "spear", "mace", "axe"],
+		"skills": ["sw_mastery", "sw_2hmastery", "sw_regen", "sw_bash", "sw_flame"],
+		"bonus": [0, 2, 4, 0, 2, 1, 5, 0, 2, 4], "next": ["knight"],
+		"desc": "Robuster Nahkämpfer mit viel HP. Stark mit Schwertern."},
+	"mage": {"name": "Magier", "tier": 1, "job_max": 50, "hp": [5, 0.15], "sp": 6.0, "aspd": 140,
+		"weapons": ["dagger", "rod"],
+		"skills": ["mg_firebolt", "mg_coldbolt", "mg_lightning", "mg_soul", "mg_frostdiver", "mg_napalm", "mg_spregen"],
+		"bonus": [3, 4, 3, 1, 4, 3, 1, 4, 3, 2], "next": ["wizard"],
+		"desc": "Zaubert Elementarmagie aus der Ferne. Wenig HP, viel SP."},
+	"archer": {"name": "Bogenschütze", "tier": 1, "job_max": 50, "hp": [5, 0.3], "sp": 2.0, "aspd": 148,
+		"weapons": ["dagger", "bow"],
+		"skills": ["ar_owl", "ar_vulture", "ar_double", "ar_shower", "ar_concentrate"],
+		"bonus": [4, 1, 4, 4, 5, 1, 0, 4, 1, 3], "next": ["hunter"],
+		"desc": "Fernkämpfer mit Bogen. Setzt auf Geschick (DEX)."},
+	"acolyte": {"name": "Akolyth", "tier": 1, "job_max": 50, "hp": [5, 0.4], "sp": 5.0, "aspd": 145,
+		"weapons": ["mace", "rod"],
+		"skills": ["ac_heal", "ac_divprot", "ac_demonbane", "ac_blessing", "ac_agiup"],
+		"bonus": [5, 3, 2, 3, 5, 1, 4, 0, 3, 5], "next": ["priest"],
+		"desc": "Heiler und Unterstützer. Stark gegen Untote."},
+	"thief": {"name": "Dieb", "tier": 1, "job_max": 50, "hp": [5, 0.45], "sp": 2.0, "aspd": 156,
+		"weapons": ["dagger", "sword", "bow"],
+		"skills": ["th_double", "th_flee", "th_steal", "th_envenom"],
+		"bonus": [1, 4, 1, 0, 4, 5, 1, 0, 4, 1], "next": ["assassin"],
+		"desc": "Flink und ausweichend. Stiehlt Items von Monstern."},
+	"merchant": {"name": "Händler", "tier": 1, "job_max": 50, "hp": [5, 0.55], "sp": 3.0, "aspd": 146,
+		"weapons": ["dagger", "sword", "mace", "axe"],
+		"skills": ["mc_enlarge", "mc_discount", "mc_overcharge", "mc_mammonite", "mc_shout"],
+		"bonus": [2, 4, 0, 2, 4, 5, 0, 2, 4, 1], "next": ["blacksmith"],
+		"desc": "Handelt günstiger, trägt mehr und schlägt mit Gold zu."},
+	"knight": {"name": "Ritter", "tier": 2, "job_max": 50, "hp": [5, 1.4], "sp": 3.0, "aspd": 155,
+		"weapons": ["dagger", "sword", "2hsword", "spear", "mace", "axe"],
+		"skills": ["kn_spear", "kn_pierce", "kn_bowling", "kn_quicken"],
+		"bonus": [0, 2, 0, 4, 1, 0, 2, 5, 0, 4, 2, 0], "next": [],
+		"desc": "Gepanzerter Elitekrieger."},
+	"wizard": {"name": "Zauberer", "tier": 2, "job_max": 50, "hp": [5, 0.4], "sp": 9.0, "aspd": 142,
+		"weapons": ["dagger", "rod"],
+		"skills": ["wz_jupiter", "wz_heaven", "wz_storm", "wz_meteor"],
+		"bonus": [3, 4, 3, 4, 1, 3, 4, 2, 3, 4, 1, 3], "next": [],
+		"desc": "Meister der Flächenzauber."},
+	"hunter": {"name": "Jäger", "tier": 2, "job_max": 50, "hp": [5, 0.75], "sp": 4.0, "aspd": 152,
+		"weapons": ["dagger", "bow"],
+		"skills": ["hu_falcon", "hu_beast", "hu_sharp", "hu_trap"],
+		"bonus": [4, 1, 4, 5, 4, 1, 3, 4, 0, 4, 1, 3], "next": [],
+		"desc": "Bogenmeister mit Falken und Fallen."},
+	"priest": {"name": "Priester", "tier": 2, "job_max": 50, "hp": [5, 0.75], "sp": 8.0, "aspd": 147,
+		"weapons": ["mace", "rod"],
+		"skills": ["pr_holylight", "pr_kyrie", "pr_impositio", "pr_sanctuary", "pr_magnus"],
+		"bonus": [3, 4, 5, 2, 3, 4, 1, 5, 3, 2, 4, 0], "next": [],
+		"desc": "Heilige Magie, Schutz und Vernichtung des Bösen."},
+	"assassin": {"name": "Assassine", "tier": 2, "job_max": 50, "hp": [5, 1.1], "sp": 4.0, "aspd": 160,
+		"weapons": ["dagger", "katar", "sword"],
+		"skills": ["as_katar", "as_sonic", "as_grimtooth", "as_venom"],
+		"bonus": [1, 0, 4, 1, 5, 0, 1, 4, 0, 1, 5, 2], "next": [],
+		"desc": "Tödlicher Schattenkrieger mit Katar."},
+	"blacksmith": {"name": "Schmied", "tier": 2, "job_max": 50, "hp": [5, 0.9], "sp": 4.0, "aspd": 150,
+		"weapons": ["dagger", "sword", "mace", "axe"],
+		"skills": ["bs_weaponry", "bs_hammer", "bs_adrenaline", "bs_overthrust"],
+		"bonus": [0, 4, 2, 5, 0, 2, 4, 1, 0, 5, 2, 4], "next": [],
+		"desc": "Waffenexperte mit mächtigen Buffs."},
+}
+
+# ---------------------------------------------------------------- Skills
+# Typen: passive, melee, ranged, bolt, magic, aoe_self, aoe_target, magic_aoe, heal, buff, special
+# mod/hits/sp/cast als Arrays über die Level werden in skill_val() ausgewertet: [basis, pro_level]
+var SKILLS = {
+	"nv_basic": {"name": "Grundausbildung", "max": 9, "type": "passive",
+		"desc": "Grundlagen des Abenteurerlebens. Ab Lv 3: Sitzen (X). Lv 9 nötig für den Jobwechsel."},
+	"nv_firstaid": {"name": "Erste Hilfe", "max": 1, "type": "heal", "granted": true, "sp": [3, 0],
+		"target": "self", "heal_fixed": 5, "desc": "Heilt 5 HP."},
+	# Schwertkämpfer
+	"sw_mastery": {"name": "Schwertkunst", "max": 10, "type": "passive", "desc": "+4 ATK pro Lv mit Dolch/Schwert."},
+	"sw_2hmastery": {"name": "Zweihandkunst", "max": 10, "type": "passive", "req": {"sw_mastery": 1},
+		"desc": "+4 ATK pro Lv mit Zweihandschwertern."},
+	"sw_regen": {"name": "Zähigkeit", "max": 10, "type": "passive",
+		"desc": "Regeneriert alle 10 s zusätzlich 5 HP + 0,2% max. HP pro Lv."},
+	"sw_bash": {"name": "Wuchthieb", "max": 10, "type": "melee", "mod": [100, 30], "sp": [8, 0], "sp_hi": 15,
+		"hit_bonus": 5, "desc": "Kraftvoller Schlag: 130–400% Schaden, mehr Trefferchance."},
+	"sw_flame": {"name": "Flammenring", "max": 10, "type": "aoe_self", "mod": [100, 20], "sp": [30, 0],
+		"element": 3, "radius": 2, "req": {"sw_bash": 5}, "delay": 1.0, "push": true,
+		"desc": "Feuerexplosion um dich herum (Feuer, 120–300%)."},
+	# Magier
+	"mg_firebolt": {"name": "Feuerpfeil", "max": 10, "type": "bolt", "element": 3, "sp": [10, 2],
+		"cast": [0.0, 0.7], "delay": [0.8, 0.2], "range": 9, "desc": "Feuerpfeile, 1 Treffer pro Lv (Feuer)."},
+	"mg_coldbolt": {"name": "Frostpfeil", "max": 10, "type": "bolt", "element": 1, "sp": [10, 2],
+		"cast": [0.0, 0.7], "delay": [0.8, 0.2], "range": 9, "desc": "Eispfeile, 1 Treffer pro Lv (Wasser)."},
+	"mg_lightning": {"name": "Blitzpfeil", "max": 10, "type": "bolt", "element": 4, "sp": [10, 2],
+		"cast": [0.0, 0.7], "delay": [0.8, 0.2], "range": 9, "desc": "Blitze, 1 Treffer pro Lv (Wind)."},
+	"mg_soul": {"name": "Geistergeschoss", "max": 10, "type": "bolt", "element": 8, "sp": [18, 2],
+		"cast": [0.5, 0.0], "delay": [1.0, 0.1], "range": 9, "hits_half": true, "undead_bonus": 5,
+		"desc": "Geist-Geschosse, (Lv+1)/2 Treffer, +5% pro Lv gegen Untote."},
+	"mg_frostdiver": {"name": "Eisfessel", "max": 10, "type": "magic", "element": 1, "mod": [100, 10],
+		"sp": [26, -1], "cast": [0.8, 0], "delay": [1.5, 0], "range": 9, "status": "freeze",
+		"chance": [35, 3], "req": {"mg_coldbolt": 1}, "desc": "Wasserzauber, friert das Ziel ein (38–65%)."},
+	"mg_napalm": {"name": "Geisterwelle", "max": 10, "type": "magic_aoe", "element": 8, "mod": [70, 10],
+		"sp": [9, 1], "cast": [1.0, -0.06], "delay": [1.0, 0], "range": 9, "radius": 1,
+		"req": {"mg_soul": 4}, "desc": "Geist-Schaden auf das Ziel und Umgebung."},
+	"mg_spregen": {"name": "Manafluss", "max": 10, "type": "passive", "desc": "+3 SP-Regeneration pro Lv."},
+	# Bogenschütze
+	"ar_owl": {"name": "Falkenauge", "max": 10, "type": "passive", "desc": "+1 DEX pro Lv."},
+	"ar_vulture": {"name": "Weitblick", "max": 10, "type": "passive", "req": {"ar_owl": 3},
+		"desc": "+1 HIT und +1 Reichweite (Bogen) pro Lv."},
+	"ar_double": {"name": "Doppelschuss", "max": 10, "type": "ranged", "mod": [100, 10], "hits": 2,
+		"sp": [12, 0], "need": ["bow"], "desc": "Zwei Pfeile, je 110–200% Schaden. Benötigt Bogen."},
+	"ar_shower": {"name": "Pfeilhagel", "max": 10, "type": "aoe_target", "mod": [75, 5], "sp": [15, 0],
+		"radius": 1, "need": ["bow"], "req": {"ar_double": 5}, "ranged": true,
+		"desc": "Pfeilregen auf das Ziel und Umgebung."},
+	"ar_concentrate": {"name": "Konzentration", "max": 10, "type": "buff", "sp": [25, 5], "dur": [60, 20],
+		"buff": {"agi": [2, 1], "dex": [2, 1]}, "req": {"ar_vulture": 1},
+		"desc": "Erhöht AGI und DEX um 3–12."},
+	# Akolyth
+	"ac_heal": {"name": "Heilung", "max": 10, "type": "heal", "sp": [10, 3], "target": "any",
+		"range": 9, "desc": "Heilt HP. Fügt Untoten Heilig-Schaden zu. Klick auf dich oder ein Ziel."},
+	"ac_divprot": {"name": "Göttlicher Schutz", "max": 10, "type": "passive",
+		"desc": "+3 DEF pro Lv gegen Untote und Dämonen."},
+	"ac_demonbane": {"name": "Dämonenbann", "max": 10, "type": "passive", "req": {"ac_divprot": 3},
+		"desc": "+3 ATK pro Lv gegen Untote und Dämonen."},
+	"ac_blessing": {"name": "Segen", "max": 10, "type": "buff", "sp": [28, 4], "dur": [60, 20],
+		"buff": {"str": [0, 1], "int": [0, 1], "dex": [0, 1]}, "desc": "Erhöht STR, INT und DEX um 1–10."},
+	"ac_agiup": {"name": "Tempo", "max": 10, "type": "buff", "sp": [15, 3], "dur": [60, 20],
+		"buff": {"agi": [2, 1], "move": [25, 0]}, "req": {"ac_heal": 3},
+		"desc": "Erhöht AGI um 3–12 und Laufgeschwindigkeit um 25%."},
+	# Dieb
+	"th_double": {"name": "Doppelstich", "max": 10, "type": "passive",
+		"desc": "5% pro Lv Chance auf Doppeltreffer mit Dolchen. +1 HIT pro Lv."},
+	"th_flee": {"name": "Gewandtheit", "max": 10, "type": "passive", "desc": "+3 FLEE pro Lv."},
+	"th_steal": {"name": "Stehlen", "max": 10, "type": "special", "sp": [10, 0], "range": 1,
+		"desc": "Stiehlt ein Item vom Monster (einmal pro Monster). Chance steigt mit Lv und DEX."},
+	"th_envenom": {"name": "Giftstich", "max": 10, "type": "melee", "mod": [100, 0], "flat": [0, 15],
+		"element": 5, "sp": [12, 0], "status": "poison", "chance": [10, 4],
+		"desc": "Gift-Angriff (+15 ATK pro Lv), kann vergiften."},
+	# Händler
+	"mc_enlarge": {"name": "Packesel", "max": 10, "type": "passive", "desc": "+200 Tragkraft pro Lv."},
+	"mc_discount": {"name": "Feilschen", "max": 10, "type": "passive", "desc": "Kaufpreise beim NPC 7–25% günstiger."},
+	"mc_overcharge": {"name": "Verhandeln", "max": 10, "type": "passive", "desc": "Verkaufspreise 7–25% höher."},
+	"mc_mammonite": {"name": "Goldhieb", "max": 10, "type": "melee", "mod": [100, 50], "sp": [5, 0],
+		"gold": [0, 100], "desc": "Schlag mit 150–600% Schaden. Kostet 100 Gold pro Lv."},
+	"mc_shout": {"name": "Kampfschrei", "max": 1, "type": "buff", "sp": [8, 0], "dur": [300, 0],
+		"buff": {"str": [4, 0]}, "desc": "STR +4 für 5 Minuten."},
+	# Ritter
+	"kn_spear": {"name": "Lanzenkunst", "max": 10, "type": "passive", "desc": "+4 ATK pro Lv mit Speeren."},
+	"kn_pierce": {"name": "Lanzenstoß", "max": 10, "type": "melee", "mod": [100, 10], "sp": [7, 0],
+		"hits_size": [1, 2, 3], "range": 2, "desc": "Durchbohrt: 1/2/3 Treffer gegen kleine/mittlere/große Gegner."},
+	"kn_bowling": {"name": "Wirbelklinge", "max": 10, "type": "aoe_target", "mod": [100, 40], "sp": [12, 1],
+		"radius": 1, "push": true, "desc": "Wirbelnder Hieb (140–500%) trifft auch Umstehende."},
+	"kn_quicken": {"name": "Kampfrausch", "max": 10, "type": "buff", "sp": [10, 4], "dur": [30, 30],
+		"buff": {"aspd": [30, 0]}, "desc": "+30% Angriffsgeschwindigkeit."},
+	# Zauberer
+	"wz_jupiter": {"name": "Kugelblitz", "max": 10, "type": "magic", "element": 4, "mod": [100, 0],
+		"hits": [2, 1], "sp": [17, 3], "cast": [2.0, 0.5], "delay": [0.5, 0], "range": 9, "push": true,
+		"desc": "Blitzkugel mit 3–12 Treffern (Wind)."},
+	"wz_heaven": {"name": "Erdspieße", "max": 5, "type": "magic_aoe", "element": 2, "mod": [125, 0],
+		"hits": [0, 1], "sp": [24, 4], "cast": [0.0, 1.0], "delay": [1.0, 0], "range": 9, "radius": 2,
+		"desc": "Erdspieße schießen aus dem Boden (Erde, Fläche)."},
+	"wz_storm": {"name": "Eissturm", "max": 10, "type": "magic_aoe", "element": 1, "mod": [100, 40],
+		"hits": [3, 0], "sp": [78, 0], "cast": [6.0, 0], "delay": [3.0, 0], "range": 9, "radius": 3,
+		"status": "freeze", "chance": [30, 3], "req": {"wz_jupiter": 3},
+		"desc": "Gewaltiger Eissturm, friert Gegner ein (Wasser, große Fläche)."},
+	"wz_meteor": {"name": "Meteorregen", "max": 10, "type": "magic_aoe", "element": 3, "mod": [100, 25],
+		"hits": [2, 0.4], "sp": [20, 4], "cast": [8.0, 0], "delay": [2.0, 0], "range": 9, "radius": 3,
+		"status": "stun", "chance": [10, 2], "req": {"wz_heaven": 3},
+		"desc": "Meteore fallen vom Himmel (Feuer, große Fläche, Betäubung)."},
+	# Jäger
+	"hu_falcon": {"name": "Falkenbund", "max": 5, "type": "passive",
+		"desc": "Dein Falke greift bei Bogenangriffen zufällig an (Chance: LUK/3 %)."},
+	"hu_beast": {"name": "Wildkunde", "max": 10, "type": "passive", "desc": "+4 ATK pro Lv gegen Tiere und Insekten."},
+	"hu_sharp": {"name": "Scharfschuss", "max": 5, "type": "aoe_target", "mod": [200, 50], "sp": [15, 3],
+		"radius": 1, "cast": [2.0, 0], "need": ["bow"], "crit_bonus": 20, "ranged": true,
+		"desc": "Durchschlagender Schuss (250–450%), +20% kritisch."},
+	"hu_trap": {"name": "Sprengfalle", "max": 5, "type": "magic_aoe", "element": 3, "trap": true,
+		"sp": [10, 0], "range": 5, "radius": 1, "delay": [1.0, 0],
+		"desc": "Explodierende Falle, Schaden basiert auf DEX und INT (Feuer)."},
+	# Priester
+	"pr_holylight": {"name": "Heiliges Licht", "max": 1, "type": "magic", "element": 6, "mod": [125, 0],
+		"sp": [15, 0], "cast": [2.0, 0], "delay": [0.5, 0], "range": 9, "desc": "Heiliger Lichtstrahl (125%)."},
+	"pr_kyrie": {"name": "Lichtschild", "max": 10, "type": "buff", "sp": [20, 3], "dur": [120, 0],
+		"buff": {"barrier": [10, 2]}, "desc": "Schild absorbiert Schaden (12–30% der max. HP)."},
+	"pr_impositio": {"name": "Göttliche Kraft", "max": 5, "type": "buff", "sp": [10, 3], "dur": [60, 0],
+		"buff": {"atk": [0, 5]}, "desc": "Waffen-ATK +5 pro Lv."},
+	"pr_sanctuary": {"name": "Heiliger Grund", "max": 10, "type": "buff", "sp": [15, 3], "dur": [10, 0],
+		"buff": {"regen": [0, 25]}, "req": {"pr_kyrie": 1}, "desc": "Heilt 10 s lang jede Sekunde 25 HP pro Lv."},
+	"pr_magnus": {"name": "Lichtgericht", "max": 10, "type": "magic_aoe", "element": 6, "mod": [100, 30],
+		"sp": [40, 2], "cast": [5.0, 0], "delay": [2.0, 0], "range": 9, "radius": 3, "evil_bonus": 50,
+		"req": {"pr_holylight": 1, "pr_sanctuary": 3}, "desc": "Heiliges Feld. +50% gegen Untote und Dämonen."},
+	# Assassine
+	"as_katar": {"name": "Katarkunst", "max": 10, "type": "passive", "desc": "+3 ATK pro Lv mit Katar."},
+	"as_sonic": {"name": "Schallklingen", "max": 10, "type": "melee", "mod": [300, 50], "split": 8,
+		"sp": [14, 2], "need": ["katar"], "status": "stun", "chance": [10, 2],
+		"desc": "8 blitzschnelle Hiebe (350–800%). Benötigt Katar."},
+	"as_grimtooth": {"name": "Schattenzahn", "max": 5, "type": "aoe_target", "mod": [100, 20], "sp": [3, 0],
+		"range_lv": [2, 1], "radius": 1, "need": ["katar"], "req": {"as_sonic": 5},
+		"desc": "Angriff aus der Distanz, trifft Gegner in der Umgebung."},
+	"as_venom": {"name": "Giftnebel", "max": 10, "type": "aoe_target", "mod": [80, 10], "sp": [20, 0],
+		"radius": 2, "element": 5, "status": "poison", "chance": [40, 4], "range": 6,
+		"desc": "Giftwolke, vergiftet Gegner in der Fläche."},
+	# Schmied
+	"bs_weaponry": {"name": "Waffenforschung", "max": 10, "type": "passive", "desc": "+2 ATK und +2 HIT pro Lv."},
+	"bs_hammer": {"name": "Hammerschlag", "max": 5, "type": "aoe_self", "mod": [100, 20], "sp": [12, 0],
+		"radius": 2, "status": "stun", "chance": [20, 10], "desc": "Erschütterung um dich, betäubt Gegner."},
+	"bs_adrenaline": {"name": "Adrenalin", "max": 5, "type": "buff", "sp": [17, 3], "dur": [30, 30],
+		"buff": {"aspd": [30, 0]}, "desc": "+30% Angriffsgeschwindigkeit."},
+	"bs_overthrust": {"name": "Überladung", "max": 5, "type": "buff", "sp": [18, 0], "dur": [20, 20],
+		"buff": {"dmg": [0, 5]}, "req": {"bs_adrenaline": 2}, "desc": "Schaden +5% pro Lv."},
+}
+
+# ---------------------------------------------------------------- Items
+# type: use, etc, weapon, armor, card
+var ITEMS = {
+	"gold": {"name": "Gold", "type": "etc", "icon": "coin", "price": 1, "weight": 0},
+	"pot_red": {"name": "Roter Trank", "type": "use", "icon": "pot_red", "price": 50, "weight": 7,
+		"heal": [45, 65], "desc": "Heilt 45–65 HP."},
+	"pot_orange": {"name": "Orangener Trank", "type": "use", "icon": "pot_orange", "price": 200, "weight": 10,
+		"heal": [105, 145], "desc": "Heilt 105–145 HP."},
+	"pot_yellow": {"name": "Gelber Trank", "type": "use", "icon": "pot_yellow", "price": 550, "weight": 13,
+		"heal": [175, 235], "desc": "Heilt 175–235 HP."},
+	"pot_white": {"name": "Weißer Trank", "type": "use", "icon": "pot_white", "price": 1200, "weight": 15,
+		"heal": [325, 405], "desc": "Heilt 325–405 HP."},
+	"pot_blue": {"name": "Blauer Trank", "type": "use", "icon": "pot_blue", "price": 1500, "weight": 15,
+		"sp": [40, 60], "desc": "Stellt 40–60 SP wieder her."},
+	"pot_green": {"name": "Grüner Trank", "type": "use", "icon": "pot_green", "price": 40, "weight": 7,
+		"cure": true, "desc": "Heilt Vergiftung, Betäubung und Erstarrung."},
+	"wing_return": {"name": "Heimkehrflügel", "type": "use", "icon": "m_wing", "price": 300, "weight": 5,
+		"warp": "save", "desc": "Bringt dich zu deinem Speicherpunkt."},
+	"feather_tp": {"name": "Sprungfeder", "type": "use", "icon": "m_feather", "price": 60, "weight": 5,
+		"warp": "random", "desc": "Teleportiert dich an einen zufälligen Ort der Karte."},
+	"ore": {"name": "Lumenerz", "type": "etc", "icon": "m_ore", "price": 400, "weight": 10,
+		"desc": "Seltenes Erz. Der Schmied braucht es zum Verfeinern."},
+	# Materialien
+	"m_jelly": {"name": "Glibber", "type": "etc", "icon": "m_jelly", "price": 6, "weight": 1},
+	"m_fur": {"name": "Weiches Fell", "type": "etc", "icon": "m_fur", "price": 10, "weight": 1},
+	"m_spore": {"name": "Pilzsporen", "type": "etc", "icon": "m_spore", "price": 16, "weight": 1},
+	"m_shell": {"name": "Käferpanzer", "type": "etc", "icon": "m_shell", "price": 24, "weight": 1},
+	"m_petal": {"name": "Dornblüte", "type": "etc", "icon": "m_petal", "price": 30, "weight": 1},
+	"m_wolffur": {"name": "Wolfspelz", "type": "etc", "icon": "m_wolffur", "price": 48, "weight": 1},
+	"m_stinger": {"name": "Bienenstachel", "type": "etc", "icon": "m_stinger", "price": 56, "weight": 1},
+	"m_club": {"name": "Koboldknüppel", "type": "etc", "icon": "m_club", "price": 70, "weight": 3},
+	"m_moss": {"name": "Uraltes Moos", "type": "etc", "icon": "m_moss", "price": 90, "weight": 1},
+	"m_claw": {"name": "Skorpionschere", "type": "etc", "icon": "m_claw", "price": 110, "weight": 1},
+	"m_bone": {"name": "Alter Knochen", "type": "etc", "icon": "m_bone", "price": 130, "weight": 1},
+	"m_ember": {"name": "Glutkern", "type": "etc", "icon": "m_ember", "price": 160, "weight": 1},
+	"m_scale": {"name": "Echsenschuppe", "type": "etc", "icon": "m_scale", "price": 180, "weight": 1},
+	"m_batwing": {"name": "Fledermausflügel", "type": "etc", "icon": "m_batwing", "price": 210, "weight": 1},
+	"m_ecto": {"name": "Geisterhauch", "type": "etc", "icon": "m_ecto", "price": 260, "weight": 1},
+	"m_shadow": {"name": "Schattensplitter", "type": "etc", "icon": "m_shadow", "price": 300, "weight": 1},
+	"m_crystal": {"name": "Lichtkristall", "type": "etc", "icon": "m_crystal", "price": 400, "weight": 2},
+	"m_wyrmscale": {"name": "Wyrmschuppe", "type": "etc", "icon": "m_wyrmscale", "price": 5000, "weight": 5},
+	# Waffen: wtype, atk, lv, slots, (matk)
+	"wp_knife": {"name": "Messer", "type": "weapon", "wtype": "dagger", "icon": "w_dagger", "atk": 17, "lv": 1, "slots": 3, "price": 50, "weight": 40},
+	"wp_stiletto": {"name": "Stilett", "type": "weapon", "wtype": "dagger", "icon": "w_dagger", "atk": 39, "lv": 12, "slots": 2, "price": 1200, "weight": 50},
+	"wp_kris": {"name": "Wellendolch", "type": "weapon", "wtype": "dagger", "icon": "w_dagger", "atk": 70, "lv": 24, "slots": 1, "price": 6000, "weight": 50},
+	"wp_moondagger": {"name": "Mondsicheldolch", "type": "weapon", "wtype": "dagger", "icon": "w_dagger", "atk": 105, "lv": 40, "slots": 1, "matk": 15, "price": 20000, "weight": 50},
+	"wp_shortsword": {"name": "Kurzschwert", "type": "weapon", "wtype": "sword", "icon": "w_sword", "atk": 25, "lv": 2, "slots": 3, "price": 100, "weight": 50},
+	"wp_saber": {"name": "Krummsäbel", "type": "weapon", "wtype": "sword", "icon": "w_sword", "atk": 49, "lv": 2, "slots": 2, "price": 1500, "weight": 60},
+	"wp_broadsword": {"name": "Breitschwert", "type": "weapon", "wtype": "sword", "icon": "w_sword", "atk": 85, "lv": 18, "slots": 2, "price": 7000, "weight": 80},
+	"wp_runesword": {"name": "Runenschwert", "type": "weapon", "wtype": "sword", "icon": "w_sword", "atk": 120, "lv": 33, "slots": 1, "price": 18000, "weight": 90},
+	"wp_greatsword": {"name": "Bihänder", "type": "weapon", "wtype": "2hsword", "icon": "w_bigsword", "atk": 130, "lv": 18, "slots": 2, "price": 10000, "weight": 150},
+	"wp_flamberge": {"name": "Flammenklinge", "type": "weapon", "wtype": "2hsword", "icon": "w_bigsword", "atk": 180, "lv": 33, "slots": 1, "element": 3, "price": 32000, "weight": 200},
+	"wp_spear": {"name": "Speer", "type": "weapon", "wtype": "spear", "icon": "w_spear", "atk": 44, "lv": 4, "slots": 3, "price": 800, "weight": 70},
+	"wp_glaive": {"name": "Glefe", "type": "weapon", "wtype": "spear", "icon": "w_spear", "atk": 99, "lv": 18, "slots": 2, "price": 8000, "weight": 120},
+	"wp_partisan": {"name": "Partisane", "type": "weapon", "wtype": "spear", "icon": "w_spear", "atk": 128, "lv": 33, "slots": 1, "price": 16000, "weight": 140},
+	"wp_club": {"name": "Keule", "type": "weapon", "wtype": "mace", "icon": "w_mace", "atk": 23, "lv": 2, "slots": 3, "price": 100, "weight": 70},
+	"wp_mace": {"name": "Streitkolben", "type": "weapon", "wtype": "mace", "icon": "w_mace", "atk": 54, "lv": 14, "slots": 2, "price": 2400, "weight": 80},
+	"wp_morningstar": {"name": "Morgenstern", "type": "weapon", "wtype": "mace", "icon": "w_mace", "atk": 110, "lv": 27, "slots": 1, "price": 15000, "weight": 150},
+	"wp_hatchet": {"name": "Beil", "type": "weapon", "wtype": "axe", "icon": "w_axe", "atk": 38, "lv": 3, "slots": 3, "price": 500, "weight": 80},
+	"wp_battleaxe": {"name": "Streitaxt", "type": "weapon", "wtype": "axe", "icon": "w_axe", "atk": 80, "lv": 14, "slots": 2, "price": 5400, "weight": 110},
+	"wp_doubleaxe": {"name": "Doppelaxt", "type": "weapon", "wtype": "axe", "icon": "w_axe", "atk": 155, "lv": 28, "slots": 1, "price": 22000, "weight": 200},
+	"wp_rod": {"name": "Holzstab", "type": "weapon", "wtype": "rod", "icon": "w_rod", "atk": 15, "matk": 15, "lv": 1, "slots": 3, "price": 50, "weight": 40},
+	"wp_wand": {"name": "Zauberstab", "type": "weapon", "wtype": "rod", "icon": "w_rod", "atk": 25, "matk": 35, "lv": 12, "slots": 2, "int": 1, "price": 3000, "weight": 40},
+	"wp_arcane": {"name": "Arkanstab", "type": "weapon", "wtype": "rod", "icon": "w_staff", "atk": 40, "matk": 70, "lv": 30, "slots": 1, "int": 3, "price": 15000, "weight": 60},
+	"wp_crystalstaff": {"name": "Kristallstab", "type": "weapon", "wtype": "rod", "icon": "w_staff", "atk": 60, "matk": 120, "lv": 50, "slots": 1, "int": 4, "price": 40000, "weight": 70},
+	"wp_bow": {"name": "Kurzbogen", "type": "weapon", "wtype": "bow", "icon": "w_bow", "atk": 15, "lv": 1, "slots": 3, "price": 400, "weight": 50},
+	"wp_compbow": {"name": "Kompositbogen", "type": "weapon", "wtype": "bow", "icon": "w_bow", "atk": 29, "lv": 4, "slots": 3, "price": 2500, "weight": 60},
+	"wp_longbow": {"name": "Langbogen", "type": "weapon", "wtype": "bow", "icon": "w_bow", "atk": 50, "lv": 18, "slots": 2, "price": 6000, "weight": 100},
+	"wp_crossbow": {"name": "Armbrust", "type": "weapon", "wtype": "bow", "icon": "w_bow", "atk": 65, "lv": 18, "slots": 1, "price": 9000, "weight": 90},
+	"wp_warbow": {"name": "Kriegsbogen", "type": "weapon", "wtype": "bow", "icon": "w_bow", "atk": 90, "lv": 33, "slots": 1, "price": 18000, "weight": 120},
+	"wp_jur": {"name": "Klingenfaust", "type": "weapon", "wtype": "katar", "icon": "w_katar", "atk": 125, "lv": 33, "slots": 2, "price": 15000, "weight": 140},
+	"wp_clawkatar": {"name": "Klauenkatar", "type": "weapon", "wtype": "katar", "icon": "w_katar", "atk": 148, "lv": 44, "slots": 1, "price": 28000, "weight": 150},
+	"wp_stormkatar": {"name": "Sturmkatar", "type": "weapon", "wtype": "katar", "icon": "w_katar", "atk": 180, "lv": 60, "slots": 1, "element": 4, "price": 60000, "weight": 160},
+	# Rüstungen: slot, def, mdef, lv, slots, jobs (optional Liste erlaubter Jobs)
+	"ar_shirt": {"name": "Baumwollhemd", "type": "armor", "slot": "armor", "icon": "a_cloth", "def": 1, "lv": 1, "slots": 1, "price": 30, "weight": 10},
+	"ar_jacket": {"name": "Wams", "type": "armor", "slot": "armor", "icon": "a_leather", "def": 2, "lv": 1, "slots": 1, "price": 200, "weight": 30},
+	"ar_adventurer": {"name": "Abenteurerkluft", "type": "armor", "slot": "armor", "icon": "a_cloth", "def": 3, "lv": 1, "slots": 1, "price": 1000, "weight": 50},
+	"ar_leather": {"name": "Lederrüstung", "type": "armor", "slot": "armor", "icon": "a_leather", "def": 5, "lv": 10, "slots": 1, "price": 4000, "weight": 80},
+	"ar_chain": {"name": "Kettenhemd", "type": "armor", "slot": "armor", "icon": "a_plate", "def": 8, "lv": 30, "slots": 1, "price": 12000, "weight": 330,
+		"jobs": ["swordman", "merchant", "acolyte", "knight", "blacksmith", "priest"]},
+	"ar_plate": {"name": "Vollplatte", "type": "armor", "slot": "armor", "icon": "a_plate", "def": 10, "lv": 40, "slots": 1, "price": 25000, "weight": 450,
+		"jobs": ["swordman", "knight", "blacksmith"]},
+	"ar_silkrobe": {"name": "Seidenrobe", "type": "armor", "slot": "armor", "icon": "a_robe", "def": 3, "mdef": 10, "lv": 10, "slots": 1, "price": 5000, "weight": 40},
+	"ar_holyrobe": {"name": "Weihrobe", "type": "armor", "slot": "armor", "icon": "a_holyrobe", "def": 6, "mdef": 5, "lv": 40, "slots": 1, "price": 20000, "weight": 60,
+		"jobs": ["acolyte", "priest"]},
+	"ar_shadowcoat": {"name": "Schattenmantel", "type": "armor", "slot": "armor", "icon": "a_leather", "def": 5, "flee": 10, "lv": 30, "slots": 1, "price": 16000, "weight": 60,
+		"jobs": ["thief", "assassin", "archer", "hunter"]},
+	"sh_guard": {"name": "Faustschild", "type": "armor", "slot": "shield", "icon": "a_shield", "def": 3, "lv": 1, "slots": 1, "price": 500, "weight": 30},
+	"sh_buckler": {"name": "Rundschild", "type": "armor", "slot": "shield", "icon": "a_shield", "def": 4, "lv": 14, "slots": 1, "price": 14000, "weight": 60},
+	"sh_tower": {"name": "Turmschild", "type": "armor", "slot": "shield", "icon": "a_ironshield", "def": 6, "lv": 30, "slots": 1, "price": 30000, "weight": 200,
+		"jobs": ["swordman", "knight", "merchant", "blacksmith", "acolyte", "priest"]},
+	"hd_band": {"name": "Stirnband", "type": "armor", "slot": "head", "icon": "a_band", "def": 1, "lv": 1, "slots": 0, "price": 400, "weight": 10},
+	"hd_cap": {"name": "Lederkappe", "type": "armor", "slot": "head", "icon": "a_hat", "def": 3, "lv": 10, "slots": 1, "price": 3000, "weight": 30},
+	"hd_helm": {"name": "Eisenhelm", "type": "armor", "slot": "head", "icon": "a_helm", "def": 6, "lv": 30, "slots": 1, "price": 22000, "weight": 80},
+	"hd_wizhat": {"name": "Spitzhut", "type": "armor", "slot": "head", "icon": "a_hat", "def": 2, "int": 2, "mdef": 3, "lv": 20, "slots": 1, "price": 15000, "weight": 30,
+		"jobs": ["mage", "wizard"]},
+	"gm_hood": {"name": "Kapuze", "type": "armor", "slot": "garment", "icon": "a_cape", "def": 1, "lv": 1, "slots": 1, "price": 1000, "weight": 20},
+	"gm_muffler": {"name": "Wollumhang", "type": "armor", "slot": "garment", "icon": "a_cape", "def": 2, "lv": 10, "slots": 1, "price": 5000, "weight": 40},
+	"gm_riding": {"name": "Reitermantel", "type": "armor", "slot": "garment", "icon": "a_redcape", "def": 4, "flee": 5, "lv": 30, "slots": 1, "price": 20000, "weight": 60},
+	"sh_sandals": {"name": "Sandalen", "type": "armor", "slot": "shoes", "icon": "a_shoes", "def": 1, "lv": 1, "slots": 1, "price": 400, "weight": 20},
+	"sh_boots": {"name": "Stiefel", "type": "armor", "slot": "shoes", "icon": "a_boots", "def": 4, "lv": 20, "slots": 1, "price": 18000, "weight": 60},
+	"sh_featherboots": {"name": "Federstiefel", "type": "armor", "slot": "shoes", "icon": "a_boots", "def": 3, "agi": 2, "lv": 35, "slots": 1, "price": 30000, "weight": 40},
+	"ac_strring": {"name": "Kraftring", "type": "armor", "slot": "acc", "icon": "a_ring", "str": 2, "lv": 20, "slots": 0, "price": 20000, "weight": 10},
+	"ac_intring": {"name": "Weisheitsring", "type": "armor", "slot": "acc", "icon": "a_ringblue", "int": 2, "lv": 20, "slots": 0, "price": 20000, "weight": 10},
+	"ac_clip": {"name": "Klammer", "type": "armor", "slot": "acc", "icon": "a_ring", "lv": 1, "slots": 1, "sp": 10, "price": 8000, "weight": 10},
+	"ac_luckbrooch": {"name": "Glücksbrosche", "type": "armor", "slot": "acc", "icon": "a_ringblue", "luk": 3, "lv": 25, "slots": 0, "price": 18000, "weight": 10},
+}
+
+# Karten: slot (weapon, armor, shield, head, garment, shoes, acc) + Effekte
+var CARDS = {
+	"gelblob": {"slot": "armor", "fx": {"hp": 100, "luk": 1}, "text": "Max. HP +100, LUK +1"},
+	"wiesenhase": {"slot": "shoes", "fx": {"agi": 1, "flee": 5}, "text": "AGI +1, FLEE +5"},
+	"pilzling": {"slot": "weapon", "fx": {"atk": 5, "crit": 2}, "text": "ATK +5, Krit +2"},
+	"panzerkaefer": {"slot": "armor", "fx": {"vit": 1, "def": 2}, "text": "VIT +1, DEF +2"},
+	"dornling": {"slot": "head", "fx": {"int": 1, "sp": 50}, "text": "INT +1, Max. SP +50"},
+	"waldwolf": {"slot": "weapon", "fx": {"atk": 20}, "text": "ATK +20"},
+	"stachelbiene": {"slot": "weapon", "fx": {"crit": 5, "hit": 5}, "text": "Krit +5, HIT +5"},
+	"holzkobold": {"slot": "weapon", "fx": {"race_tier": 20}, "text": "+20% Schaden gegen Tiere"},
+	"moosgolem": {"slot": "armor", "fx": {"vit": 2, "def": 3}, "text": "VIT +2, DEF +3"},
+	"sandskorpion": {"slot": "weapon", "fx": {"str": 1, "atk": 5}, "text": "STR +1, ATK +5"},
+	"skelettkrieger": {"slot": "weapon", "fx": {"atk": 10, "hit": 10}, "text": "ATK +10, HIT +10"},
+	"feuerimp": {"slot": "garment", "fx": {"mdef": 5, "int": 1}, "text": "MDEF +5, INT +1"},
+	"wuestenechse": {"slot": "garment", "fx": {"flee": 10}, "text": "FLEE +10"},
+	"hoehlenfledermaus": {"slot": "weapon", "fx": {"lifesteal": 3}, "text": "3% des Schadens als HP"},
+	"irrlicht": {"slot": "head", "fx": {"sp_pct": 10}, "text": "Max. SP +10%"},
+	"schattenkobold": {"slot": "acc", "fx": {"agi": 2, "dex": 2}, "text": "AGI +2, DEX +2"},
+	"kristallgolem": {"slot": "shield", "fx": {"def": 4, "hp_pct": 10}, "text": "DEF +4, Max. HP +10%"},
+	"kristallwyrm": {"slot": "armor", "fx": {"dmg": 15, "hp_pct": 15}, "text": "Schaden +15%, Max. HP +15%"},
+}
+
+# ---------------------------------------------------------------- Monster
+# Werte, die fehlen, werden in mob() aus dem Level berechnet.
+var MOBS = {
+	"gelblob": {"name": "Gelblob", "lv": 1, "el": 1, "race": "pflanze", "size": 1, "speed": 55, "hpm": 1.0,
+		"drops": [["m_jelly", 70], ["pot_red", 8], ["wp_knife", 1]]},
+	"wiesenhase": {"name": "Wiesenhase", "lv": 3, "el": 0, "race": "tier", "size": 0, "speed": 80,
+		"drops": [["m_fur", 60], ["pot_red", 10], ["feather_tp", 4]]},
+	"pilzling": {"name": "Pilzling", "lv": 5, "el": 2, "race": "pflanze", "size": 0, "speed": 50,
+		"drops": [["m_spore", 60], ["pot_red", 10], ["pot_green", 10], ["hd_band", 1]]},
+	"panzerkaefer": {"name": "Panzerkäfer", "lv": 7, "el": 2, "race": "insekt", "size": 0, "speed": 60, "def": 15,
+		"drops": [["m_shell", 55], ["pot_orange", 4], ["sh_sandals", 2]]},
+	"dornling": {"name": "Dornling", "lv": 9, "el": 2, "race": "pflanze", "size": 1, "speed": 0, "range": 3,
+		"drops": [["m_petal", 60], ["pot_blue", 2], ["wp_rod", 3]], "ranged": true},
+	"waldwolf": {"name": "Waldwolf", "lv": 13, "el": 2, "race": "tier", "size": 1, "speed": 110, "aggro": true,
+		"drops": [["m_wolffur", 55], ["pot_orange", 6], ["wp_stiletto", 1], ["gm_hood", 2]]},
+	"stachelbiene": {"name": "Stachelbiene", "lv": 16, "el": 4, "race": "insekt", "size": 0, "speed": 100, "aggro": true,
+		"drops": [["m_stinger", 55], ["pot_orange", 6], ["wp_compbow", 1]]},
+	"holzkobold": {"name": "Holzkobold", "lv": 19, "el": 0, "race": "mensch", "size": 1, "speed": 85,
+		"drops": [["m_club", 50], ["pot_orange", 8], ["ore", 3], ["wp_hatchet", 2], ["ar_leather", 1]]},
+	"moosgolem": {"name": "Moosgolem", "lv": 23, "el": 2, "race": "formlos", "size": 2, "speed": 45, "def": 30, "hpm": 1.6,
+		"drops": [["m_moss", 55], ["pot_yellow", 4], ["ore", 5], ["sh_guard", 2]]},
+	"sandskorpion": {"name": "Sandskorpion", "lv": 26, "el": 3, "race": "insekt", "size": 0, "speed": 95, "aggro": true,
+		"drops": [["m_claw", 55], ["pot_yellow", 5], ["wp_kris", 1]]},
+	"skelettkrieger": {"name": "Skelettkrieger", "lv": 30, "el": 9, "race": "untot", "size": 1, "speed": 80, "aggro": true,
+		"drops": [["m_bone", 55], ["pot_yellow", 6], ["ore", 6], ["wp_broadsword", 1], ["hd_cap", 1]]},
+	"feuerimp": {"name": "Feuerimp", "lv": 33, "el": 3, "race": "daemon", "size": 0, "speed": 105, "ranged": true, "range": 4,
+		"drops": [["m_ember", 55], ["pot_blue", 4], ["wp_wand", 1], ["ar_silkrobe", 1]]},
+	"wuestenechse": {"name": "Wüstenechse", "lv": 36, "el": 2, "race": "tier", "size": 1, "speed": 90, "hpm": 1.2,
+		"drops": [["m_scale", 55], ["pot_yellow", 6], ["ore", 6], ["wp_glaive", 1], ["gm_muffler", 2]]},
+	"hoehlenfledermaus": {"name": "Höhlenfledermaus", "lv": 39, "el": 7, "race": "tier", "size": 0, "speed": 130, "aggro": true,
+		"drops": [["m_batwing", 55], ["pot_white", 3], ["wp_longbow", 1]]},
+	"irrlicht": {"name": "Irrlicht", "lv": 43, "el": 8, "race": "daemon", "size": 0, "speed": 70, "ranged": true, "range": 4,
+		"drops": [["m_ecto", 55], ["pot_blue", 6], ["wp_arcane", 1], ["ac_clip", 1]]},
+	"schattenkobold": {"name": "Schattenkobold", "lv": 47, "el": 7, "race": "mensch", "size": 1, "speed": 100, "aggro": true,
+		"drops": [["m_shadow", 50], ["pot_white", 5], ["ore", 8], ["wp_jur", 1], ["ar_shadowcoat", 1], ["ac_strring", 1]]},
+	"kristallgolem": {"name": "Kristallgolem", "lv": 53, "el": 1, "race": "formlos", "size": 2, "speed": 50, "def": 45, "hpm": 2.0,
+		"drops": [["m_crystal", 55], ["pot_white", 6], ["ore", 12], ["hd_helm", 1], ["sh_tower", 1], ["ac_intring", 1]]},
+	"kristallwyrm": {"name": "Kristallwyrm", "lv": 70, "el": 1, "race": "drache", "size": 2, "speed": 70, "def": 40, "mdef": 40,
+		"hpm": 10.0, "atkm": 1.8, "mvp": true, "aggro": true, "range": 2, "expm": 25.0,
+		"drops": [["m_wyrmscale", 100], ["wp_crystalstaff", 15], ["wp_stormkatar", 10], ["wp_flamberge", 12],
+			["sh_featherboots", 15], ["ac_luckbrooch", 20], ["gm_riding", 20], ["pot_white", 100]], "card_rate": 5.0},
+}
+
+# ---------------------------------------------------------------- Karten (Maps)
+var MAPS = {
+	"stadt": {"name": "Lumora", "w": 46, "h": 38, "kind": "town", "music": "town",
+		"exits": [{"side": "e", "to": "wiese"}, {"side": "s", "to": "wueste"}], "spawns": []},
+	"wiese": {"name": "Lumora-Wiesen", "w": 64, "h": 48, "kind": "field",
+		"exits": [{"side": "w", "to": "stadt"}, {"side": "e", "to": "wald"}],
+		"spawns": [["gelblob", 14], ["wiesenhase", 10], ["pilzling", 9], ["panzerkaefer", 7], ["dornling", 6]]},
+	"wald": {"name": "Flüsterwald", "w": 64, "h": 50, "kind": "forest",
+		"exits": [{"side": "w", "to": "wiese"}],
+		"spawns": [["waldwolf", 10], ["stachelbiene", 8], ["holzkobold", 10], ["moosgolem", 7]]},
+	"wueste": {"name": "Glutsandwüste", "w": 64, "h": 48, "kind": "desert",
+		"exits": [{"side": "n", "to": "stadt"}, {"side": "e", "to": "hoehle1"}],
+		"spawns": [["sandskorpion", 10], ["skelettkrieger", 9], ["feuerimp", 7], ["wuestenechse", 9]]},
+	"hoehle1": {"name": "Kristallhöhle 1", "w": 56, "h": 46, "kind": "cave",
+		"exits": [{"side": "w", "to": "wueste"}, {"side": "e", "to": "hoehle2"}],
+		"spawns": [["hoehlenfledermaus", 12], ["irrlicht", 9], ["schattenkobold", 8]]},
+	"hoehle2": {"name": "Kristallhöhle 2", "w": 50, "h": 44, "kind": "crystal",
+		"exits": [{"side": "w", "to": "hoehle1"}],
+		"spawns": [["kristallgolem", 10], ["schattenkobold", 6], ["irrlicht", 6], ["kristallwyrm", 1]]},
+}
+
+const SHOP_TOOLS := ["pot_red", "pot_orange", "pot_yellow", "pot_blue", "pot_green", "wing_return", "feather_tp"]
+const SHOP_SMITH := ["wp_knife", "wp_shortsword", "wp_club", "wp_hatchet", "wp_rod", "wp_bow", "wp_spear",
+	"wp_saber", "wp_mace", "wp_wand", "wp_compbow", "wp_battleaxe", "wp_greatsword",
+	"ar_shirt", "ar_jacket", "ar_adventurer", "ar_leather", "ar_silkrobe", "sh_guard", "sh_buckler",
+	"hd_band", "hd_cap", "gm_hood", "gm_muffler", "sh_sandals"]
+
+
+# ---------------------------------------------------------------- Formeln
+func mob_exp(L: float) -> int:
+	return int(round(4.0 * pow(L, 1.6) + 2.0))
+
+
+func base_need(lv: int) -> int:
+	if lv >= 99:
+		return 0
+	return int(mob_exp(lv) * (3.0 + lv * 0.8))
+
+
+func job_need(jl: int, tier: int) -> int:
+	var eq = float(jl)
+	match tier:
+		1: eq = 8.0 + jl * 0.9
+		2: eq = 50.0 + jl * 0.9
+	return int(mob_exp(eq) * (3.0 + eq * 0.8) * (1.0 if tier < 2 else 1.25))
+
+
+func skill_val(arr, lv: int) -> float:
+	if arr == null:
+		return 0.0
+	if arr is Array:
+		return float(arr[0]) + float(arr[1]) * lv
+	return float(arr)
+
+
+func skill_sp(id: String, lv: int) -> int:
+	var s: Dictionary = SKILLS[id]
+	if s.has("sp_hi") and lv > 5:
+		return int(s.sp_hi)
+	return int(max(1.0, skill_val(s.get("sp"), lv)))
+
+
+var _mob_cache = {}
+
+
+func mob(id: String) -> Dictionary:
+	if _mob_cache.has(id):
+		return _mob_cache[id]
+	var d: Dictionary = MOBS[id].duplicate(true)
+	var L = float(d.lv)
+	d["id"] = id
+	d["hp"] = int(round((25.0 + pow(L, 1.75) * 4.5) * d.get("hpm", 1.0)))
+	var atk = (2.0 + L * 1.1 + pow(L, 1.5) * 0.3) * d.get("atkm", 1.0)
+	d["atk1"] = int(atk)
+	d["atk2"] = int(atk * 1.3)
+	d["def"] = d.get("def", int(L * 0.3))
+	d["mdef"] = d.get("mdef", int(L * 0.2))
+	for st in ["str", "agi", "vit", "int", "dex", "luk"]:
+		d[st] = d.get(st, int(L * 0.7) + 1)
+	if d.has("ranged") or d.get("range", 1) > 1:
+		d["dex"] = int(d.dex * 1.3)
+	d["range"] = d.get("range", 1)
+	d["exp"] = int(mob_exp(L) * d.get("expm", 1.0))
+	d["jexp"] = int(d.exp * 0.75)
+	d["delay"] = d.get("delay", int(1800 - min(L, 40.0) * 10) if not d.get("mvp", false) else 1100)
+	d["aggro"] = d.get("aggro", false)
+	_mob_cache[id] = d
+	return d
+
+
+func item(id: String) -> Dictionary:
+	if ITEMS.has(id):
+		return ITEMS[id]
+	if id.begins_with("card_"):
+		var mid = id.substr(5)
+		var c: Dictionary = CARDS[mid]
+		return {"name": MOBS[mid].name + "-Karte", "type": "card", "icon": "card", "price": 10,
+			"weight": 1, "slot": c.slot, "fx": c.fx, "desc": c.text}
+	return {"name": id, "type": "etc", "icon": "card", "price": 0, "weight": 0}
+
+
+func item_desc(id: String) -> String:
+	var it = item(id)
+	var lines: Array[String] = []
+	if it.has("desc"):
+		lines.append(it.desc)
+	match it.type:
+		"weapon":
+			lines.append("Typ: %s   ATK: %d" % [WEAPON_NAMES[it.wtype], it.atk])
+			if it.has("matk"):
+				lines.append("MATK: +%d" % it.matk)
+			if it.has("element"):
+				lines.append("Element: " + ELEMENTS[it.element])
+		"armor":
+			var slotn: String = "Accessoire" if it.slot == "acc" else SLOT_NAMES[it.slot]
+			lines.append("Platz: %s   DEF: %d" % [slotn, it.get("def", 0)])
+			if it.has("mdef"):
+				lines.append("MDEF: %d" % it.mdef)
+		"card":
+			var sl: String = "Accessoire" if it.slot == "acc" else SLOT_NAMES[it.slot]
+			lines.append("Einsetzbar in: " + sl)
+	for st in ["str", "agi", "vit", "int", "dex", "luk"]:
+		if it.has(st) and it.type != "card":
+			lines.append("%s +%d" % [st.to_upper(), it[st]])
+	if it.has("flee") and it.type != "card":
+		lines.append("FLEE +%d" % it.flee)
+	if it.type in ["weapon", "armor"]:
+		lines.append("Benötigt Base Lv %d   Slots: %d" % [it.get("lv", 1), it.get("slots", 0)])
+		if it.has("jobs"):
+			var names: Array[String] = []
+			for j in it.jobs:
+				names.append(JOBS[j].name)
+			lines.append("Nur: " + ", ".join(names))
+	lines.append("Gewicht: %d" % it.get("weight", 0))
+	return "\n".join(lines)

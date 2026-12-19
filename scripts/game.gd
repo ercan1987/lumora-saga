@@ -1,0 +1,553 @@
+extends Node
+## Spielerzustand, abgeleitete Werte (RO-Formeln), EXP, Inventar, Speichern.
+
+signal msg(text: String, color: Color)
+signal changed  # irgendein Spielerwert hat sich geändert -> UI aktualisieren
+signal level_up(kind: String)
+signal warp_requested(kind: String)
+
+const SAVE_PATH := "user://lumora_save.json"
+const HAIR_COLORS := [Color(0.42, 0.26, 0.14), Color(0.12, 0.1, 0.12), Color(0.95, 0.82, 0.45),
+	Color(0.85, 0.35, 0.2), Color(0.55, 0.75, 1.0), Color(0.95, 0.55, 0.75), Color(0.6, 0.9, 0.55), Color(0.92, 0.92, 0.95)]
+
+var P = {}        # gespeicherter Zustand
+var D = {}        # abgeleitete Werte
+var buffs = {}    # id -> {until, vals, name}
+var status = {}   # poison/freeze/stun -> until
+var barrier = 0   # Lichtschild-HP
+
+
+func now() -> float:
+	return Time.get_ticks_msec() / 1000.0
+
+
+func new_character(pname: String, hair: int, stats: Dictionary) -> void:
+	P = {
+		"name": pname, "hair": hair, "job": "novice", "blv": 1, "jlv": 1, "bexp": 0, "jexp": 0,
+		"stats": stats, "spoints": 48, "skpoints": 0, "skills": {"nv_firstaid": 1},
+		"hp": 1, "sp": 1, "gold": 300, "inv": [], "equip": {},
+		"hotbar": [null, null, null, null, null, null, null, null, null],
+		"map": "stadt", "x": 23, "y": 24, "save_map": "stadt", "save_x": 23, "save_y": 24,
+		"seen_maps": ["stadt"], "kills": 0, "mvp": 0, "tut": 0,
+	}
+	for s in DB.EQUIP_SLOTS:
+		P.equip[s] = null
+	add_item("pot_red", 6, false)
+	add_item("wing_return", 1, false)
+	add_item("wp_knife", 1, false)
+	add_item("ar_shirt", 1, false)
+	equip_index(find_item("wp_knife"))
+	equip_index(find_item("ar_shirt"))
+	P.hotbar[0] = {"t": "item", "id": "pot_red"}
+	P.hotbar[1] = {"t": "skill", "id": "nv_firstaid"}
+	calc()
+	P.hp = D.maxhp
+	P.sp = D.maxsp
+
+
+# ---------------------------------------------------------------- Werte
+func job() -> Dictionary:
+	return DB.JOBS[P.job]
+
+
+func skill_lv(id: String) -> int:
+	return int(P.skills.get(id, 0))
+
+
+func weapon_entry():
+	return P.equip.get("weapon")
+
+
+func weapon_type() -> String:
+	var w = weapon_entry()
+	if w == null:
+		return "fist"
+	return DB.item(w.id).wtype
+
+
+func _add_fx(t: Dictionary, fx: Dictionary) -> void:
+	for k in fx:
+		if fx[k] is float or fx[k] is int:
+			t[k] = t.get(k, 0) + fx[k]
+
+
+func calc() -> void:
+	var b = {}
+	for k in ["str", "agi", "vit", "int", "dex", "luk"]:
+		b[k] = int(P.stats[k])
+	var bonus = {}
+	# Job-Bonus
+	var jb: Array = job().bonus
+	for i in range(min(jb.size(), int(P.jlv) / 5)):
+		var key: String = ["str", "agi", "vit", "int", "dex", "luk"][jb[i]]
+		bonus[key] = bonus.get(key, 0) + 1
+	# Ausrüstung + Karten
+	var eq = {"def": 0, "mdef": 0, "atk": 0, "matk": 0, "flee": 0}
+	for slot in DB.EQUIP_SLOTS:
+		var e = P.equip.get(slot)
+		if e == null:
+			continue
+		var it = DB.item(e.id)
+		var ref = int(e.get("ref", 0))
+		if it.type == "armor":
+			eq.def += int(it.get("def", 0)) + ref
+		eq.mdef += int(it.get("mdef", 0))
+		eq.flee += int(it.get("flee", 0))
+		eq.matk += int(it.get("matk", 0))
+		for st in ["str", "agi", "vit", "int", "dex", "luk", "sp", "hp"]:
+			if it.has(st):
+				bonus[st] = bonus.get(st, 0) + int(it[st])
+		for c in e.get("cards", []):
+			_add_fx(bonus, DB.CARDS[c.substr(5)].fx)
+	# Passive Skills
+	bonus["dex"] = bonus.get("dex", 0) + skill_lv("ar_owl")
+	# Buffs
+	var t = now()
+	for id in buffs.keys():
+		if buffs[id].until < t:
+			buffs.erase(id)
+			msg.emit("%s ist abgelaufen." % buffs_name(id), Color(0.7, 0.7, 0.8))
+			continue
+		_add_fx(bonus, buffs[id].vals)
+	D = {}
+	D["base"] = b
+	D["bonus"] = bonus
+	var s = {}
+	for k in b:
+		s[k] = b[k] + int(bonus.get(k, 0))
+	D["s"] = s
+	var blv = int(P.blv)
+	var j = job()
+	# HP / SP
+	var hpb = 35.0 + blv * j.hp[0] + j.hp[1] * blv * (blv + 1) / 2.0
+	D["maxhp"] = int((hpb * (1.0 + s.vit / 100.0) + bonus.get("hp", 0)) * (1.0 + bonus.get("hp_pct", 0) / 100.0))
+	var spb = 10.0 + blv * j.sp
+	D["maxsp"] = int((spb * (1.0 + s.int / 100.0) + bonus.get("sp", 0)) * (1.0 + bonus.get("sp_pct", 0) / 100.0))
+	# Waffe
+	var wt = weapon_type()
+	D["wtype"] = wt
+	var w = weapon_entry()
+	var watk = 0
+	var welem = 0
+	if w != null:
+		var wi = DB.item(w.id)
+		watk = int(wi.atk) + int(w.get("ref", 0)) * 3
+		welem = int(wi.get("element", 0))
+	D["watk"] = watk + int(bonus.get("watk", 0))
+	D["welem"] = welem
+	# Status-ATK
+	var mastery = 0
+	if wt in ["dagger", "sword"]:
+		mastery += 4 * skill_lv("sw_mastery")
+	if wt == "2hsword":
+		mastery += 4 * skill_lv("sw_2hmastery")
+	if wt == "spear":
+		mastery += 4 * skill_lv("kn_spear")
+	if wt == "katar":
+		mastery += 3 * skill_lv("as_katar")
+	mastery += 2 * skill_lv("bs_weaponry")
+	D["mastery"] = mastery
+	if wt == "bow":
+		D["satk"] = s.dex + int(pow(s.dex / 10, 2)) + s.str / 5 + s.luk / 5
+	else:
+		D["satk"] = s.str + int(pow(s.str / 10, 2)) + s.dex / 5 + s.luk / 5
+	D["atk"] = D.satk + D.watk + mastery + int(bonus.get("atk", 0))
+	D["matk_min"] = s.int + int(pow(s.int / 7, 2)) + eq.matk
+	D["matk_max"] = s.int + int(pow(s.int / 5, 2)) + eq.matk
+	D["def"] = eq.def + int(bonus.get("def", 0))
+	D["vdef"] = s.vit / 2 + max(0, s.vit - 10) / 4
+	D["mdef"] = eq.mdef + int(bonus.get("mdef", 0))
+	D["smdef"] = s.int
+	D["hit"] = blv + s.dex + int(bonus.get("hit", 0)) + skill_lv("ar_vulture") + skill_lv("th_double") + 2 * skill_lv("bs_weaponry")
+	D["flee"] = blv + s.agi + eq.flee + int(bonus.get("flee", 0)) + 3 * skill_lv("th_flee")
+	D["pdodge"] = 1 + s.luk / 10 + int(bonus.get("pdodge", 0))
+	var crit = 1.0 + s.luk * 0.3 + bonus.get("crit", 0)
+	if wt == "katar":
+		crit *= 2.0
+	D["crit"] = crit
+	# ASPD
+	var base_aspd: float = j.aspd + DB.WEAPON_ASPD.get(wt, 0)
+	var wd = 200.0 - base_aspd
+	var red = wd - (wd * s.agi / 25.0 + wd * s.dex / 100.0) / 10.0
+	var speedmod = bonus.get("aspd", 0) / 100.0
+	if wt in ["axe", "mace"] and buffs.has("bs_adrenaline"):
+		pass
+	D["aspd"] = clamp(200.0 - red * (1.0 - speedmod), 100.0, 190.0)
+	D["adelay"] = (200.0 - D.aspd) * 20.0 / 1000.0
+	# Reichweite
+	var rng = 1
+	if wt == "bow":
+		rng = 9 + skill_lv("ar_vulture")
+	elif wt == "spear":
+		rng = 2
+	D["range"] = rng
+	D["move"] = 150.0 * (1.0 + bonus.get("move", 0) / 100.0)
+	D["maxweight"] = 2000 + s.str * 30 + 200 * skill_lv("mc_enlarge")
+	D["weight"] = calc_weight()
+	D["dmg_pct"] = bonus.get("dmg", 0)
+	D["lifesteal"] = bonus.get("lifesteal", 0)
+	D["race_dmg"] = {}
+	for k in bonus:
+		if str(k).begins_with("race_"):
+			D.race_dmg[str(k).substr(5)] = bonus[k]
+	D["bonus_atk_buff"] = bonus.get("atk", 0)
+	P.hp = min(int(P.hp), D.maxhp)
+	P.sp = min(int(P.sp), D.maxsp)
+	changed.emit()
+
+
+func buffs_name(id: String) -> String:
+	if DB.SKILLS.has(id):
+		return DB.SKILLS[id].name
+	return id
+
+
+func calc_weight() -> int:
+	var w = 0
+	for e in P.inv:
+		w += int(DB.item(e.id).get("weight", 0)) * int(e.n)
+	for slot in DB.EQUIP_SLOTS:
+		var e = P.equip.get(slot)
+		if e != null:
+			w += int(DB.item(e.id).get("weight", 0))
+	return w
+
+
+func weight_ratio() -> float:
+	return float(D.get("weight", 0)) / max(1.0, float(D.get("maxweight", 1)))
+
+
+# ---------------------------------------------------------------- EXP / Level
+func base_need() -> int:
+	return DB.base_need(int(P.blv))
+
+
+func job_need() -> int:
+	return DB.job_need(int(P.jlv), int(job().tier))
+
+
+func gain_exp(b: int, j: int) -> void:
+	if int(P.blv) < 99:
+		P.bexp = int(P.bexp) + b
+	if int(P.jlv) < int(job().job_max):
+		P.jexp = int(P.jexp) + j
+	msg.emit("+%d Base-EXP, +%d Job-EXP" % [b, j], Color(0.75, 0.85, 1.0))
+	while int(P.blv) < 99 and int(P.bexp) >= base_need():
+		P.bexp = int(P.bexp) - base_need()
+		P.blv = int(P.blv) + 1
+		var pts = int(P.blv) / 5 + 3
+		P.spoints = int(P.spoints) + pts
+		calc()
+		P.hp = D.maxhp
+		P.sp = D.maxsp
+		msg.emit("Base-Level %d erreicht! +%d Statuspunkte" % [P.blv, pts], Color(1, 0.9, 0.3))
+		level_up.emit("base")
+	if int(P.blv) >= 99:
+		P.bexp = 0
+	while int(P.jlv) < int(job().job_max) and int(P.jexp) >= job_need():
+		P.jexp = int(P.jexp) - job_need()
+		P.jlv = int(P.jlv) + 1
+		P.skpoints = int(P.skpoints) + 1
+		msg.emit("Job-Level %d erreicht! +1 Skillpunkt" % P.jlv, Color(1, 0.8, 0.5))
+		level_up.emit("job")
+		calc()
+	if int(P.jlv) >= int(job().job_max):
+		P.jexp = 0
+	changed.emit()
+
+
+func death_penalty() -> void:
+	if P.job == "novice":
+		return
+	var loss = int(base_need() * 0.01)
+	P.bexp = max(0, int(P.bexp) - loss)
+	msg.emit("Du verlierst %d Base-EXP." % loss, Color(1, 0.5, 0.5))
+
+
+# ---------------------------------------------------------------- Status
+static func stat_cost(v: int) -> int:
+	return (v - 1) / 10 + 2
+
+
+func raise_stat(k: String) -> bool:
+	var v = int(P.stats[k])
+	if v >= 99:
+		return false
+	var c = stat_cost(v)
+	if int(P.spoints) < c:
+		return false
+	P.spoints = int(P.spoints) - c
+	P.stats[k] = v + 1
+	calc()
+	return true
+
+
+# ---------------------------------------------------------------- Skills
+func skill_list() -> Array:
+	var out: Array = []
+	var chain = ["novice"]
+	var j: String = P.job
+	if DB.JOBS[j].tier >= 1 and j != "novice":
+		chain.append(_first_job_of(j))
+	if DB.JOBS[j].tier == 2:
+		chain.append(j)
+	for jj in chain:
+		for sk in DB.JOBS[jj].skills:
+			if not out.has(sk):
+				out.append(sk)
+	return out
+
+
+func _first_job_of(j: String) -> String:
+	if DB.JOBS[j].tier == 1:
+		return j
+	for k in DB.JOBS:
+		if DB.JOBS[k].tier == 1 and DB.JOBS[k].next.has(j):
+			return k
+	return j
+
+
+func can_learn(id: String) -> bool:
+	var s: Dictionary = DB.SKILLS[id]
+	if s.get("granted", false):
+		return false
+	if skill_lv(id) >= int(s.max) or int(P.skpoints) <= 0:
+		return false
+	for r in s.get("req", {}):
+		if skill_lv(r) < int(s.req[r]):
+			return false
+	# Skills des Grundjobs nur mit diesem Job lernbar? In RO darf man sie weiter steigern.
+	return true
+
+
+func learn(id: String) -> void:
+	if not can_learn(id):
+		return
+	P.skills[id] = skill_lv(id) + 1
+	P.skpoints = int(P.skpoints) - 1
+	calc()
+
+
+func change_job(j: String) -> void:
+	P.job = j
+	P.jlv = 1
+	P.jexp = 0
+	calc()
+	P.hp = D.maxhp
+	P.sp = D.maxsp
+	changed.emit()
+
+
+# ---------------------------------------------------------------- Inventar
+func find_item(id: String) -> int:
+	for i in P.inv.size():
+		if P.inv[i].id == id:
+			return i
+	return -1
+
+
+func count_item(id: String) -> int:
+	var n = 0
+	for e in P.inv:
+		if e.id == id:
+			n += int(e.n)
+	return n
+
+
+func is_stackable(id: String) -> bool:
+	return not (DB.item(id).type in ["weapon", "armor"])
+
+
+func add_item(id: String, n: int = 1, check_weight: bool = true, extra: Dictionary = {}) -> bool:
+	if id == "gold":
+		P.gold = int(P.gold) + n
+		changed.emit()
+		return true
+	var w = int(DB.item(id).get("weight", 0)) * n
+	if check_weight and calc_weight() + w > int(D.get("maxweight", 99999)):
+		msg.emit("Zu schwer! Du kannst %s nicht tragen." % DB.item(id).name, Color(1, 0.5, 0.4))
+		return false
+	if is_stackable(id):
+		var i = find_item(id)
+		if i >= 0:
+			P.inv[i].n = int(P.inv[i].n) + n
+		else:
+			P.inv.append({"id": id, "n": n})
+	else:
+		for k in n:
+			var e = {"id": id, "n": 1, "ref": int(extra.get("ref", 0)), "cards": extra.get("cards", []).duplicate()}
+			P.inv.append(e)
+	if not D.is_empty():
+		D.weight = calc_weight()
+	changed.emit()
+	return true
+
+
+func remove_index(i: int, n: int = 1) -> void:
+	if i < 0 or i >= P.inv.size():
+		return
+	P.inv[i].n = int(P.inv[i].n) - n
+	if int(P.inv[i].n) <= 0:
+		P.inv.remove_at(i)
+	D.weight = calc_weight()
+	changed.emit()
+
+
+func remove_item(id: String, n: int = 1) -> bool:
+	if count_item(id) < n:
+		return false
+	var left = n
+	while left > 0:
+		var i = find_item(id)
+		var take: int = min(left, int(P.inv[i].n))
+		remove_index(i, take)
+		left -= take
+	return true
+
+
+func can_equip(id: String) -> String:
+	var it = DB.item(id)
+	if it.type == "weapon":
+		if not job().weapons.has(it.wtype):
+			return "Dein Job kann diese Waffe nicht benutzen."
+	if int(it.get("lv", 1)) > int(P.blv):
+		return "Benötigt Base-Level %d." % it.lv
+	if it.has("jobs") and not it.jobs.has(P.job):
+		return "Dein Job kann das nicht tragen."
+	return ""
+
+
+func equip_index(i: int) -> void:
+	if i < 0 or i >= P.inv.size():
+		return
+	var e: Dictionary = P.inv[i]
+	var it = DB.item(e.id)
+	if not (it.type in ["weapon", "armor"]):
+		return
+	var err = can_equip(e.id)
+	if err != "":
+		msg.emit(err, Color(1, 0.5, 0.4))
+		return
+	var slot: String = "weapon" if it.type == "weapon" else it.slot
+	if slot == "acc":
+		slot = "acc1" if P.equip.acc1 == null else "acc2"
+	P.inv.remove_at(i)
+	if P.equip.get(slot) != null:
+		P.inv.append(P.equip[slot])
+	P.equip[slot] = e
+	calc()
+
+
+func unequip(slot: String) -> void:
+	var e = P.equip.get(slot)
+	if e == null:
+		return
+	P.inv.append(e)
+	P.equip[slot] = null
+	calc()
+
+
+func item_label(e: Dictionary) -> String:
+	var it = DB.item(e.id)
+	var s: String = it.name
+	if int(e.get("ref", 0)) > 0:
+		s = "+%d %s" % [e.ref, s]
+	var slots = int(it.get("slots", 0))
+	if it.type in ["weapon", "armor"] and slots > 0:
+		s += " [%d]" % slots
+	return s
+
+
+func compound_card(card_index: int, target_index: int) -> bool:
+	var card: Dictionary = P.inv[card_index]
+	var tgt: Dictionary = P.inv[target_index]
+	var ci = DB.item(card.id)
+	var ti = DB.item(tgt.id)
+	var tslot: String = "weapon" if ti.type == "weapon" else ti.get("slot", "")
+	if tslot != ci.slot:
+		return false
+	if tgt.cards.size() >= int(ti.get("slots", 0)):
+		return false
+	tgt.cards.append(card.id)
+	remove_index(card_index, 1)
+	msg.emit("%s wurde in %s eingesetzt." % [ci.name, ti.name], Color(0.8, 0.7, 1))
+	calc()
+	return true
+
+
+func buy_price(id: String) -> int:
+	var p = int(DB.item(id).price)
+	var disc = 0
+	if skill_lv("mc_discount") > 0:
+		disc = 5 + 2 * skill_lv("mc_discount")
+	return max(1, p * (100 - disc) / 100)
+
+
+func sell_price(id: String) -> int:
+	var p = int(DB.item(id).price) / 2
+	if skill_lv("mc_overcharge") > 0:
+		p = p * (105 + 2 * skill_lv("mc_overcharge")) / 100
+	return p
+
+
+# ---------------------------------------------------------------- Buffs
+func add_buff(id: String, dur: float, vals: Dictionary) -> void:
+	buffs[id] = {"until": now() + dur, "vals": vals}
+	calc()
+
+
+func has_status(s: String) -> bool:
+	return status.has(s) and status[s] > now()
+
+
+# ---------------------------------------------------------------- Speichern
+func has_save() -> bool:
+	return FileAccess.file_exists(SAVE_PATH)
+
+
+func save_game() -> void:
+	if P.is_empty():
+		return
+	var f = FileAccess.open(SAVE_PATH, FileAccess.WRITE)
+	if f:
+		f.store_string(JSON.stringify(P))
+		f.close()
+
+
+func load_game() -> bool:
+	if not has_save():
+		return false
+	var f = FileAccess.open(SAVE_PATH, FileAccess.READ)
+	var data = JSON.parse_string(f.get_as_text())
+	f.close()
+	if typeof(data) != TYPE_DICTIONARY:
+		return false
+	P = data
+	# JSON liefert floats -> zurück in int
+	for k in ["blv", "jlv", "bexp", "jexp", "spoints", "skpoints", "hp", "sp", "gold", "x", "y", "save_x", "save_y", "kills", "mvp", "hair", "tut"]:
+		P[k] = int(P.get(k, 0))
+	for k in P.stats:
+		P.stats[k] = int(P.stats[k])
+	for k in P.skills:
+		P.skills[k] = int(P.skills[k])
+	for e in P.inv:
+		e.n = int(e.n)
+		if e.has("ref"):
+			e.ref = int(e.ref)
+	for s in DB.EQUIP_SLOTS:
+		if not P.equip.has(s):
+			P.equip[s] = null
+		elif P.equip[s] != null:
+			P.equip[s].ref = int(P.equip[s].get("ref", 0))
+			P.equip[s].n = 1
+	while P.hotbar.size() < 9:
+		P.hotbar.append(null)
+	buffs.clear()
+	status.clear()
+	calc()
+	return true
+
+
+func delete_save() -> void:
+	if has_save():
+		DirAccess.remove_absolute(SAVE_PATH)

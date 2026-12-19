@@ -1,0 +1,252 @@
+class_name Dialogs
+extends RefCounted
+## NPC-Gespräche: Jobwechsel, Läden, Schmied, Reisedienst, Heilerin, Wache.
+
+const STARTER := {
+	"swordman": ["wp_shortsword", 1], "mage": ["wp_rod", 1], "archer": ["wp_bow", 1],
+	"acolyte": ["wp_club", 1], "thief": ["wp_knife", 1], "merchant": ["wp_hatchet", 1],
+	"knight": ["wp_glaive", 1], "wizard": ["wp_wand", 1], "hunter": ["wp_compbow", 1],
+	"priest": ["wp_mace", 1], "assassin": ["wp_jur", 1], "blacksmith": ["wp_battleaxe", 1],
+}
+var world
+var ui
+var tip_i = 0
+
+
+func start(id: String, w, u) -> void:
+	world = w
+	ui = u
+	call("_" + id)
+
+
+func _name(id: String) -> String:
+	return NPC.INFO[id].name
+
+
+# ---------------------------------------------------------------- Elva
+func _elva() -> void:
+	var n = _name("elva")
+	var j: Dictionary = Game.job()
+	var opts: Array = []
+	var text = ""
+	if Game.P.job == "novice":
+		if int(Game.P.jlv) >= 10 and Game.skill_lv("nv_basic") >= 9:
+			text = "Du hast die Grundausbildung gemeistert, %s. Welchen Weg möchtest du einschlagen?" % Game.P.name
+			opts = ["Jobwechsel", "Status & Skills zurücksetzen", "Tschüss"]
+		else:
+			text = "Willkommen in Lumora! Um einen Beruf zu wählen, brauchst du Job-Level 10 und die Fähigkeit Grundausbildung auf Lv 9.\n\nTipp: Skillpunkte verteilst du im Skill-Fenster (K)."
+			opts = ["Erzähl mir von den Berufen", "Status & Skills zurücksetzen", "Tschüss"]
+	elif j.tier == 1:
+		if int(Game.P.jlv) >= 40:
+			text = "Du bist als %s weit gekommen. Bereit für die nächste Stufe?" % j.name
+			opts = ["Jobwechsel", "Status & Skills zurücksetzen", "Tschüss"]
+		else:
+			text = "Ab Job-Level 40 kannst du deinen zweiten Beruf wählen. Du bist auf Job-Level %d." % Game.P.jlv
+			opts = ["Erzähl mir von den Berufen", "Status & Skills zurücksetzen", "Tschüss"]
+	else:
+		text = "Ein wahrer %s! Die Kristallhöhle im Osten der Wüste birgt einen uralten Wyrm. Bist du stark genug?" % j.name
+		opts = ["Status & Skills zurücksetzen", "Tschüss"]
+	ui.dialog(n, text, opts, func(i):
+		var o: String = opts[i] if i >= 0 else "Tschüss"
+		if o == "Jobwechsel":
+			_job_menu()
+		elif o == "Erzähl mir von den Berufen":
+			_job_info(0)
+		elif o == "Status & Skills zurücksetzen":
+			_reset()
+		else:
+			ui.close_dialog())
+
+
+func _job_menu() -> void:
+	var nexts: Array = Game.job().next
+	var opts: Array = []
+	for k in nexts:
+		opts.append(DB.JOBS[k].name)
+	opts.append("Zurück")
+	ui.dialog(_name("elva"), "Wähle deinen Beruf:", opts, func(i):
+		if i < 0 or i >= nexts.size():
+			_elva()
+			return
+		var jid: String = nexts[i]
+		var jd: Dictionary = DB.JOBS[jid]
+		ui.dialog(_name("elva"), "%s\n\n%s\n\nWaffen: %s\n\nBist du sicher? Dies ist endgültig." % [jd.name, jd.desc, _weapons(jid)],
+			["Ja, ich werde %s!" % jd.name, "Zurück"], func(k):
+				if k == 0:
+					_do_change(jid)
+				else:
+					_job_menu()))
+
+
+func _weapons(jid: String) -> String:
+	var a: Array = []
+	for w in DB.JOBS[jid].weapons:
+		a.append(DB.WEAPON_NAMES[w])
+	return ", ".join(a)
+
+
+func _do_change(jid: String) -> void:
+	Game.change_job(jid)
+	world.player.refresh_look()
+	var f = FX.make(world.fx_layer, "levelup", world.player.position)
+	f.life = 1.6
+	world.float_text(world.player.position + Vector2(0, -95), "Jobwechsel!", Color(1, 0.9, 0.3), 1.5)
+	if STARTER.has(jid):
+		Game.add_item(STARTER[jid][0], 1, false)
+	Game.add_item("pot_orange", 10, false)
+	Game.msg.emit("Du bist jetzt %s! Elva schenkt dir eine Waffe und Tränke." % DB.JOBS[jid].name, Color(1, 0.9, 0.4))
+	Game.save_game()
+	ui.dialog(_name("elva"), "Herzlichen Glückwunsch, %s! Ich habe dir eine Waffe ins Inventar gelegt. Rüste sie im Inventar (I) aus." % DB.JOBS[jid].name, [], func(_i): ui.close_dialog())
+
+
+func _job_info(i: int) -> void:
+	var list = ["swordman", "mage", "archer", "acolyte", "thief", "merchant"]
+	var jid: String = list[i]
+	var jd: Dictionary = DB.JOBS[jid]
+	var nxt: String = DB.JOBS[jd.next[0]].name
+	ui.dialog(_name("elva"), "%s, später %s\n\n%s\nWaffen: %s" % [jd.name, nxt, jd.desc, _weapons(jid)],
+		["Weiter", "Zurück"], func(k):
+			if k == 0:
+				_job_info((i + 1) % list.size())
+			else:
+				_elva())
+
+
+func _reset() -> void:
+	var cost = 5000
+	ui.dialog(_name("elva"), "Ich kann deine Statuspunkte und Skillpunkte zurücksetzen, damit du sie neu verteilen kannst. Das kostet %d Gold." % cost,
+		["Zurücksetzen (%d Gold)" % cost, "Lieber nicht"], func(i):
+			if i != 0:
+				_elva()
+				return
+			if int(Game.P.gold) < cost:
+				ui.dialog(_name("elva"), "Du hast nicht genug Gold.", [], func(_k): ui.close_dialog())
+				return
+			Game.P.gold = int(Game.P.gold) - cost
+			var refund = 0
+			for k in Game.P.stats:
+				var v = int(Game.P.stats[k])
+				for x in range(1, v):
+					refund += Game.stat_cost(x)
+				Game.P.stats[k] = 1
+			Game.P.spoints = int(Game.P.spoints) + refund
+			var sk = 0
+			for id in Game.P.skills.keys():
+				if id == "nv_firstaid":
+					continue
+				if id == "nv_basic" and Game.P.job != "novice":
+					continue
+				sk += int(Game.P.skills[id])
+				Game.P.skills.erase(id)
+			Game.P.skpoints = int(Game.P.skpoints) + sk
+			Game.calc()
+			ui.dialog(_name("elva"), "Erledigt! Du hast jetzt %d Status- und %d Skillpunkte zu verteilen." % [Game.P.spoints, Game.P.skpoints], [], func(_k): ui.close_dialog()))
+
+
+# ---------------------------------------------------------------- Mira
+func _mira() -> void:
+	ui.dialog(_name("mira"), "Tränke, Flügel, Federn – alles, was ein Abenteurer braucht!", ["Kaufen", "Verkaufen", "Tschüss"], func(i):
+		if i == 0:
+			ui.open_shop(DB.SHOP_TOOLS, _name("mira"))
+		elif i == 1:
+			ui.open_shop([], _name("mira"))
+		else:
+			ui.close_dialog())
+
+
+# ---------------------------------------------------------------- Borin
+func _borin() -> void:
+	ui.dialog(_name("borin"), "Hrmpf. Gute Waffen, solide Rüstungen. Und mit Lumenerz mache ich deine Ausrüstung stärker – wenn das Glück mitspielt.",
+		["Ausrüstung kaufen", "Verkaufen", "Verfeinern", "Wie funktionieren Karten?", "Tschüss"], func(i):
+			if i == 0:
+				ui.open_shop(DB.SHOP_SMITH, _name("borin"))
+			elif i == 1:
+				ui.open_shop([], _name("borin"))
+			elif i == 2:
+				ui.open_refine()
+			elif i == 3:
+				ui.dialog(_name("borin"), "Monster lassen manchmal Karten fallen. Ausrüstung mit freien Slots [n] kann Karten aufnehmen. Wähle im Inventar die Karte und tippe auf »Einsetzen«. Achtung: Karten bleiben für immer drin!", [], func(_k): _borin())
+			else:
+				ui.close_dialog())
+
+
+# ---------------------------------------------------------------- Lia
+func _lia() -> void:
+	ui.dialog(_name("lia"), "Ich bin Lia vom Reisedienst. Ich kann deinen Speicherpunkt setzen oder dich an bekannte Orte bringen.",
+		["Hier speichern", "Teleport", "Tschüss"], func(i):
+			if i == 0:
+					var t: Vector2i = world.player.tile()
+					Game.P.save_map = world.map_id
+					Game.P.save_x = t.x
+					Game.P.save_y = t.y
+					Game.save_game()
+					ui.dialog(_name("lia"), "Dein Speicherpunkt ist jetzt hier in Lumora.", [], func(_k): ui.close_dialog())
+			elif i == 1:
+				_teleport()
+			else:
+				ui.close_dialog())
+
+
+func _teleport() -> void:
+	var dests: Array = []
+	for m in Game.P.seen_maps:
+		if m != world.map_id and DB.MAPS.has(m):
+			dests.append(m)
+	if dests.is_empty():
+		ui.dialog(_name("lia"), "Ich kann dich nur an Orte bringen, die du schon besucht hast.", [], func(_k): ui.close_dialog())
+		return
+	var cost = 600
+	var opts: Array = []
+	for m in dests:
+		opts.append("%s (%d Gold)" % [DB.MAPS[m].name, cost])
+	opts.append("Zurück")
+	ui.dialog(_name("lia"), "Wohin möchtest du?", opts, func(i):
+		if i < 0 or i >= dests.size():
+			_lia()
+			return
+		if int(Game.P.gold) < cost:
+			ui.dialog(_name("lia"), "Dafür reicht dein Gold nicht.", [], func(_k): ui.close_dialog())
+			return
+		Game.P.gold = int(Game.P.gold) - cost
+		ui.close_dialog()
+		var dest: String = dests[i]
+		world.call_deferred("load_map", dest, DB.MAPS[dest].exits[0].to))
+
+
+# ---------------------------------------------------------------- Sana
+func _sana() -> void:
+	ui.dialog(_name("sana"), "Möge das Licht dich behüten. Soll ich dich heilen und segnen?", ["Ja, bitte", "Nein danke"], func(i):
+		if i == 0:
+			Game.P.hp = Game.D.maxhp
+			Game.P.sp = Game.D.maxsp
+			Game.status.clear()
+			Game.add_buff("ac_blessing", 240, {"str": 3, "int": 3, "dex": 3})
+			Game.add_buff("ac_agiup", 240, {"agi": 5, "move": 25})
+			FX.make(world.fx_layer, "heal", world.player.position)
+			var f = FX.make(world.fx_layer, "buff", world.player.position)
+			f.color = Color(1, 0.95, 0.6)
+			Game.msg.emit("Sana heilt dich und spricht Segen und Tempo.", Color(0.7, 1, 0.8))
+			Game.changed.emit()
+		ui.close_dialog())
+
+
+# ---------------------------------------------------------------- Tomas
+const TIPS := [
+	"Östlich der Stadt liegen die Lumora-Wiesen. Gelblobs und Hasen sind ideal für Anfänger (Lv 1–10).",
+	"Hinter den Wiesen beginnt der Flüsterwald. Waldwölfe und Stachelbienen greifen von selbst an! (Lv 12–25)",
+	"Südlich der Stadt liegt die Glutsandwüste. Skelettkrieger sind untot – Heilung und Feuer schaden ihnen sehr. (Lv 25–40)",
+	"Elemente zählen! Feuer schlägt Erde, Wasser schlägt Feuer, Wind schlägt Wasser, Erde schlägt Wind. Geister nehmen kaum normalen Schaden.",
+	"Waffengrößen zählen auch: Dolche sind gut gegen kleine, Äxte und Speere gegen große Monster.",
+	"Sitzt du (X), regenerierst du doppelt so schnell. Dafür brauchst du Grundausbildung Lv 3.",
+	"Ganz tief in der Kristallhöhle haust der Kristallwyrm – ein MVP-Boss. Nimm genug Tränke mit!",
+	"Wirst du besiegt, verlierst du 1% deiner Base-EXP (Novizen nicht) und erwachst am Speicherpunkt.",
+]
+
+
+func _tomas() -> void:
+	ui.dialog(_name("tomas"), TIPS[tip_i % TIPS.size()], ["Noch ein Tipp", "Danke"], func(i):
+		tip_i += 1
+		if i == 0:
+			_tomas()
+		else:
+			ui.close_dialog())
