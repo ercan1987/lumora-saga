@@ -120,6 +120,13 @@ func load_map(id: String, from_map: String = "", at: Vector2i = Vector2i(-1, -1)
 			spawn_mob(sp[0], true)
 	Game.P.map = id
 	warp_cd = 1.0
+	var mdef: Dictionary = DB.MAPS[id]
+	Audio.stop_world()
+	Audio.music(mdef.get("music", "field"))
+	Audio.ambience(mdef.get("amb", ""))
+	Audio.environment(mdef.get("env", "field"))
+	if from_map != "" or at.x >= 0:
+		Audio.ui("warp", -4.0)
 	if ui:
 		ui.on_map_loaded()
 	Game.msg.emit("Du betrittst: %s" % DB.MAPS[id].name, Color(0.7, 1, 0.8))
@@ -152,6 +159,7 @@ func spawn_mob(id: String, initial: bool = false) -> void:
 	mobs.append(m)
 	if not initial and id == "kristallwyrm":
 		Game.msg.emit("Ein Beben geht durch die Höhle... Der Kristallwyrm ist erwacht!", Color(1, 0.6, 0.3))
+		Audio.ui("mob_dragon_spawn", -4.0)
 
 
 func find_path(from: Vector2, to: Vector2) -> Array[Vector2]:
@@ -237,12 +245,54 @@ func _process(delta: float) -> void:
 				Game.changed.emit()
 		if not Game.buffs.is_empty():
 			Game.calc()
+		_boss_music()
 	autosave_t += delta
 	if autosave_t > 20.0:
 		autosave_t = 0.0
 		_store_pos()
 		Game.save_game()
 	_update_hover()
+
+
+func _boss_music() -> void:
+	if map_id != "hoehle2":
+		return
+	var fight := false
+	for m in mobs:
+		if m.d.get("mvp", false) and not m.dead and (m.aggro_on or m.dist_tiles(player) <= 12):
+			fight = true
+	Audio.music("boss" if fight else "cave", 1.2)
+
+
+func snd(name: String, pos: Vector2, db: float = 0.0, rp: float = 0.06) -> void:
+	Audio.sfx(name, pos, db, rp)
+
+
+func mob_snd(m, kind: String, db: float = 0.0) -> void:
+	var fam: String = m.d.get("snd", "beast")
+	var pitch := 1.0
+	match m.d.size:
+		0: pitch = 1.15
+		2: pitch = 0.85
+	Audio.sfx("mob_%s_%s" % [fam, kind], m.position, db, 0.08, pitch)
+
+
+func swing_snd() -> String:
+	match Game.D.wtype:
+		"dagger", "katar": return "swing_light"
+		"2hsword", "axe", "mace": return "swing_heavy"
+		"bow": return "bow_shot"
+		"fist": return "swing_light"
+	return "swing_med"
+
+
+func hit_snd() -> String:
+	match Game.D.wtype:
+		"dagger", "sword", "katar": return "hit_slash"
+		"spear": return "hit_pierce"
+		"bow": return "arrow_hit"
+		"fist": return "punch"
+	return "hit_blunt"
 
 
 func _store_pos() -> void:
@@ -364,8 +414,10 @@ func use_item(idx: int) -> void:
 	var e: Dictionary = Game.P.inv[idx]
 	var it = DB.item(e.id)
 	if it.type in ["weapon", "armor"]:
+		var heavy: bool = it.type == "weapon" or it.get("icon", "") in ["a_plate", "a_helm", "a_ironshield", "a_shield"]
 		Game.equip_index(idx)
 		player.refresh_look()
+		Audio.ui("equip_metal" if heavy else "equip_cloth", -2.0)
 		return
 	if it.type != "use":
 		return
@@ -375,12 +427,15 @@ func use_item(idx: int) -> void:
 		Game.P.hp = min(Game.D.maxhp, int(Game.P.hp) + v)
 		float_text(player.position + Vector2(0, -56), "+%d" % v, Color(0.5, 1, 0.5))
 		FX.make(fx_layer, "heal", player.position)
+		Audio.ui("potion", -2.0)
 	if it.has("sp"):
+		Audio.ui("potion", -2.0)
 		var v2 = randi_range(it.sp[0], it.sp[1])
 		Game.P.sp = min(Game.D.maxsp, int(Game.P.sp) + v2)
 		float_text(player.position + Vector2(0, -56), "+%d SP" % v2, Color(0.5, 0.7, 1))
 	if it.get("cure", false):
 		Game.status.clear()
+		Audio.ui("potion", -2.0)
 		Game.msg.emit("Statusveränderungen geheilt.", Color(0.6, 1, 0.6))
 	Game.remove_index(idx, 1)
 	if it.has("warp"):
@@ -390,6 +445,7 @@ func use_item(idx: int) -> void:
 
 func _on_warp(kind: String) -> void:
 	player.stop()
+	Audio.ui("wing", -2.0)
 	if kind == "save":
 		Game.P.map = Game.P.save_map
 		load_map(Game.P.save_map, "", Vector2i(int(Game.P.save_x), int(Game.P.save_y)))
@@ -407,6 +463,7 @@ func pickup(it: GroundItem) -> void:
 	if not is_instance_valid(it):
 		return
 	if Game.add_item(it.item_id, it.amount):
+		Audio.ui("pickup", -3.0)
 		Game.msg.emit("Erhalten: %s x%d" % [DB.item(it.item_id).name, it.amount], Color(0.95, 0.95, 0.7))
 		items.erase(it)
 		it.queue_free()
@@ -418,6 +475,10 @@ func drop_item(id: String, n: int, at: Vector2) -> void:
 	entities.add_child(gi)
 	gi.setup(id, n)
 	items.append(gi)
+	if id.begins_with("card_"):
+		snd("card_drop", gi.position, 2.0, 0.0)
+	else:
+		snd("item_drop", gi.position, -6.0)
 
 
 # ---------------------------------------------------------------- Skills
@@ -484,10 +545,12 @@ func _skill_ok(id: String, lv: int) -> bool:
 		return false
 	if int(Game.P.sp) < DB.skill_sp(id, lv):
 		Game.msg.emit("Nicht genug SP.", Color(0.6, 0.7, 1))
+		Audio.ui("ui_error", -4.0)
 		float_text(player.position + Vector2(0, -60), "SP!", Color(0.6, 0.7, 1), 0.8)
 		return false
 	if s.has("need") and not s.need.has(Game.D.wtype):
 		Game.msg.emit("%s benötigt: %s" % [s.name, DB.WEAPON_NAMES[s.need[0]]], Color(1, 0.6, 0.5))
+		Audio.ui("ui_error", -4.0)
 		return false
 	if s.has("gold") and int(Game.P.gold) < int(DB.skill_val(s.gold, lv)):
 		Game.msg.emit("Nicht genug Gold.", Color(1, 0.8, 0.4))
@@ -506,6 +569,7 @@ func begin_cast(id: String, lv: int, tgt, pos: Vector2) -> void:
 	var c = {"id": id, "lv": lv, "target": tgt, "pos": pos, "t": 0.0, "total": ct}
 	if ct > 0.05:
 		player.casting = c
+		snd(DB.CAST_SFX[int(s.get("element", 0))], player.position, -2.0, 0.02)
 		float_text(player.position + Vector2(0, -78), s.name, Color(1, 1, 0.8), 0.7)
 	else:
 		finish_cast(c)
@@ -525,6 +589,7 @@ func finish_cast(c: Dictionary) -> void:
 	player.attack_anim = 0.25
 	float_text(player.position + Vector2(0, -80), s.name + "!", Color(1, 1, 0.75), 0.75)
 	var pos: Vector2 = c.pos if tgt == null else tgt.position
+	_skill_sound(id, s, pos)
 	match s.type:
 		"melee", "ranged":
 			_skill_phys_single(id, lv, tgt)
@@ -546,6 +611,39 @@ func finish_cast(c: Dictionary) -> void:
 	if tgt != null and is_instance_valid(tgt) and not tgt.dead and s.type != "heal":
 		player.target = tgt  # danach weiter automatisch angreifen
 	Game.changed.emit()
+
+
+func _skill_sound(id: String, s: Dictionary, pos: Vector2) -> void:
+	var el := int(s.get("element", 0))
+	match s.type:
+		"melee":
+			snd("swing_heavy", player.position, 0.0)
+		"ranged":
+			snd("bow_shot", player.position, 0.0)
+			get_tree().create_timer(0.09).timeout.connect(func(): snd("bow_shot", player.position, -3.0))
+		"bolt", "magic":
+			snd("bolt_fire" if el == 3 else "miss", player.position, -2.0 if el == 3 else -6.0)
+		"aoe_target":
+			if s.get("ranged", false):
+				for i in 3:
+					get_tree().create_timer(i * 0.07).timeout.connect(func(): snd("bow_shot", player.position, -4.0))
+			else:
+				snd("swing_heavy", player.position)
+			if s.has("element"):
+				snd(DB.ELEMENT_SFX[el], pos, 0.0)
+		"aoe_self", "magic_aoe":
+			var n: String = DB.SKILL_SFX.get(id, DB.ELEMENT_SFX[el])
+			get_tree().create_timer(0.2).timeout.connect(func(): snd(n, pos, 2.0, 0.02))
+		"heal":
+			snd("heal", pos if c_target_pos_ok(pos) else player.position, 0.0, 0.0)
+		"buff":
+			snd("buff", player.position, 0.0, 0.0)
+		"special":
+			snd("steal", player.position, 0.0)
+
+
+func c_target_pos_ok(_p: Vector2) -> bool:
+	return true
 
 
 func _hits_for(s: Dictionary, lv: int, m) -> int:
@@ -585,8 +683,16 @@ func _skill_phys_single(id: String, lv: int, m) -> void:
 		FX.make(fx_layer, "slash", m.position + Vector2(0, -20))
 	if missed:
 		float_text(m.position + Vector2(0, -m.size_px.y), "MISS", Color(0.8, 0.8, 0.85))
+		snd("miss", m.position, -4.0)
 		m.take_hit(0)
 		return
+	if elem > 0:
+		snd(DB.ELEMENT_SFX[elem], m.position, -2.0)
+	var hs := hit_snd()
+	get_tree().create_timer(0.18 if ranged else 0.0).timeout.connect(func():
+		if is_instance_valid(m):
+			snd("hit_crit" if r.get("crit", false) else hs, m.position, 1.0)
+			mob_snd(m, "hurt", -4.0))
 	var split = int(s.get("split", 1))
 	if split > 1:
 		for i in split:
@@ -629,6 +735,7 @@ func _skill_magic_single(id: String, lv: int, m) -> void:
 			b.color = col
 			b.radius = 20
 			b.life = 0.35
+			snd(DB.ELEMENT_SFX[elem], mm.position, 0.0)
 			apply_mob_damage(mm, total, false)
 			_try_status(s, lv, mm)
 			if s.get("push", false):
@@ -768,6 +875,7 @@ func _try_status(s: Dictionary, lv: int, m) -> void:
 		if s.status == "freeze" and m.d.el == 9:
 			return
 		m.status[s.status] = dur
+		snd(s.status, m.position, -2.0, 0.0)
 		var names = {"freeze": "Eingefroren!", "stun": "Betäubt!", "poison": "Vergiftet!"}
 		float_text(m.position + Vector2(0, -m.size_px.y - 14), names[s.status], Color(0.7, 0.9, 1), 0.8)
 		m.stop()
@@ -857,6 +965,7 @@ func magic_damage(m, mod: float, elem: int) -> int:
 
 func player_auto_attack(m) -> void:
 	var r = phys_damage(m)
+	snd(swing_snd(), player.position, -3.0)
 	var bow: bool = Game.D.wtype == "bow"
 	if bow:
 		_arrow(player.position, m.position)
@@ -864,8 +973,16 @@ func player_auto_attack(m) -> void:
 		FX.make(fx_layer, "slash", m.position + Vector2(0, -20)).life = 0.2
 	if r.miss:
 		float_text(m.position + Vector2(0, -m.size_px.y), "MISS", Color(0.8, 0.8, 0.85))
+		snd("miss", m.position, -5.0)
 		m.take_hit(0)
 		return
+	var hs := "hit_crit" if r.crit else hit_snd()
+	var mm0 = m
+	get_tree().create_timer(0.17 if bow else 0.04).timeout.connect(func():
+		if is_instance_valid(mm0):
+			snd(hs, mm0.position, 0.0 if not r.crit else 2.0)
+			if randf() < 0.55:
+				mob_snd(mm0, "hurt", -5.0))
 	var dmg: int = r.dmg
 	# Doppelstich (Dieb, Dolch)
 	var dbl = false
@@ -916,6 +1033,7 @@ func apply_mob_damage(m, dmg: int, crit: bool, silent: bool = false, double: boo
 func _kill(m) -> void:
 	if player.target == m:
 		player.target = null
+	mob_snd(m, "die", 0.0 if not m.d.get("mvp", false) else 4.0)
 	Game.P.kills = int(Game.P.kills) + 1
 	var md: Dictionary = m.d
 	Game.gain_exp(md.exp, md.jexp)
@@ -930,6 +1048,7 @@ func _kill(m) -> void:
 	if md.get("mvp", false):
 		Game.P.mvp = int(Game.P.mvp) + 1
 		Game.msg.emit("MVP! Du hast den %s besiegt!" % md.name, Color(1, 0.8, 0.2))
+		Audio.jingle("mvp")
 		float_text(player.position + Vector2(0, -90), "MVP!", Color(1, 0.8, 0.2), 2.0)
 		Game.add_item("ore", 5, false)
 		Game.add_item("pot_white", 5, false)
@@ -943,6 +1062,7 @@ func mob_attack(m) -> void:
 	if player.dead:
 		return
 	var md: Dictionary = m.d
+	mob_snd(m, "attack", -3.0)
 	if md.get("ranged", false) or md.range > 1:
 		var f = FX.make(fx_layer, "proj", m.position + Vector2(0, -m.size_px.y / 2))
 		f.from = f.position
@@ -962,6 +1082,7 @@ func mob_attack(m) -> void:
 	var hit_ch: float = clamp(80.0 + md.lv + md.dex - flee, 5.0, 95.0)
 	if randf() * 100.0 >= hit_ch:
 		float_text(player.position + Vector2(0, -60), "MISS", Color(0.7, 0.9, 1))
+		snd("miss", player.position, -6.0)
 		return
 	var dmg = float(randi_range(md.atk1, md.atk2))
 	dmg = dmg * (100.0 - Game.D.def) / 100.0 - randi_range(Game.D.vdef / 2, Game.D.vdef)
@@ -976,6 +1097,7 @@ func mob_attack(m) -> void:
 			Game.msg.emit("Dein Lichtschild ist zerbrochen.", Color(1, 1, 0.7))
 		player.queue_redraw()
 	Game.P.hp = int(Game.P.hp) - out
+	snd("player_hurt" if out > 0 else "hit_metal", player.position, -1.0)
 	float_text(player.position + Vector2(randf_range(-6, 6), -60), str(out), Color(1, 0.35, 0.35))
 	player.view.modulate = Color(1.6, 0.6, 0.6)
 	if player.sitting:
@@ -984,9 +1106,11 @@ func mob_attack(m) -> void:
 	if md.id == "pilzling" and randf() < 0.05:
 		Game.status["poison"] = Game.now() + 10.0
 		Game.msg.emit("Du wurdest vergiftet!", Color(0.8, 0.5, 1))
+		snd("poison", player.position)
 	if md.id in ["kristallwyrm", "moosgolem"] and randf() < 0.06:
 		Game.status["stun"] = Game.now() + 1.5
 		float_text(player.position + Vector2(0, -80), "Betäubt!", Color(1, 0.95, 0.5))
+		snd("stun", player.position)
 	if md.id == "kristallwyrm" and randf() < 0.15:
 		_wyrm_breath(m)
 	if int(Game.P.hp) <= 0:
@@ -995,6 +1119,7 @@ func mob_attack(m) -> void:
 
 
 func _wyrm_breath(m) -> void:
+	snd("aoe_storm", player.position, 0.0)
 	var b = FX.make(fx_layer, "burst", player.position)
 	b.color = Color(0.6, 0.85, 1)
 	b.radius = 90
@@ -1012,6 +1137,8 @@ func _player_die() -> void:
 	player.action = {}
 	player.cancel_cast()
 	Game.msg.emit("Du wurdest besiegt...", Color(1, 0.4, 0.4))
+	Audio.ui("player_die")
+	Audio.jingle("death")
 	for m in mobs:
 		m.aggro_on = false
 		m.stop()
@@ -1029,6 +1156,7 @@ func respawn() -> void:
 
 
 func _on_level_up(kind: String) -> void:
+	Audio.jingle("levelup" if kind == "base" else "jobup")
 	if player:
 		var f = FX.make(fx_layer, "levelup", player.position)
 		f.life = 1.4

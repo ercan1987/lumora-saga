@@ -16,6 +16,8 @@ var regen_sp_t = 0.0
 var regen_skill_t = 0.0
 var poison_t = 0.0
 var name_label: Label
+var step_t = 0.0
+var step_i = 0
 
 
 func _ready() -> void:
@@ -55,6 +57,7 @@ func _draw() -> void:
 func stand_up() -> void:
 	if sitting:
 		sitting = false
+		Audio.ui("sit", -6.0, 1.2)
 		Game.msg.emit("Du stehst auf.", Color(0.8, 0.8, 0.8))
 
 
@@ -71,6 +74,7 @@ func toggle_sit() -> void:
 	target = null
 	action = {}
 	sitting = true
+	Audio.ui("sit", -4.0)
 	Game.msg.emit("Du setzt dich. (Doppelte Regeneration)", Color(0.8, 0.8, 0.8))
 
 
@@ -211,6 +215,11 @@ func _pose() -> void:
 	elif moving:
 		anim_t += get_process_delta_time()
 		fr = 1 + int(anim_t * 7.0) % 2
+		step_t += get_process_delta_time()
+		if step_t >= 0.29:
+			step_t = 0.0
+			step_i += 1
+			_footstep()
 	view.set_pose(facing, fr)
 
 
@@ -252,3 +261,16 @@ func _regen(delta: float) -> void:
 				Game.P.hp = int(Game.P.hp) - dmg
 				world.float_text(position + Vector2(0, -50), str(dmg), Color(0.8, 0.5, 1), 0.8)
 				Game.changed.emit()
+
+
+func _footstep() -> void:
+	var t: int = world.gen.get_t(tile().x, tile().y)
+	var kind := "step_grass"
+	match t:
+		MapGen.T.COBBLE, MapGen.T.WOOD:
+			kind = "step_stone"
+		MapGen.T.SAND0, MapGen.T.SAND1, MapGen.T.DIRT:
+			kind = "step_sand"
+		MapGen.T.CAVE0, MapGen.T.CAVE1, MapGen.T.CRYSTAL:
+			kind = "step_cave"
+	Audio.sfx(kind + str(step_i % 2), position, -13.0, 0.1)

@@ -88,6 +88,7 @@ func _weapons(jid: String) -> String:
 func _do_change(jid: String) -> void:
 	Game.change_job(jid)
 	world.player.refresh_look()
+	Audio.jingle("jobchange")
 	var f = FX.make(world.fx_layer, "levelup", world.player.position)
 	f.life = 1.6
 	world.float_text(world.player.position + Vector2(0, -95), "Jobwechsel!", Color(1, 0.9, 0.3), 1.5)
@@ -123,6 +124,7 @@ func _reset() -> void:
 				ui.dialog(_name("elva"), "Du hast nicht genug Gold.", [], func(_k): ui.close_dialog())
 				return
 			Game.P.gold = int(Game.P.gold) - cost
+			Audio.ui("ui_coin", -3.0)
 			var refund = 0
 			for k in Game.P.stats:
 				var v = int(Game.P.stats[k])
@@ -180,6 +182,7 @@ func _lia() -> void:
 					Game.P.save_x = t.x
 					Game.P.save_y = t.y
 					Game.save_game()
+					Audio.ui("ui_learn", -3.0)
 					ui.dialog(_name("lia"), "Dein Speicherpunkt ist jetzt hier in Lumora.", [], func(_k): ui.close_dialog())
 			elif i == 1:
 				_teleport()
@@ -223,6 +226,8 @@ func _sana() -> void:
 			Game.add_buff("ac_blessing", 240, {"str": 3, "int": 3, "dex": 3})
 			Game.add_buff("ac_agiup", 240, {"agi": 5, "move": 25})
 			FX.make(world.fx_layer, "heal", world.player.position)
+			Audio.ui("heal", -2.0)
+			get_tree_timer(0.6, func(): Audio.ui("buff", -3.0))
 			var f = FX.make(world.fx_layer, "buff", world.player.position)
 			f.color = Color(1, 0.95, 0.6)
 			Game.msg.emit("Sana heilt dich und spricht Segen und Tempo.", Color(0.7, 1, 0.8))
@@ -250,3 +255,7 @@ func _tomas() -> void:
 			_tomas()
 		else:
 			ui.close_dialog())
+
+
+func get_tree_timer(t: float, cb: Callable) -> void:
+	world.get_tree().create_timer(t).timeout.connect(cb)

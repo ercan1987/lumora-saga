@@ -20,6 +20,8 @@ func _ready() -> void:
 	size = get_viewport_rect().size
 	theme = load_theme()
 	_build_menu()
+	Audio.music("title", 0.5)
+	Audio.ambience("")
 
 
 func load_theme() -> Theme:
@@ -89,6 +91,7 @@ func _build_menu() -> void:
 	n.text = "Neues Abenteuer"
 	n.custom_minimum_size.y = 42
 	n.pressed.connect(func():
+		Audio.ui("ui_click", -4.0)
 		if Game.has_save():
 			_confirm_new()
 		else:
@@ -230,6 +233,7 @@ func _build_creation() -> void:
 
 
 func _shift(a: String, b: String, d: int) -> void:
+	Audio.ui("ui_click", -6.0, 1.0 + d * 0.08)
 	var na: int = stats[a] + d
 	var nb: int = stats[b] - d
 	if na < 1 or na > 9 or nb < 1 or nb > 9:
@@ -270,6 +274,7 @@ func _draw_hex() -> void:
 
 
 func _begin() -> void:
+	Audio.ui("ui_learn", -2.0)
 	var n = name_edit.text.strip_edges()
 	if n == "":
 		n = "Held"

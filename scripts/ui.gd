@@ -31,10 +31,10 @@ func _ready() -> void:
 	theme = _make_theme()
 	root = Control.new()
 	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	root.size = root.get_viewport_rect().size
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.theme = theme
 	add_child(root)
+	root.size = root.get_viewport_rect().size
 	_build_info()
 	_build_minimap()
 	_build_log()
@@ -108,6 +108,7 @@ func _btn(text: String, cb: Callable, minw: int = 0) -> Button:
 	b.focus_mode = Control.FOCUS_NONE
 	if minw > 0:
 		b.custom_minimum_size.x = minw
+	b.pressed.connect(func(): Audio.ui("ui_click", -6.0))
 	b.pressed.connect(cb)
 	return b
 
@@ -162,7 +163,9 @@ class Win extends PanelContainer:
 			x.text = "×"
 			x.focus_mode = Control.FOCUS_NONE
 			x.custom_minimum_size = Vector2(26, 22)
-			x.pressed.connect(func(): visible = false)
+			x.pressed.connect(func():
+				visible = false
+				Audio.ui("ui_close", -6.0))
 			h.add_child(x)
 		bar.gui_input.connect(_drag)
 		body = VBoxContainer.new()
@@ -199,7 +202,9 @@ func toggle(key: String) -> void:
 	var builders = {"status": _open_status, "inv": _open_inv, "equip": _open_equip, "skills": _open_skills, "menu": _open_menu}
 	if wins.has(key) and wins[key].visible:
 		wins[key].visible = false
+		Audio.ui("ui_close", -6.0)
 		return
+	Audio.ui("ui_open", -6.0)
 	builders[key].call()
 
 
@@ -383,8 +388,11 @@ class HotSlot extends Control:
 				else:
 					if Time.get_ticks_msec() / 1000.0 - press_t > 0.7:
 						Game.P.hotbar[i] = null
+						Audio.ui("ui_close", -8.0)
 						queue_redraw()
 					else:
+						if Game.P.hotbar[i] == null:
+							Audio.ui("hotbar_empty", -6.0)
 						ui.world.use_hotbar(i)
 			accept_event()
 
@@ -551,7 +559,9 @@ func _open_status() -> void:
 		g.add_child(_lbl("%d%s" % [Game.P.stats[k], (" + %d" % bonus) if bonus != 0 else ""]))
 		var cost = Game.stat_cost(int(Game.P.stats[k]))
 		var kk: String = k
-		var b = _btn("+", func(): Game.raise_stat(kk))
+		var b = _btn("+", func():
+			if Game.raise_stat(kk):
+				Audio.ui("ui_learn", -4.0, 0.9 + randf() * 0.2))
 		b.disabled = int(Game.P.spoints) < cost or int(Game.P.stats[k]) >= 99
 		b.custom_minimum_size = Vector2(30, 28)
 		g.add_child(b)
@@ -781,7 +791,9 @@ func _open_skills() -> void:
 		if skill_sel == id:
 			nb.add_theme_stylebox_override("normal", _sb(Color(1, 0.92, 0.65), Color(0.85, 0.6, 0.2), 4, 1, 6))
 		row.add_child(nb)
-		var up = _btn("+", func(): Game.learn(sid))
+		var up = _btn("+", func():
+			Game.learn(sid)
+			Audio.ui("ui_learn", -4.0))
 		up.custom_minimum_size = Vector2(32, 28)
 		up.disabled = not Game.can_learn(id)
 		row.add_child(up)
@@ -824,6 +836,30 @@ func _open_menu() -> void:
 		Game.save_game()
 		Game.msg.emit("Spiel gespeichert.", Color(0.7, 1, 0.7)), 240))
 	w.body.add_child(_btn("Steuerung & Hilfe", func(): _help(), 240))
+	w.body.add_child(_lbl("Klang", 14, Color(0.2, 0.25, 0.55)))
+	for e in [["Gesamt", "master"], ["Musik", "music"], ["Effekte", "sfx"], ["Umgebung", "amb"]]:
+		var row = HBoxContainer.new()
+		var l = _lbl(e[0], 12)
+		l.custom_minimum_size.x = 72
+		row.add_child(l)
+		var sl = HSlider.new()
+		sl.min_value = 0.0
+		sl.max_value = 1.0
+		sl.step = 0.05
+		sl.value = Audio.vol[e[1]]
+		sl.custom_minimum_size = Vector2(160, 24)
+		var key: String = e[1]
+		sl.value_changed.connect(func(v):
+			Audio.set_volume(key, v)
+			if key == "sfx":
+				Audio.ui("ui_click", -4.0))
+		row.add_child(sl)
+		w.body.add_child(row)
+	var mute = CheckBox.new()
+	mute.text = "Ton aus"
+	mute.button_pressed = Audio.muted
+	mute.toggled.connect(func(_on): Audio.toggle_mute())
+	w.body.add_child(mute)
 	w.body.add_child(_btn("Zum Titelbildschirm", func():
 		world._store_pos()
 		Game.save_game()
@@ -959,8 +995,10 @@ func _buy(id: String, n: int) -> void:
 	var cost = Game.buy_price(id) * n
 	if int(Game.P.gold) < cost:
 		Game.msg.emit("Nicht genug Gold.", Color(1, 0.6, 0.4))
+		Audio.ui("ui_error", -4.0)
 		return
 	if Game.add_item(id, n):
+		Audio.ui("ui_coin", -3.0)
 		Game.P.gold = int(Game.P.gold) - cost
 		Game.msg.emit("Gekauft: %s x%d für %s Gold." % [DB.item(id).name, n, _fmt(cost)], Color(0.95, 0.9, 0.6))
 		Game.changed.emit()
@@ -973,6 +1011,7 @@ func _sell(i: int, n: int) -> void:
 	var id: String = Game.P.inv[i].id
 	var g = Game.sell_price(id) * n
 	Game.remove_index(i, n)
+	Audio.ui("ui_coin", -3.0)
 	Game.P.gold = int(Game.P.gold) + g
 	Game.msg.emit("Verkauft: %s x%d für %s Gold." % [DB.item(id).name, n, _fmt(g)], Color(0.95, 0.9, 0.6))
 	Game.changed.emit()
@@ -1036,12 +1075,16 @@ func _refine(en: Dictionary, gold: int) -> void:
 	Game.remove_item("ore", 1)
 	Game.P.gold = int(Game.P.gold) - gold
 	var r = int(e.get("ref", 0))
+	Audio.ui("refine_hammer", -2.0)
+	await get_tree().create_timer(0.7).timeout
 	if randi() % 100 < REFINE_CHANCE[r]:
+		Audio.ui("refine_ok", 0.0)
 		e.ref = r + 1
 		Game.msg.emit("Erfolg! %s" % Game.item_label(e), Color(0.6, 1, 0.6))
 		world.float_text(world.player.position + Vector2(0, -90), "Erfolg!", Color(0.6, 1, 0.6), 1.3)
 	else:
 		Game.msg.emit("Fehlschlag... %s ist zerbrochen." % DB.item(e.id).name, Color(1, 0.4, 0.4))
+		Audio.ui("refine_fail", 0.0)
 		world.float_text(world.player.position + Vector2(0, -90), "Zerbrochen!", Color(1, 0.4, 0.4), 1.3)
 		if en.where == "slot":
 			Game.P.equip[en.key] = null

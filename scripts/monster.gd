@@ -115,6 +115,7 @@ func update(delta: float) -> void:
 		aggro_on = false
 	elif d.aggro and not aggro_on and dist <= 7 and world.has_los(tile(), pl.tile()):
 		aggro_on = true
+		world.mob_snd(self, "attack", -9.0)
 	if aggro_on and not pl.dead:
 		if dist > 14:
 			aggro_on = false

@@ -1,3 +1,4 @@
-.godot/
 *.tmp
+.godot/
 export_credentials.cfg
+tools/audio/
