@@ -1815,7 +1815,7 @@ func _is_riding(n) -> bool:
 
 func _has_falcon(n) -> bool:
 	if n is Player:
-		return Game.P.job == "hunter" and Game.skill_lv("hu_falcon") > 0
+		return Game.P.job in ["hunter", "sniper"] and Game.skill_lv("hu_falcon") > 0
 	if n is RemotePlayer:
 		return int(n.info.get("falcon", 0)) == 1
 	return false

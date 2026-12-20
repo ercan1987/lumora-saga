@@ -3,7 +3,7 @@ extends Node
 var main
 var t := 0.0
 var step := 0
-var jobs := ["swordman", "mage", "archer", "acolyte", "thief", "merchant", "knight", "wizard", "hunter", "priest", "assassin", "blacksmith"]
+var jobs := ["swordman", "mage", "archer", "acolyte", "thief", "merchant", "knight", "wizard", "hunter", "priest", "assassin", "blacksmith", "lordknight", "highwizard", "sniper", "highpriest", "assassincross", "whitesmith"]
 
 
 func _ready() -> void:
@@ -65,7 +65,22 @@ func _process(d: float) -> void:
 				w.finish_cast({"id": sk, "lv": lv, "target": null, "pos": w.player.position})
 			elif tgt and is_instance_valid(tgt) and not tgt.dead:
 				w.finish_cast({"id": sk, "lv": lv, "target": tgt if not s.type in ["aoe_target", "magic_aoe"] else null, "pos": tgt.position})
+		w.player.refresh_look()
 		print("SKILLJOB ", j, " ok maxhp=", Game.D.maxhp, " atk=", Game.D.atk, " matk=", Game.D.matk_max)
+	elif step == 2 + jobs.size():
+		# Wiedergeburt-Ablauf
+		Game.P.job = "knight"
+		Game.P.blv = 99
+		Game.P.jlv = 50
+		print("REBIRTH can=", Game.can_rebirth())
+		w.dialogs.world = w
+		w.dialogs.ui = w.ui
+		w.dialogs._do_rebirth()
+		print("REBIRTH job=", Game.P.job, " sp=", Game.P.spoints, " reborn=", Game.P.reborn, " nexts=", w.dialogs._nexts())
+		Game.change_job(w.dialogs._nexts()[0])
+		print("REBIRTH first=", Game.P.job, " nexts=", w.dialogs._nexts())
+		Game.change_job(w.dialogs._nexts()[0])
+		print("REBIRTH trans=", Game.P.job, " tabs=", w.ui._skill_jobs(), " jobmax=", Game.job().job_max)
 	else:
 		print("SKILLTEST DONE")
 		get_tree().quit()

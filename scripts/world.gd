@@ -646,6 +646,10 @@ func _skill_ok(id: String, lv: int) -> bool:
 		Game.msg.emit("%s benötigt: %s" % [s.name, DB.WEAPON_NAMES[s.need[0]]], Color(1, 0.6, 0.5))
 		Audio.ui("ui_error", -4.0)
 		return false
+	if s.get("need_cart", false) and not bool(Game.P.get("has_cart", false)):
+		Game.msg.emit("%s braucht einen Handwagen." % s.name, Color(1, 0.6, 0.5))
+		Audio.ui("ui_error", -4.0)
+		return false
 	if s.has("gold") and int(Game.P.gold) < int(DB.skill_val(s.gold, lv)):
 		Game.msg.emit("Nicht genug Gold.", Color(1, 0.8, 0.4))
 		return false
@@ -821,7 +825,7 @@ func _skill_magic_single(id: String, lv: int, m) -> void:
 	for i in hits:
 		var dmg = magic_damage(m, mod, elem)
 		if s.get("falcon", false):
-			dmg = falcon_damage(m)
+			dmg = int(falcon_damage(m) * (DB.skill_val(s.falcon_mult, lv) if s.has("falcon_mult") else 1.0))
 		if s.has("undead_bonus") and m.d.el == 9:
 			dmg = int(dmg * (1.0 + s.undead_bonus * lv / 100.0))
 		if s.has("evil_bonus") and m.d.race in ["untot", "daemon"]:
@@ -1052,7 +1056,7 @@ func phys_damage(m, mod: float = 100.0, elem: int = -1, flat: int = 0, hit_bonus
 		dmg += 4 * Game.skill_lv("hu_beast")
 	dmg *= mod / 100.0
 	dmg *= 1.0 + D.race_dmg.get(md.race, 0) / 100.0
-	var e: int = D.welem if elem < 0 else elem
+	var e: int = clamp(D.welem if elem < 0 else elem, 0, 9)
 	dmg *= DB.ELEMENT_TABLE[e][md.el] / 100.0
 	if crit:
 		dmg *= 1.4

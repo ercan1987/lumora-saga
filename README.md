@@ -6,8 +6,8 @@ mit eigenen Namen, eigener Welt und eigener Pixelgrafik.
 ## Features
 - Charaktererstellung mit Stat-Paaren (STR/INT, AGI/LUK, VIT/DEX) und Hexagon-Anzeige
 - 6 Stats, Base-Level 99, Job-Level, Statuspunkt-Kosten steigen mit dem Wert
-- Novize → 6 erste Berufe → 6 zweite Berufe (Jobwechsel bei Jobmeisterin Elva)
-- 47 Skills (Passiv, Nahkampf, Fernkampf, Bolts, Flächenzauber, Heilung, Buffs, Stehlen)
+- Novize → 6 erste Berufe → 6 zweite Berufe → Wiedergeburt → 6 transzendente Berufe (bei Jobmeisterin Elva)
+- über 110 Skills (Passiv, Nahkampf, Fernkampf, Bolts, Flächenzauber, Heilung, Buffs, Stehlen)
 - Kampf: HIT/FLEE, Krit, perfektes Ausweichen, ASPD, Element- und Größentabellen, DEF/MDEF, Statuseffekte
 - 18 Monster inkl. MVP-Boss, Drops, Karten mit Effekten, Verfeinern (+1 bis +10, Bruchgefahr)
 - Stadt mit Händlerin, Schmied, Reisedienst (Speichern/Teleport), Heilerin, Wache
@@ -15,6 +15,8 @@ mit eigenen Namen, eigener Welt und eigener Pixelgrafik.
 - **Haustiere** wie in RO: 9 zähmbare Monster, Zähmungsköder (Chance steigt bei wenig HP), Eier, Hunger & Treue, Lieblingsfutter, Treue-Bonus, Kunststück, Umbenennen (Fenster: J)
 - **Handel** zwischen Spielern (Angebot, OK-Sperre, Bestätigung, Gold), **Händler-Handwagen** (100 Plätze, bei Lia mieten, folgt sichtbar) und **Verkaufsstand** mit Ladenschild
 - Sichtbare Kopfbedeckungen, Umhänge und Schilde
+- **Wiedergeburt** bei Base 99 / Job 50 (100 Statuspunkte, +25% HP/SP) und 6 **transzendente Berufe** (Lordritter, Hochzauberer, Scharfschütze, Hohepriester, Assassinenkreuz, Weißschmied, Job-Level 70)
+- **Kopfgeld-Aufträge** bei Wache Tomas (Jagen/Sammeln, Auftragsbuch L, Tracker), **Peco-Reiten** für Ritter, sichtbarer **Jägerfalke**, **Duelle** zwischen Spielern
 - Speichern im Browser (automatisch) + Cloud-Speicherstand, Konto-Code für andere Geräte
 - **Online-Mehrspieler** (Supabase Realtime): andere Spieler sehen, gemeinsame Monster (Karten-Host), Chat (Lokal/Gruppe/Gilde/Alle/Flüstern),
   Gruppen mit EXP-Teilung, Gilden, Online-Liste, Rangliste

@@ -66,7 +66,7 @@ func my_pres() -> Dictionary:
 		"shop": str(world.trade.vend.get("title", "")) if world.trade else "",
 		"cart": 1 if bool(P.get("has_cart", false)) else 0,
 		"ride": 1 if Game.riding() else 0,
-		"falcon": 1 if (P.job == "hunter" and Game.skill_lv("hu_falcon") > 0) else 0,
+		"falcon": 1 if (P.job in ["hunter", "sniper"] and Game.skill_lv("hu_falcon") > 0) else 0,
 		"map": world.map_id, "party": str(P.get("party_id", "")), "guild": str(P.get("guild_id", "")),
 		"gname": str(P.get("guild_name", "")), "move": Game.D.get("move", 150.0)}
 

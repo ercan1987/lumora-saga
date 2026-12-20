@@ -289,6 +289,19 @@ BG = {"passive": (90, 96, 120), "melee": (150, 70, 52), "ranged": (110, 120, 60)
 ELEM = {1: (60, 110, 170), 2: (130, 100, 60), 3: (160, 60, 40), 4: (140, 120, 40), 6: (170, 150, 90), 7: (60, 40, 80), 8: (90, 70, 140)}
 
 MOTIF = {
+    "lk_berserk": lambda i: (flame(i, 16, 17, 1.1, ((150, 20, 20), (230, 60, 40), (255, 180, 120))), sword(i, -45)),
+    "lk_spiral": lambda i: (wave(i, (230, 230, 255)), spear(i)), "lk_parry": lambda i: (sword(i, -45, STEEL, True), shield(i, (200, 200, 230))),
+    "lk_concentrate": lambda i: (spear(i), star(i)),
+    "hw_mystic": lambda i: (book(i, (160, 60, 200)), star(i, (230, 180, 255))), "hw_gravity": lambda i: (ring(i, (90, 70, 150)), ring(i, (160, 140, 220))),
+    "hw_vulcan": lambda i: (ghost(i), flame(i, 22, 10, 0.5, ((90, 60, 160), (160, 120, 230), (230, 210, 255)))), "hw_soul": lambda i: (drop(i, (140, 110, 230)),),
+    "sn_falcon": lambda i: (hawk(i), star(i, (255, 250, 200))), "sn_sight": lambda i: (eye(i, (120, 220, 255)),),
+    "sn_windwalk": lambda i: (boot(i), wave(i, (200, 240, 220))), "sn_sharpshoot": lambda i: (arrows(i, 1), star(i, (255, 230, 150))),
+    "hp_assumptio": lambda i: (shield(i, (250, 240, 200)), wing(i)), "hp_meditatio": lambda i: (book(i, (230, 220, 160)), drop(i, (140, 190, 255))),
+    "hp_judex": lambda i: (cross(i, (255, 250, 210)), sun(i)), "hp_basilica": lambda i: (ring(i, (250, 230, 150)), cross(i, (255, 255, 230))),
+    "ax_edp": lambda i: (katar(i), drop(i, (120, 230, 80))), "ax_meteor": lambda i: (meteor(i), katar(i)),
+    "ax_soulbreaker": lambda i: (ghost(i, (230, 120, 140)), katar(i)), "ax_advkatar": lambda i: (katar(i), arrow_up(i, (230, 90, 90))),
+    "ws_cartboost": lambda i: (cart(i), arrow_up(i)), "ws_meltdown": lambda i: (hammer(i), flame(i, 22, 10, 0.55)),
+    "ws_cartterm": lambda i: (cart(i), star(i, (255, 200, 90))), "ws_masterforge": lambda i: (hammer(i), star(i, (255, 255, 220))),
     "sw_endure": lambda i: (shield(i, (200, 170, 120)),), "sw_hpup": lambda i: (heart(i), arrow_up(i, (120, 230, 120))),
     "sw_provoke": lambda i: (fist(i), flame(i, 22, 9, 0.45)),
     "mg_thunder": lambda i: (rain(i), lightning(i)), "mg_firewall": lambda i: (flame(i, 9, 18, 0.6), flame(i, 16, 16, 0.7), flame(i, 23, 18, 0.6)),

@@ -43,13 +43,25 @@ func _elva() -> void:
 		else:
 			text = "Ab Job-Level 40 kannst du deinen zweiten Beruf wählen. Du bist auf Job-Level %d." % Game.P.jlv
 			opts = ["Erzähl mir von den Berufen", "Status & Skills zurücksetzen", "Tschüss"]
+	elif j.tier == 2 and Game.can_rebirth():
+		text = "Du hast den Gipfel erreicht, %s – Basis-Level 99 und Job-Level 50. Wie die Legenden von Valhalla kannst du wiedergeboren werden: Du beginnst neu als Novize, aber stärker (100 Statuspunkte, +25%% HP und SP) und kannst danach zum %s aufsteigen." % [j.name, DB.JOBS[DB.TRANS[Game.P.job]].name]
+		opts = ["Wiedergeburt", "Status & Skills zurücksetzen", "Tschüss"]
+	elif j.tier == 2:
+		text = "Ein wahrer %s! Mit Basis-Level 99 und Job-Level 50 kannst du bei mir wiedergeboren werden und ein transzendenter Held werden." % j.name
+		opts = ["Status & Skills zurücksetzen", "Tschüss"]
 	else:
-		text = "Ein wahrer %s! Die Kristallhöhle im Osten der Wüste birgt einen uralten Wyrm. Bist du stark genug?" % j.name
+		text = "Ein transzendenter %s! Die Kristallhöhle im Osten der Wüste birgt einen uralten Wyrm. Bist du stark genug?" % j.name
 		opts = ["Status & Skills zurücksetzen", "Tschüss"]
 	ui.dialog(n, text, opts, func(i):
 		var o: String = opts[i] if i >= 0 else "Tschüss"
 		if o == "Jobwechsel":
 			_job_menu()
+		elif o == "Wiedergeburt":
+			ui.dialog(n, "Bist du sicher? Du verlierst Level, Statuswerte und Skills und beginnst als Novize neu. Deine Ausrüstung und dein Gold behältst du.", ["Ja, wiedergeboren werden!", "Lieber nicht"], func(k):
+				if k == 0:
+					_do_rebirth()
+				else:
+					ui.close_dialog())
 		elif o == "Erzähl mir von den Berufen":
 			_job_info(0)
 		elif o == "Status & Skills zurücksetzen":
@@ -58,8 +70,33 @@ func _elva() -> void:
 			ui.close_dialog())
 
 
-func _job_menu() -> void:
+func _do_rebirth() -> void:
+	Game.rebirth()
+	world.player.refresh_look()
+	Audio.jingle("mvp")
+	var f = FX.make(world.fx_layer, "levelup", world.player.position)
+	f.life = 2.0
+	world.float_text(Vector3(world.player.position.x, world.player.position.y, 95), "Wiedergeburt!", Color(1, 0.95, 0.6), 1.8)
+	Game.msg.emit("Du wurdest wiedergeboren! Verteile deine 100 Statuspunkte (C).", Color(1, 0.9, 0.5))
+	world.mp.announce("%s wurde wiedergeboren!" % Game.P.name)
+	Game.save_game()
+	ui.dialog(_name("elva"), "Willkommen zurück im Leben, %s. Dein Weg führt dich wieder über %s – und am Ende zum %s." % [Game.P.name, DB.JOBS[Game._first_job_of(Game.P.prev_job)].name, DB.JOBS[DB.TRANS[Game.P.prev_job]].name], [], func(_k): ui.close_dialog())
+
+
+func _nexts() -> Array:
+	## Nach der Wiedergeburt: derselbe Weg, aber als 2. Beruf die transzendente Klasse.
 	var nexts: Array = Game.job().next
+	if bool(Game.P.get("reborn", false)) and DB.JOBS.has(str(Game.P.get("prev_job", ""))):
+		var prev: String = Game.P.prev_job
+		if Game.P.job == "novice":
+			return [Game._first_job_of(prev)]
+		if int(Game.job().tier) == 1:
+			return [DB.TRANS[prev]]
+	return nexts
+
+
+func _job_menu() -> void:
+	var nexts: Array = _nexts()
 	var opts: Array = []
 	for k in nexts:
 		opts.append(DB.JOBS[k].name)

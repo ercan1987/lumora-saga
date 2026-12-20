@@ -96,7 +96,10 @@ func weapon_type() -> String:
 
 func _add_fx(t: Dictionary, fx: Dictionary) -> void:
 	for k in fx:
-		if fx[k] is float or fx[k] is int:
+		if k == "welem":
+			# Waffenelement wird nicht addiert – der zuletzt aktive Effekt gilt
+			t[k] = int(fx[k])
+		elif fx[k] is float or fx[k] is int:
 			t[k] = t.get(k, 0) + fx[k]
 
 
@@ -165,9 +168,10 @@ func calc() -> void:
 	var j = job()
 	# HP / SP
 	var hpb = 35.0 + blv * j.hp[0] + j.hp[1] * blv * (blv + 1) / 2.0
-	D["maxhp"] = int((hpb * (1.0 + s.vit / 100.0) + bonus.get("hp", 0)) * (1.0 + bonus.get("hp_pct", 0) / 100.0))
+	var rb: float = 1.25 if bool(P.get("reborn", false)) else 1.0
+	D["maxhp"] = int((hpb * rb * (1.0 + s.vit / 100.0) + bonus.get("hp", 0)) * (1.0 + bonus.get("hp_pct", 0) / 100.0))
 	var spb = 10.0 + blv * j.sp
-	D["maxsp"] = int((spb * (1.0 + s.int / 100.0) + bonus.get("sp", 0)) * (1.0 + bonus.get("sp_pct", 0) / 100.0))
+	D["maxsp"] = int((spb * rb * (1.0 + s.int / 100.0) + bonus.get("sp", 0)) * (1.0 + bonus.get("sp_pct", 0) / 100.0))
 	# Waffe
 	var wt = weapon_type()
 	D["wtype"] = wt
@@ -252,6 +256,37 @@ func calc() -> void:
 	D["bonus_atk_buff"] = bonus.get("atk", 0)
 	P.hp = min(int(P.hp), D.maxhp)
 	P.sp = min(int(P.sp), D.maxsp)
+	changed.emit()
+
+
+func can_rebirth() -> bool:
+	return int(job().tier) == 2 and int(P.blv) >= 99 and int(P.jlv) >= 50 and not bool(P.get("reborn", false))
+
+
+func rebirth() -> void:
+	## Wiedergeburt wie in RO: zurück zum Novizen, aber mit 100 Statuspunkten und +25% HP/SP.
+	P.prev_job = P.job
+	P.reborn = true
+	for slot in DB.EQUIP_SLOTS:
+		if P.equip.get(slot) != null:
+			unequip(slot)
+	P.job = "novice"
+	P.blv = 1
+	P.jlv = 1
+	P.bexp = 0
+	P.jexp = 0
+	for k in P.stats:
+		P.stats[k] = 1
+	P.spoints = 100
+	P.skills = {"nv_firstaid": 1}
+	P.skpoints = 0
+	P.riding = false
+	P.hotbar = [null, null, null, null, null, null, null, null, null]
+	P.hotbar[0] = {"t": "item", "id": "pot_red"}
+	P.hotbar[1] = {"t": "skill", "id": "nv_firstaid"}
+	calc()
+	P.hp = D.maxhp
+	P.sp = D.maxsp
 	changed.emit()
 
 
@@ -363,6 +398,9 @@ func skill_list() -> Array:
 		chain.append(_first_job_of(j))
 	if DB.JOBS[j].tier == 2:
 		chain.append(j)
+	if DB.JOBS[j].tier == 3:
+		chain.append(DB.JOBS[j].base)
+		chain.append(j)
 	for jj in chain:
 		for sk in DB.JOBS[jj].skills:
 			if not out.has(sk):
@@ -371,6 +409,8 @@ func skill_list() -> Array:
 
 
 func _first_job_of(j: String) -> String:
+	if DB.JOBS[j].tier == 3:
+		j = DB.JOBS[j].base
 	if DB.JOBS[j].tier == 1:
 		return j
 	for k in DB.JOBS:

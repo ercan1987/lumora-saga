@@ -20,6 +20,8 @@ const CLOTH := {
 	"knight": Color(0.75, 0.8, 0.92), "wizard": Color(0.32, 0.38, 0.85), "hunter": Color(0.42, 0.7, 0.4),
 	"priest": Color(1.0, 0.98, 0.95), "assassin": Color(0.5, 0.34, 0.6), "blacksmith": Color(0.8, 0.52, 0.36),
 	"npc_elder": Color(0.7, 0.36, 0.3), "npc_shop": Color(0.38, 0.75, 0.75), "npc_smith": Color(0.6, 0.45, 0.34),
+	"lordknight": Color(0.95, 0.82, 0.5), "highwizard": Color(0.5, 0.22, 0.58), "sniper": Color(0.28, 0.5, 0.36),
+	"highpriest": Color(1.0, 0.9, 0.66), "assassincross": Color(0.72, 0.2, 0.26), "whitesmith": Color(0.96, 0.96, 1.0),
 	"npc_guide": Color(0.95, 0.45, 0.62), "npc_guard": Color(0.72, 0.75, 0.85), "npc_healer": Color(0.95, 0.97, 1.0),
 }
 ## Standardwaffen für NPCs
@@ -98,14 +100,17 @@ func _render(key: String, job: String, hair: Color, weapon: String, equip: Array
 	var bfoot: int = int(meta.get("foot_y", 97))
 	var ox = CX - bw / 2
 	var oy = FOOT - bfoot
-	var layers = [[_layer_path(job, ""), Color.WHITE]]
-	var cc = CLOTH.get(job)
+	# Transzendente Berufe tragen das Kostüm ihres Grundberufs in eigenen Farben
+	var cj: String = job
+	var look: String = str(DB.JOBS.get(job, {}).get("base", job))
+	var layers = [[_layer_path(look, ""), Color.WHITE]]
+	var cc = CLOTH.get(cj)
 	if cc != null:
-		layers.append([_layer_path(job, "_cloth"), cc])
+		layers.append([_layer_path(look, "_cloth"), cc])
 	else:
-		layers.append([_layer_path(job, "_cloth"), Color(0.7, 0.6, 0.44)])
-	layers.append([_layer_path(job, "_hair"), hair])
-	var cos = "res://assets/chars_hd/costume_%s.png" % job
+		layers.append([_layer_path(look, "_cloth"), Color(0.7, 0.6, 0.44)])
+	layers.append([_layer_path(look, "_hair"), hair])
+	var cos = "res://assets/chars_hd/costume_%s.png" % look
 	if ResourceLoader.exists(cos):
 		layers.append([cos, Color.WHITE])
 	var head = ""
@@ -117,8 +122,8 @@ func _render(key: String, job: String, hair: Color, weapon: String, equip: Array
 	# Kopfbedeckung ersetzt den Berufshut
 	if head != "":
 		layers.append([head, Color.WHITE])
-	elif ResourceLoader.exists("res://assets/chars_hd/costume_%s_hat.png" % job):
-		layers.append(["res://assets/chars_hd/costume_%s_hat.png" % job, Color.WHITE])
+	elif ResourceLoader.exists("res://assets/chars_hd/costume_%s_hat.png" % look):
+		layers.append(["res://assets/chars_hd/costume_%s_hat.png" % look, Color.WHITE])
 	for e in equip:
 		if str(e).begins_with("sh_") and _eq_path(e) != "":
 			layers.append([_eq_path(e), Color.WHITE])

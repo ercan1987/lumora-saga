@@ -108,7 +108,40 @@ var JOBS = {
 		"skills": ["bs_weaponry", "bs_hammer", "bs_adrenaline", "bs_overthrust", "bs_skin", "bs_maxpower", "bs_perfect", "bs_greed", "bs_hilt"],
 		"bonus": [0, 4, 2, 5, 0, 2, 4, 1, 0, 5, 2, 4], "next": [],
 		"desc": "Waffenexperte mit mächtigen Buffs."},
+	# Transzendente Berufe (nach der Wiedergeburt, wie die Rebirth-Klassen in RO)
+	"lordknight": {"name": "Lordritter", "tier": 3, "base": "knight", "job_max": 70, "hp": [5, 1.6], "sp": 3.5, "aspd": 157,
+		"weapons": ["dagger", "sword", "2hsword", "spear", "mace", "axe"],
+		"skills": ["lk_berserk", "lk_spiral", "lk_parry", "lk_concentrate"],
+		"bonus": [0, 2, 0, 4, 1, 0, 2, 5, 0, 4, 2, 0, 1, 0, 3, 5], "next": [],
+		"desc": "Legendärer Ritter: Raserei, Spiralstich und Parade."},
+	"highwizard": {"name": "Hochzauberer", "tier": 3, "base": "wizard", "job_max": 70, "hp": [5, 0.5], "sp": 10.5, "aspd": 144,
+		"weapons": ["dagger", "rod"],
+		"skills": ["hw_mystic", "hw_gravity", "hw_vulcan", "hw_soul"],
+		"bonus": [3, 4, 3, 4, 1, 3, 4, 2, 3, 4, 1, 3, 3, 4, 3, 4],  "next": [],
+		"desc": "Meister der arkanen Kräfte: Schwerefeld und Geistervulkan."},
+	"sniper": {"name": "Scharfschütze", "tier": 3, "base": "hunter", "job_max": 70, "hp": [5, 0.85], "sp": 4.5, "aspd": 154,
+		"weapons": ["dagger", "bow"],
+		"skills": ["sn_falcon", "sn_sight", "sn_windwalk", "sn_sharpshoot"],
+		"bonus": [4, 1, 4, 5, 4, 1, 3, 4, 0, 4, 1, 3, 4, 1, 4, 5], "next": [],
+		"desc": "Unfehlbarer Schütze mit Falkensturm und Durchschuss."},
+	"highpriest": {"name": "Hohepriester", "tier": 3, "base": "priest", "job_max": 70, "hp": [5, 0.85], "sp": 9.0, "aspd": 149,
+		"weapons": ["mace", "rod"],
+		"skills": ["hp_assumptio", "hp_meditatio", "hp_judex", "hp_basilica"],
+		"bonus": [3, 4, 5, 2, 3, 4, 1, 5, 3, 2, 4, 0, 3, 4, 5, 2], "next": [],
+		"desc": "Heiliger Schutzherr: Assumptio und Lichturteil."},
+	"assassincross": {"name": "Assassinenkreuz", "tier": 3, "base": "assassin", "job_max": 70, "hp": [5, 1.25], "sp": 4.5, "aspd": 162,
+		"weapons": ["dagger", "katar", "sword"],
+		"skills": ["ax_edp", "ax_meteor", "ax_soulbreaker", "ax_advkatar"],
+		"bonus": [1, 0, 4, 1, 5, 0, 1, 4, 0, 1, 5, 2, 1, 0, 4, 1], "next": [],
+		"desc": "Schatten des Todes: Tödliches Gift und Meteorschlag."},
+	"whitesmith": {"name": "Weißschmied", "tier": 3, "base": "blacksmith", "job_max": 70, "hp": [5, 1.0], "sp": 4.5, "aspd": 152,
+		"weapons": ["dagger", "sword", "mace", "axe"],
+		"skills": ["ws_cartboost", "ws_meltdown", "ws_cartterm", "ws_masterforge"],
+		"bonus": [0, 4, 2, 5, 0, 2, 4, 1, 0, 5, 2, 4, 0, 4, 2, 5], "next": [],
+		"desc": "Großmeister der Schmiede: Karrenschlag und Schmelze."},
 }
+const TRANS := {"knight": "lordknight", "wizard": "highwizard", "hunter": "sniper", "priest": "highpriest",
+	"assassin": "assassincross", "blacksmith": "whitesmith"}
 
 # ---------------------------------------------------------------- Skills
 # Typen: passive, melee, ranged, bolt, magic, aoe_self, aoe_target, magic_aoe, heal, buff, special
@@ -352,6 +385,62 @@ var SKILLS = {
 		"desc": "Hebt alle Gegenstände im Umkreis von 2 Feldern auf einmal auf."},
 	"bs_hilt": {"name": "Feste Bindung", "max": 1, "type": "passive", "passive": {"atk": [4, 0]},
 		"desc": "Fester Griff: ATK +4."},
+	# Lordritter
+	"lk_berserk": {"name": "Raserei", "max": 1, "type": "buff", "sp": [200, 0], "dur": [60, 0],
+		"buff": {"aspd": [30, 0], "dmg": [100, 0], "flee": [-30, 0], "def": [-20, 0]}, "desc": "Doppelter Schaden, +30% Angriffstempo – aber weniger DEF und FLEE."},
+	"lk_spiral": {"name": "Spiralstich", "max": 5, "type": "melee", "mod": [200, 100], "hits": 5, "split": 5, "sp": [18, 2],
+		"need": ["spear"], "range": 3, "desc": "Fünffacher Spiralstoß mit dem Speer (300–700% insgesamt)."},
+	"lk_parry": {"name": "Parade", "max": 10, "type": "buff", "sp": [50, 0], "dur": [15, 5],
+		"buff": {"flee": [10, 5], "def": [5, 1]}, "need": ["2hsword"], "desc": "Parieren mit dem Zweihänder: FLEE +15–60, DEF +6–15."},
+	"lk_concentrate": {"name": "Lanzenkonzentration", "max": 5, "type": "buff", "sp": [14, 4], "dur": [30, 15],
+		"buff": {"atk": [0, 15], "hit": [0, 5]}, "req": {"lk_spiral": 1}, "desc": "ATK +15 und HIT +5 pro Lv."},
+	# Hochzauberer
+	"hw_mystic": {"name": "Mystische Verstärkung", "max": 10, "type": "buff", "sp": [18, 4], "dur": [20, 0],
+		"buff": {"matk_pct": [0, 5], "int": [0, 1]}, "desc": "MATK +5% und INT +1 pro Lv."},
+	"hw_gravity": {"name": "Schwerefeld", "max": 5, "type": "magic_aoe", "element": 0, "mod": [100, 30], "hits": [3, 1],
+		"sp": [30, 10], "cast": [5.0, 0], "delay": [2.0, 0], "range": 9, "radius": 2, "status": "stun", "chance": [10, 5],
+		"desc": "Schwerkraftfeld (neutral), mehrere Treffer, kann betäuben."},
+	"hw_vulcan": {"name": "Geistervulkan", "max": 5, "type": "magic_aoe", "element": 8, "mod": [100, 25], "hits": [0, 1],
+		"sp": [10, 10], "cast": [1.0, 0], "delay": [1.0, 0], "range": 9, "radius": 1, "desc": "Geist-Explosionen, 1 Treffer pro Lv."},
+	"hw_soul": {"name": "Seelenspeicher", "max": 10, "type": "passive", "passive": {"sp_pct": [0, 2], "spregen": [0, 1]},
+		"desc": "Max. SP +2% und SP-Regeneration +1 pro Lv."},
+	# Scharfschütze
+	"sn_falcon": {"name": "Falkensturm", "max": 5, "type": "magic", "element": 0, "falcon": true, "falcon_mult": [1.5, 0.5],
+		"hits": 1, "sp": [30, 4], "delay": [2.0, 0], "range": 9, "desc": "Mächtiger Sturzflug des Falken (200–400% Falkenschaden)."},
+	"sn_sight": {"name": "Weitsicht", "max": 10, "type": "buff", "sp": [20, 2], "dur": [30, 0],
+		"buff": {"crit": [0, 2], "hit": [0, 3], "atk": [0, 4]}, "desc": "Krit +2, HIT +3 und ATK +4 pro Lv."},
+	"sn_windwalk": {"name": "Windläufer", "max": 10, "type": "buff", "sp": [44, 2], "dur": [130, 20],
+		"buff": {"flee": [0, 1], "move": [0, 4]}, "desc": "Leichtfüßig: Tempo +4% und FLEE +1 pro Lv."},
+	"sn_sharpshoot": {"name": "Durchschuss", "max": 5, "type": "aoe_target", "mod": [250, 50], "sp": [18, 2], "radius": 1,
+		"cast": [2.0, 0], "need": ["bow"], "crit_bonus": 30, "ranged": true, "req": {"sn_sight": 1},
+		"desc": "Pfeil durchbohrt alles (300–500%), +30% kritisch."},
+	# Hohepriester
+	"hp_assumptio": {"name": "Assumptio", "max": 5, "type": "buff", "sp": [20, 10], "dur": [20, 20],
+		"buff": {"def": [0, 8], "mdef": [0, 8]}, "desc": "Göttlicher Schild: DEF und MDEF +8 pro Lv."},
+	"hp_meditatio": {"name": "Meditation", "max": 10, "type": "passive", "passive": {"sp_pct": [0, 1], "spregen": [0, 3]},
+		"desc": "SP-Regeneration +3 und Max. SP +1% pro Lv."},
+	"hp_judex": {"name": "Lichturteil", "max": 10, "type": "magic_aoe", "element": 6, "mod": [140, 20], "sp": [12, 2],
+		"cast": [0.8, 0], "delay": [1.0, 0], "range": 9, "radius": 1, "evil_bonus": 50, "desc": "Heiliges Kreuz (160–340%) auf das Ziel."},
+	"hp_basilica": {"name": "Basilika", "max": 5, "type": "buff", "sp": [80, 0], "dur": [20, 0],
+		"buff": {"regen": [0, 40], "def": [10, 2]}, "req": {"hp_assumptio": 3}, "desc": "Heiliger Bezirk: heilt jede Sekunde und schützt."},
+	# Assassinenkreuz
+	"ax_edp": {"name": "Tödliches Gift", "max": 5, "type": "buff", "sp": [60, 10], "dur": [30, 10],
+		"buff": {"dmg": [50, 25], "welem": [5, 0]}, "desc": "Gift auf der Klinge: Schaden +75–175%."},
+	"ax_meteor": {"name": "Meteorschlag", "max": 10, "type": "aoe_self", "mod": [100, 40], "sp": [10, 2], "radius": 2,
+		"status": "stun", "chance": [10, 3], "delay": [0.6, 0], "desc": "Sprung mitten in die Gegner (140–500%), kann betäuben."},
+	"ax_soulbreaker": {"name": "Seelenbrecher", "max": 10, "type": "aoe_target", "mod": [150, 50], "sp": [20, 0],
+		"radius": 0, "range": 4, "delay": [0.8, 0], "desc": "Angriff auf Distanz aus Klinge und Seele (200–650%)."},
+	"ax_advkatar": {"name": "Katarvollendung", "max": 5, "type": "passive", "passive": {"dmg": [0, 4], "weapon": ["katar"]},
+		"desc": "Schaden mit Katar +4% pro Lv."},
+	# Weißschmied
+	"ws_cartboost": {"name": "Karrenschub", "max": 1, "type": "buff", "sp": [20, 0], "dur": [60, 0],
+		"buff": {"move": [40, 0]}, "desc": "Mit dem Handwagen rasant unterwegs: Tempo +40%."},
+	"ws_meltdown": {"name": "Schmelze", "max": 10, "type": "buff", "sp": [50, 5], "dur": [15, 5],
+		"buff": {"atk": [0, 10], "dmg": [0, 2]}, "desc": "Glühende Waffe: ATK +10 und Schaden +2% pro Lv."},
+	"ws_cartterm": {"name": "Karrenschlag", "max": 10, "type": "melee", "mod": [150, 80], "sp": [15, 0], "gold": [0, 80],
+		"need_cart": true, "push": true, "desc": "Rammt das Ziel mit dem Handwagen (230–950%). Kostet Gold, braucht Handwagen."},
+	"ws_masterforge": {"name": "Meisterschmiede", "max": 5, "type": "passive", "passive": {"atk": [0, 6], "hit": [0, 2]},
+		"desc": "ATK +6 und HIT +2 pro Lv."},
 }
 
 # ---------------------------------------------------------------- Items
@@ -633,7 +722,8 @@ func job_need(jl: int, tier: int) -> int:
 	match tier:
 		1: eq = 8.0 + jl * 0.9
 		2: eq = 50.0 + jl * 0.9
-	return int(mob_exp(eq) * (3.0 + eq * 0.8) * (1.0 if tier < 2 else 1.25))
+		3: eq = 55.0 + jl * 0.9
+	return int(mob_exp(eq) * (3.0 + eq * 0.8) * (1.0 if tier < 2 else (1.25 if tier == 2 else 1.6)))
 
 
 func skill_val(arr, lv: int) -> float:
