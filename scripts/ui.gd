@@ -108,10 +108,30 @@ func _sb(bg: Color, border: Color, radius: int = 4, bw: int = 1, pad: int = 6) -
 	return s
 
 
+static var _tsb_cache := {}
+
+
+static func tex_sb(name: String, margin: float, cl: float = 10, ct: float = 8) -> StyleBoxTexture:
+	## Verzierte 9-Slice-Rahmen aus assets/ui (gen_ui_frames.py)
+	var key := "%s|%s|%s|%s" % [name, margin, cl, ct]
+	if _tsb_cache.has(key):
+		return _tsb_cache[key]
+	var sb = StyleBoxTexture.new()
+	sb.texture = load("res://assets/ui/%s.png" % name)
+	sb.set_texture_margin_all(margin)
+	sb.content_margin_left = cl
+	sb.content_margin_right = cl
+	sb.content_margin_top = ct
+	sb.content_margin_bottom = ct
+	_tsb_cache[key] = sb
+	return sb
+
+
 func _make_theme() -> Theme:
 	var t = Theme.new()
+	t.default_font = load("res://assets/fonts/Nunito-Bold.ttf")
 	t.default_font_size = 13
-	var panel = _sb(Color(0.93, 0.95, 0.99, 1.0), Color(0.35, 0.45, 0.7), 6, 2, 10)
+	var panel = tex_sb("frame", 18, 14, 12)
 	t.set_stylebox("panel", "PanelContainer", panel)
 	t.set_stylebox("panel", "Panel", panel)
 	var bn = StyleBoxFlat.new()
@@ -134,10 +154,10 @@ func _make_theme() -> Theme:
 	var bd = bn.duplicate()
 	bd.bg_color = Color(0.1, 0.11, 0.17, 0.6)
 	bd.border_color = Color(0.3, 0.32, 0.4, 0.4)
-	t.set_stylebox("normal", "Button", bn)
-	t.set_stylebox("hover", "Button", bh)
-	t.set_stylebox("pressed", "Button", bp)
-	t.set_stylebox("disabled", "Button", bd)
+	t.set_stylebox("normal", "Button", tex_sb("btn", 10, 10, 5))
+	t.set_stylebox("hover", "Button", tex_sb("btn_hover", 10, 10, 5))
+	t.set_stylebox("pressed", "Button", tex_sb("btn_pressed", 10, 10, 5))
+	t.set_stylebox("disabled", "Button", tex_sb("btn_disabled", 10, 10, 5))
 	t.set_stylebox("focus", "Button", StyleBoxEmpty.new())
 	t.set_color("font_color", "Button", Color(0.93, 0.95, 1.0))
 	t.set_color("font_hover_color", "Button", Color(1.0, 0.93, 0.7))
@@ -203,16 +223,7 @@ func _make_theme() -> Theme:
 	ss.content_margin_left = 4
 	ss.content_margin_right = 4
 	t.set_stylebox("scroll", "VScrollBar", ss)
-	var ps = StyleBoxFlat.new()
-	ps.bg_color = Color(0.05, 0.07, 0.15, 0.96)
-	ps.border_color = UI_GOLD
-	ps.set_border_width_all(1)
-	ps.set_corner_radius_all(8)
-	ps.content_margin_left = 10
-	ps.content_margin_right = 10
-	ps.content_margin_top = 6
-	ps.content_margin_bottom = 6
-	t.set_stylebox("panel", "TooltipPanel", ps)
+	t.set_stylebox("panel", "TooltipPanel", tex_sb("frame_small", 9, 12, 8))
 	t.set_color("font_color", "TooltipLabel", Color(0.95, 0.96, 1.0))
 	return t
 
@@ -276,15 +287,9 @@ class Win extends PanelContainer:
 		v.add_theme_constant_override("separation", 4)
 		add_child(v)
 		var bar = PanelContainer.new()
-		var sb = StyleBoxFlat.new()
-		sb.bg_color = Color(0.16, 0.22, 0.42, 0.95)
-		sb.border_color = Color(0.88, 0.74, 0.44, 0.6)
-		sb.border_width_bottom = 1
-		sb.set_corner_radius_all(7)
-		sb.content_margin_left = 8
+		var sb: StyleBoxTexture = u.tex_sb("titlebar", 10, 10, 3).duplicate()
 		sb.content_margin_right = 4
-		sb.content_margin_top = 2
-		sb.content_margin_bottom = 2
+		sb.content_margin_bottom = 5
 		bar.add_theme_stylebox_override("panel", sb)
 		v.add_child(bar)
 		var h = HBoxContainer.new()
@@ -292,7 +297,10 @@ class Win extends PanelContainer:
 		title_lbl = Label.new()
 		title_lbl.text = t
 		title_lbl.add_theme_color_override("font_color", Color(1.0, 0.9, 0.62))
-		title_lbl.add_theme_font_size_override("font_size", 14)
+		title_lbl.add_theme_font_override("font", load("res://assets/fonts/Cinzel-Bold.ttf"))
+		title_lbl.add_theme_font_size_override("font_size", 15)
+		title_lbl.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.6))
+		title_lbl.add_theme_constant_override("shadow_offset_y", 2)
 		title_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		h.add_child(title_lbl)
 		if closable:
@@ -394,7 +402,7 @@ func _draw_info() -> void:
 	if P.is_empty() or D.is_empty():
 		return
 	var f = ThemeDB.fallback_font
-	info.draw_style_box(_sb(Color(0.93, 0.95, 0.99, 0.93), Color(0.35, 0.45, 0.7), 6, 2), Rect2(Vector2.ZERO, info.size))
+	info.draw_style_box(tex_sb("frame_small", 12), Rect2(Vector2.ZERO, info.size))
 	info.draw_rect(Rect2(8, 21, info.size.x - 16, 1), Color(0.88, 0.74, 0.44, 0.5))
 	info.draw_string(f, Vector2(9, 16), P.name, HORIZONTAL_ALIGNMENT_LEFT, 130, 13, Color(1.0, 0.9, 0.62))
 	info.draw_string(f, Vector2(9, 16), Game.job().name, HORIZONTAL_ALIGNMENT_RIGHT, info.size.x - 18, 12, Color(0.7, 0.8, 1.0))
@@ -477,7 +485,7 @@ func _draw_minimap() -> void:
 		return
 	var f = ThemeDB.fallback_font
 	var r = Rect2(0, 18, 150, 112)
-	minimap.draw_style_box(_sb(Color(0.93, 0.95, 0.99, 0.9), Color(0.35, 0.45, 0.7), 6, 2), Rect2(0, 0, 150, 130))
+	minimap.draw_style_box(tex_sb("frame_small", 12), Rect2(0, 0, 150, 130))
 	minimap.draw_string(f, Vector2(0, 14), DB.MAPS[world.map_id].name, HORIZONTAL_ALIGNMENT_CENTER, 150, 12, _tc(Color(0.15, 0.2, 0.4)))
 	var g = world.gen
 	var sc: float = min((r.size.x - 8) / g.w, (r.size.y - 8) / g.h)
@@ -509,7 +517,7 @@ func _update_target_box() -> void:
 	## Zielanzeige oben: Name, Level, Element mit Stufe, Rasse, Größe und HP – wichtig für Elementwahl wie in RO
 	if target_box == null:
 		target_box = PanelContainer.new()
-		target_box.add_theme_stylebox_override("panel", _sb(Color(0.05, 0.06, 0.1, 0.82), Color(0.55, 0.45, 0.25), 6, 1, 6))
+		target_box.add_theme_stylebox_override("panel", tex_sb("frame_small", 12, 12, 8))
 		target_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		var v = VBoxContainer.new()
 		v.add_theme_constant_override("separation", 1)
@@ -655,7 +663,7 @@ class HotSlot extends Control:
 
 	func _draw() -> void:
 		var r = Rect2(Vector2.ZERO, size)
-		draw_style_box(ui._sb(Color(0.9, 0.93, 0.99, 0.92), Color(0.35, 0.45, 0.7), 5, 2), r)
+		draw_style_box(ui.tex_sb("slot", 8, 4, 4), r)
 		var e = Game.P.hotbar[i] if not Game.P.is_empty() else null
 		var f = ThemeDB.fallback_font
 		if e != null:
@@ -1184,11 +1192,13 @@ func _item_cell(e, sz: float, selected: bool, cb: Callable) -> Button:
 	var b = Button.new()
 	b.focus_mode = Control.FOCUS_NONE
 	b.custom_minimum_size = Vector2(sz, sz)
-	b.add_theme_stylebox_override("normal", _sb(Color(0.06, 0.08, 0.16, 0.9) if not selected else Color(0.3, 0.24, 0.08), Color(0.3, 0.36, 0.55, 0.7) if not selected else Color(1, 0.85, 0.45), 4, 2 if selected else 1, 2))
-	b.add_theme_stylebox_override("hover", _sb(Color(0.12, 0.16, 0.3, 0.95), Color(0.88, 0.74, 0.44), 4, 1, 2))
+	b.add_theme_stylebox_override("normal", tex_sb("slot_sel" if selected else "slot", 8, 4, 4))
+	b.add_theme_stylebox_override("hover", tex_sb("slot_sel", 8, 4, 4))
+	b.add_theme_stylebox_override("pressed", tex_sb("slot_sel", 8, 4, 4))
 	if e == null:
 		b.disabled = true
-		b.add_theme_stylebox_override("disabled", _sb(Color(0.04, 0.05, 0.1, 0.6), Color(0.22, 0.26, 0.4, 0.4), 4, 1, 2))
+		b.add_theme_stylebox_override("disabled", tex_sb("slot", 8, 4, 4))
+		b.modulate = Color(1, 1, 1, 0.55)
 		return b
 	b.icon = _icon(e.id)
 	b.expand_icon = true

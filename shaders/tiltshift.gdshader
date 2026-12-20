@@ -1,11 +1,17 @@
 shader_type canvas_item;
-// HD-2D-Look: Tilt-Shift-Unschärfe oben/unten, leichte Vignette und warme Farbabstimmung.
+// HD-2D-Look: Tilt-Shift-Unschärfe oben/unten, Farbabstimmung (kühle Schatten, warme Lichter),
+// sanftes Leuchten heller Stellen und Vignette – pro Gebiet einstellbar.
 uniform sampler2D scr : hint_screen_texture, filter_linear;
 uniform float focus_y = 0.56;
-uniform float band = 0.3;
-uniform float strength = 0.0;
-uniform float vignette = 0.5;
-uniform vec3 grade = vec3(1.035, 1.0, 0.95);
+uniform float band = 0.26;
+uniform float strength = 1.0;
+uniform float vignette = 0.55;
+uniform vec3 grade = vec3(1.0, 1.0, 1.0);
+uniform vec3 shadow_tint = vec3(0.9, 0.94, 1.1);
+uniform vec3 high_tint = vec3(1.06, 1.01, 0.92);
+uniform float sat = 1.1;
+uniform float contrast = 1.06;
+uniform float bloom = 0.35;
 
 const vec2 TAPS[12] = vec2[](
 	vec2(-0.326, -0.406), vec2(-0.840, -0.074), vec2(-0.696, 0.457), vec2(-0.203, 0.621),
@@ -16,19 +22,29 @@ const vec2 TAPS[12] = vec2[](
 void fragment() {
 	vec2 uv = SCREEN_UV;
 	vec3 col = texture(scr, uv).rgb;
+	float res = (1.0 / SCREEN_PIXEL_SIZE.y) / 720.0;
 	float d = abs(uv.y - focus_y);
-	float b = smoothstep(band, 0.55, d) * strength * (1.0 / SCREEN_PIXEL_SIZE.y) / 720.0;
-	if (b > 0.15) {
-		vec3 acc = col;
-		float w = 1.0;
-		for (int i = 0; i < 12; i++) {
-			acc += texture(scr, uv + TAPS[i] * SCREEN_PIXEL_SIZE * b * 2.2).rgb;
-			w += 1.0;
-		}
-		col = acc / w;
+	float b = smoothstep(band, 0.62, d) * strength * res;
+	// ein Durchgang für Unschärfe und Leuchten: helle Stellen strahlen weich in die Umgebung
+	vec3 acc = col;
+	vec3 glow = vec3(0.0);
+	float r = max(b * 2.2, 3.0 * res);
+	for (int i = 0; i < 12; i++) {
+		vec3 s = texture(scr, uv + TAPS[i] * SCREEN_PIXEL_SIZE * r).rgb;
+		acc += s;
+		glow += max(s - vec3(0.72), vec3(0.0));
 	}
+	if (b > 0.15) {
+		col = mix(col, acc / 13.0, clamp(b / 2.0, 0.0, 1.0));
+	}
+	col += glow / 12.0 * bloom;
+	// Farbabstimmung
+	float l = dot(col, vec3(0.299, 0.587, 0.114));
+	col = mix(vec3(l), col, sat);
+	col = (col - 0.5) * contrast + 0.5;
+	col *= mix(shadow_tint, high_tint, smoothstep(0.12, 0.8, l));
 	vec2 q = uv - 0.5;
-	col *= 1.0 - dot(q, q) * vignette;
+	col *= 1.0 - dot(q * vec2(0.9, 1.1), q * vec2(0.9, 1.1)) * vignette;
 	col *= grade;
 	COLOR = vec4(col, 1.0);
 }

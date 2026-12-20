@@ -135,6 +135,9 @@ func build_map() -> void:
 	map_kind = DB.MAPS[world.map_id].kind
 	_setup_env(map_kind)
 	var t0 := Time.get_ticks_msec()
+	var cl: float = {"town": 0.16, "field": 0.2, "desert": 0.14, "forest": 0.1}.get(map_kind, 0.0)
+	for fname in ["foliage", "foliage_autumn", "pine", "grass"]:
+		props.foliage_mat(fname).set_shader_parameter("clouds", cl)
 	_build_ground(gen)
 	if "--timing" in OS.get_cmdline_user_args():
 		print("TERRAIN %s %d ms" % [world.map_id, Time.get_ticks_msec() - t0])
@@ -163,7 +166,20 @@ func build_map() -> void:
 	rig.position = focus
 
 
+const POST := {
+	"town": {"shadow_tint": Vector3(0.9, 0.93, 1.1), "high_tint": Vector3(1.07, 1.02, 0.92), "sat": 1.1, "contrast": 1.06, "bloom": 0.35, "strength": 1.0, "vignette": 0.5},
+	"field": {"shadow_tint": Vector3(0.9, 0.95, 1.08), "high_tint": Vector3(1.06, 1.03, 0.92), "sat": 1.12, "contrast": 1.06, "bloom": 0.35, "strength": 1.0, "vignette": 0.5},
+	"forest": {"shadow_tint": Vector3(0.86, 0.95, 1.05), "high_tint": Vector3(1.04, 1.03, 0.94), "sat": 1.02, "contrast": 1.1, "bloom": 0.5, "strength": 1.1, "vignette": 0.75},
+	"desert": {"shadow_tint": Vector3(0.92, 0.92, 1.08), "high_tint": Vector3(1.0, 0.98, 0.93), "sat": 0.98, "contrast": 1.04, "bloom": 0.2, "strength": 0.9, "vignette": 0.5},
+	"cave": {"shadow_tint": Vector3(0.9, 0.86, 1.15), "high_tint": Vector3(1.08, 1.0, 0.95), "sat": 1.12, "contrast": 1.1, "bloom": 0.9, "strength": 1.0, "vignette": 0.95},
+	"crystal": {"shadow_tint": Vector3(0.86, 0.92, 1.1), "high_tint": Vector3(0.98, 1.02, 1.06), "sat": 1.0, "contrast": 1.06, "bloom": 0.9, "strength": 1.0, "vignette": 0.95},
+}
+
+
 func _setup_env(kind: String) -> void:
+	var pp: Dictionary = POST.get(kind, POST.field)
+	for k in pp:
+		post.material.set_shader_parameter(k, pp[k])
 	# Pixelart: lineare Farben ohne Filmkompression, kräftige Palette
 	env.tonemap_mode = Environment.TONE_MAPPER_LINEAR
 	env.tonemap_exposure = 1.0
@@ -196,6 +212,7 @@ func _setup_env(kind: String) -> void:
 		env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	sun.visible = true
 	torch.light_energy = 0.0
+	torch.omni_range = 7.0
 	if day:
 		# Farbige Schatten wie in Pixel-JRPGs: warmes Sonnenlicht, kühles violettes Umgebungslicht
 		env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
@@ -234,14 +251,15 @@ func _setup_env(kind: String) -> void:
 			env.fog_density = 0.014
 		"cave":
 			env.background_color = Color(0.03, 0.03, 0.06)
-			env.ambient_light_color = Color(0.28, 0.26, 0.42)
-			env.ambient_light_energy = 0.55
+			env.ambient_light_color = Color(0.3, 0.28, 0.42)
+			env.ambient_light_energy = 0.4
 			sun.light_color = Color(0.55, 0.6, 0.9)
 			sun.light_energy = 0.35
 			sun.rotation_degrees = Vector3(-70, 20, 0)
 			env.fog_light_color = Color(0.06, 0.05, 0.1)
 			env.fog_density = 0.035
-			torch.light_energy = 2.2
+			torch.light_energy = 2.8
+			torch.omni_range = 9.0
 			env.glow_intensity = 0.9
 		"crystal":
 			env.background_color = Color(0.02, 0.04, 0.08)
@@ -312,7 +330,16 @@ uniform sampler2D n2 : hint_normal, filter_nearest_mipmap, repeat_enable;
 uniform sampler2D n3 : hint_normal, filter_nearest_mipmap, repeat_enable;
 uniform sampler2D noise_tex : filter_linear_mipmap, repeat_enable;
 uniform vec2 map_size;
-uniform float uv_scale = 0.558;
+uniform float uv_scale = 0.279;
+const float TS = 128.0;
+uniform vec4 layer_h = vec4(0.0);
+uniform float edges = 1.0;
+uniform vec3 rim_light : source_color = vec3(0.75, 0.9, 0.5);
+uniform vec3 warm_tint = vec3(1.05, 1.04, 0.95);
+uniform vec3 cool_tint = vec3(0.92, 0.96, 1.0);
+uniform float clouds = 0.0;
+uniform float dapple = 0.0;
+uniform sampler2D cap_n : hint_normal, filter_nearest_mipmap, repeat_enable;
 uniform sampler2D rock : source_color, filter_nearest_mipmap, repeat_enable;
 uniform sampler2D rock_n : hint_normal, filter_nearest_mipmap, repeat_enable;
 uniform sampler2D cap : source_color, filter_nearest_mipmap, repeat_enable;
@@ -331,42 +358,81 @@ float bayer4(vec2 p) {
 	int m[16] = int[](0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5);
 	return float(m[i]) / 16.0;
 }
-void fragment() {
-	vec2 uv = wpos.xz * uv_scale;
-	// Texel-genaue Position: Übergänge und Variation bleiben auf dem Pixelraster
-	vec2 tp = floor(uv * 64.0);
-	vec2 tw = (tp + 0.5) / 64.0 / uv_scale;
+int dom(vec2 tw) {
 	vec3 nz = texture(noise_tex, tw * 0.11).rgb;
 	vec2 suv = (tw + (nz.rg - 0.5) * 1.3) / map_size;
 	vec4 w = texture(splat, suv);
+	vec2 tp = floor(tw * uv_scale * TS);
 	float d = (bayer4(tp) - 0.5) * 0.35;
 	vec4 sc = w + vec4(d, -d * 0.5, d * 0.7, -d);
+	if (sc.r >= sc.g && sc.r >= sc.b && sc.r >= sc.a) return 0;
+	if (sc.g >= sc.b && sc.g >= sc.a) return 1;
+	if (sc.b >= sc.a) return 2;
+	return 3;
+}
+float lh(int i) {
+	return i == 0 ? layer_h.x : (i == 1 ? layer_h.y : (i == 2 ? layer_h.z : layer_h.w));
+}
+void fragment() {
+	vec2 uv = wpos.xz * uv_scale;
+	// Texel-genaue Position: Übergänge und Variation bleiben auf dem Pixelraster
+	vec2 tp = floor(uv * TS);
+	vec2 tw = (tp + 0.5) / TS / uv_scale;
+	int ci = dom(tw);
 	vec3 c; vec3 n;
-	if (sc.r >= sc.g && sc.r >= sc.b && sc.r >= sc.a) { c = texture(t0, uv).rgb; n = texture(n0, uv).rgb; }
-	else if (sc.g >= sc.b && sc.g >= sc.a) { c = texture(t1, uv).rgb; n = texture(n1, uv).rgb; }
-	else if (sc.b >= sc.a) { c = texture(t2, uv).rgb; n = texture(n2, uv).rgb; }
+	if (ci == 0) { c = texture(t0, uv).rgb; n = texture(n0, uv).rgb; }
+	else if (ci == 1) { c = texture(t1, uv).rgb; n = texture(n1, uv).rgb; }
+	else if (ci == 2) { c = texture(t2, uv).rgb; n = texture(n2, uv).rgb; }
 	else { c = texture(t3, uv).rgb; n = texture(n3, uv).rgb; }
-	float macro = texture(noise_tex, tw * 0.03).b;
-	float mq = macro + (bayer4(tp) - 0.5) * 0.18;
-	float shade = mq < 0.38 ? 0.9 : (mq > 0.66 ? 1.07 : 1.0);
+	float px = 1.0 / TS / uv_scale;
+	// Kanten wie in handgezeichneten Karten: höher liegende Fläche (Gras) wirft einen Schatten
+	// auf den Weg darunter, ihre Vorderkante bekommt eine helle Lichtkante
+	float hc = lh(ci);
+	if (edges > 0.5) {
+		float hn1 = lh(dom(tw + vec2(0.0, -px)));
+		float hn2 = lh(dom(tw + vec2(0.0, -px * 3.0)));
+		float hs1 = lh(dom(tw + vec2(0.0, px)));
+		if (hn1 > hc + 0.5) { c *= 0.58; }
+		else if (hn2 > hc + 0.5) { c *= 0.78; }
+		else if (hs1 < hc - 0.5) { c = mix(c, rim_light, 0.55); }
+		else if (lh(dom(tw + vec2(-px, 0.0))) != hc || lh(dom(tw + vec2(px, 0.0))) != hc) { c *= hc > 0.5 ? 1.0 : 0.85; }
+	}
+	// große, ruhige Farbflächen (Sonnenflecken und schattigere Mulden) statt Wiederholung
+	float macro = texture(noise_tex, tw * 0.018).b * 0.7 + texture(noise_tex, tw * 0.05).g * 0.3;
+	float mq = macro + (bayer4(tp) - 0.5) * 0.12;
+	vec3 tint = mq < 0.4 ? cool_tint : (mq > 0.62 ? warm_tint : vec3(1.0));
+	c *= tint;
+	float shade = 1.0;
+	// Sonnenflecken unter dem Blätterdach (Wald)
+	if (dapple > 0.0 && wpos.y < 0.35) {
+		float dp = texture(noise_tex, wpos.xz * 0.07 + vec2(sin(TIME * 0.13), cos(TIME * 0.09)) * 0.012).r;
+		float dq = dp + (bayer4(tp) - 0.5) * 0.05;
+		c *= dq > 0.66 ? vec3(1.28, 1.22, 0.96) : (dq > 0.62 ? vec3(1.1, 1.08, 0.98) : vec3(1.0 - dapple * 0.22));
+	}
+	// ziehende Wolkenschatten
+	if (clouds > 0.0) {
+		float cl = texture(noise_tex, wpos.xz * 0.011 + TIME * vec2(0.0045, 0.0022)).r;
+		cl = cl * 0.75 + texture(noise_tex, wpos.xz * 0.027 - TIME * vec2(0.002, 0.004)).g * 0.25;
+		float cq = cl + (bayer4(tp) - 0.5) * 0.06;
+		shade *= cq > 0.6 ? 1.0 - clouds : (cq > 0.56 ? 1.0 - clouds * 0.5 : 1.0);
+	}
 	// Felsen: steile Flächen bekommen die Felstextur (Projektion entlang der Hauptachse – bleibt pixelscharf),
 	// flache Felskuppen eine eigene Deckschicht mit heller Kante
 	float slope = 1.0 - clamp(wnrm.y, 0.0, 1.0);
 	float bth = (bayer4(tp) - 0.5) * 0.12;
 	if (wpos.y > 0.04 && slope > 0.30 + bth) {
 		vec2 ruv = (abs(wnrm.x) > abs(wnrm.z) ? vec2(wpos.z, -wpos.y) : vec2(wpos.x, -wpos.y)) * uv_scale;
-		vec2 rp = floor(ruv * 64.0);
-		ruv = (rp + 0.5) / 64.0;
+		vec2 rp = floor(ruv * TS);
+		ruv = (rp + 0.5) / TS;
 		c = texture(rock, ruv).rgb;
 		n = texture(rock_n, ruv).rgb;
 		// unten dunkler, oben heller (Luftperspektive der Klippe)
 		float hk = clamp(wpos.y / wall_h, 0.0, 1.0);
-		c *= mix(0.72, 1.08, hk);
-		shade = 1.0;
+		c *= mix(0.66, 1.1, hk);
 	} else if (wpos.y > 0.35) {
 		c = texture(cap, uv).rgb * cap_tint;
-		n = vec3(0.5, 0.5, 1.0);
-		if (slope > 0.16 + bth) { c = mix(c, rim_col, 0.65); }
+		n = texture(cap_n, uv).rgb;
+		if (slope > 0.16 + bth) { c = mix(c, rim_col, 0.7); }
 	}
 	ALBEDO = c * shade * COLOR.rgb;
 	NORMAL_MAP = n;
@@ -382,12 +448,27 @@ void fragment() {
 		m.set_shader_parameter("n%d" % i, props.tex(set[i] + "_n"))
 	m.set_shader_parameter("noise_tex", props.tex("noise"))
 	m.set_shader_parameter("map_size", Vector2(w, h))
-	m.set_shader_parameter("uv_scale", 0.558)
+	m.set_shader_parameter("uv_scale", 0.279)
+	# Welche Ebene liegt „höher" (Gras über Weg) – für Schattenkante und Lichtkante
+	var lay: Vector4 = {"town": Vector4(0, 1, 1, 0), "field": Vector4(1, 1, 0, 0), "forest": Vector4(1, 1, 0, 1),
+		"desert": Vector4(0, 1, 0, 1)}.get(map_kind, Vector4.ZERO)
+	m.set_shader_parameter("layer_h", lay)
+	m.set_shader_parameter("edges", 1.0 if map_kind in ["town", "field", "forest", "desert"] else 0.0)
+	m.set_shader_parameter("rim_light", {"desert": Color(1.0, 0.9, 0.7), "forest": Color(0.55, 0.78, 0.42)}.get(map_kind, Color(0.72, 0.9, 0.48)))
+	m.set_shader_parameter("dapple", 1.0 if map_kind == "forest" else 0.0)
+	m.set_shader_parameter("clouds", {"town": 0.16, "field": 0.2, "desert": 0.14, "forest": 0.1}.get(map_kind, 0.0))
+	if map_kind in ["cave", "crystal"]:
+		m.set_shader_parameter("warm_tint", Vector3(1.04, 1.0, 1.08))
+		m.set_shader_parameter("cool_tint", Vector3(0.88, 0.9, 1.0))
+	elif map_kind == "desert":
+		m.set_shader_parameter("warm_tint", Vector3(1.05, 1.02, 0.94))
+		m.set_shader_parameter("cool_tint", Vector3(0.95, 0.94, 0.98))
 	var cap_name: String = {"field": "grass", "forest": "forest", "desert": "hardpan", "cave": "cavewall", "crystal": "cavewall", "town": "grass"}.get(map_kind, "grass")
 	var rock_name: String = "sandstone" if map_kind == "desert" else ("cavewall" if map_kind in ["cave", "crystal"] else "cliff")
 	m.set_shader_parameter("rock", props.tex(rock_name))
 	m.set_shader_parameter("rock_n", props.tex(rock_name + "_n"))
 	m.set_shader_parameter("cap", props.tex(cap_name))
+	m.set_shader_parameter("cap_n", props.tex(cap_name + "_n"))
 	m.set_shader_parameter("cap_tint", {"field": Color(0.92, 0.96, 0.9), "forest": Color(0.9, 0.95, 0.9), "desert": Color(1.0, 0.97, 0.92),
 		"cave": Color(0.3, 0.28, 0.38), "crystal": Color(0.3, 0.36, 0.52)}.get(map_kind, Color.WHITE))
 	m.set_shader_parameter("rim_col", {"field": Color(0.62, 0.78, 0.4), "forest": Color(0.42, 0.62, 0.36), "desert": Color(0.95, 0.82, 0.58),
@@ -398,15 +479,97 @@ void fragment() {
 	mi.mesh = _terrain_mesh(gen, wall_h)
 	mi.material_override = m
 	map_root.add_child(mi)
-	# Fläche außerhalb der Karte
-	var outer = MeshInstance3D.new()
-	var pm = PlaneMesh.new()
-	pm.size = Vector2(w + 80, h + 80)
-	outer.mesh = pm
-	outer.position = Vector3(w / 2.0, -0.6, h / 2.0)
-	var om = props.mat(set[0] if map_kind in ["field", "forest", "desert"] else set[3], Color(0.55, 0.55, 0.55), true, 0.5)
-	outer.material_override = om
-	map_root.add_child(outer)
+	_build_outer(gen, set)
+
+
+func _build_outer(gen: MapGen, set: Array) -> void:
+	## Umland außerhalb der Karte: Boden als Ring auf Kartenhöhe, darauf dichter Wald bzw. Felsen –
+	## keine leeren, dunklen Flächen mehr am Bildrand.
+	var w := float(gen.w)
+	var h := float(gen.h)
+	var tex_name: String = {"field": "forest", "town": "forest", "forest": "forest", "desert": "sand"}.get(map_kind, set[3])
+	var tint: Color = {"field": Color(0.82, 0.86, 0.8), "town": Color(0.82, 0.86, 0.8), "forest": Color(0.7, 0.76, 0.72), "desert": Color(0.95, 0.92, 0.88)}.get(map_kind, Color(0.5, 0.5, 0.55))
+	var om = props.mat(tex_name, tint, true, 1.0)
+	var y0 := -0.01 if map_kind in ["field", "town", "forest", "desert"] else -0.6
+	var E := 60.0
+	for r in [Rect2(-E, -E, E, h + 2 * E), Rect2(w, -E, E, h + 2 * E), Rect2(0, -E, w, E), Rect2(0, h, w, E)]:
+		var pm = PlaneMesh.new()
+		pm.size = r.size
+		var mi = MeshInstance3D.new()
+		mi.mesh = pm
+		mi.position = Vector3(r.position.x + r.size.x / 2, y0, r.position.y + r.size.y / 2)
+		mi.material_override = om
+		map_root.add_child(mi)
+	if map_kind in ["cave", "crystal"]:
+		return
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(world.map_id) + 99
+	var depth := 9.0
+	var stp := 1.25 if map_kind != "desert" else 2.4
+	var pts: Array = []
+	var x := -depth
+	while x < w + depth:
+		var z := -depth
+		while z < h + depth:
+			var px := x + rng.randf_range(-0.5, 0.5)
+			var pz := z + rng.randf_range(-0.5, 0.5)
+			z += stp
+			if px > -0.4 and px < w + 0.4 and pz > -0.4 and pz < h + 0.4:
+				continue
+			var free := false
+			for p in gen.portals:
+				var gx := float(p.tx) + 0.5
+				var gz := float(p.ty) + 0.5
+				match str(p.side):
+					"e": free = free or (px > w - 1 and abs(pz - gz) < 2.8)
+					"w": free = free or (px < 1 and abs(pz - gz) < 2.8)
+					"n": free = free or (pz < 1 and abs(px - gx) < 2.8)
+					"s": free = free or (pz > h - 1 and abs(px - gx) < 2.8)
+			if free:
+				continue
+			# Abstand zum Kartenrand: vorne kleiner, nach außen größer und dichter
+			var dist: float = max(max(-px, px - w), max(-pz, pz - h))
+			pts.append(Vector4(px, pz, dist, rng.randf()))
+		x += stp
+	if pts.is_empty():
+		return
+	if map_kind == "desert":
+		_border_multimesh(pts, [props.blob_mesh(1.0, 3, 0.32, 10), props.blob_mesh(1.0, 7, 0.36, 10)], props.mat("sandstone", Color(1, 1, 1), true, 1.0),
+			func(p: Vector4) -> Transform3D:
+				var s: float = clamp(0.8 + p.z * 0.22, 0.8, 2.6) * (0.8 + p.w * 0.5)
+				return Transform3D(Basis(Vector3.UP, p.w * TAU).scaled(Vector3(s * 1.3, s * (0.8 + p.w), s)), Vector3(p.x, s * 0.35, p.y)))
+		return
+	var fol = props.foliage_mat("pine" if map_kind == "forest" else "foliage")
+	var canopies = [props.blob_mesh(1.0, 11, 0.2, 12), props.blob_mesh(1.0, 12, 0.22, 12), props.blob_mesh(1.0, 13, 0.18, 12)]
+	_border_multimesh(pts, canopies, fol, func(p: Vector4) -> Transform3D:
+		var s: float = clamp(0.75 + p.z * 0.12, 0.75, 1.5) * (0.85 + p.w * 0.35)
+		return Transform3D(Basis(Vector3.UP, p.w * 40.0).scaled(Vector3(s * 1.05, s * 0.9, s)), Vector3(p.x, 1.15 + s * 0.95, p.y)))
+	# Stämme der vorderen Reihe
+	var front: Array = []
+	for p in pts:
+		if p.z < 2.2:
+			front.append(p)
+	var trunk := props.cyl(0.12, 0.2, 1.6, 7)
+	_border_multimesh(front, [trunk], props.mat("bark", Color.WHITE, true, 1.0), func(p: Vector4) -> Transform3D:
+		return Transform3D(Basis.IDENTITY, Vector3(p.x, 0.8, p.y)))
+
+
+func _border_multimesh(pts: Array, meshes_: Array, m: Material, xf: Callable) -> void:
+	for k in meshes_.size():
+		var sel: Array = []
+		for i in pts.size():
+			if i % meshes_.size() == k:
+				sel.append(pts[i])
+		var mm = MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = meshes_[k]
+		mm.instance_count = sel.size()
+		for i in sel.size():
+			mm.set_instance_transform(i, xf.call(sel[i]))
+		var mmi = MultiMeshInstance3D.new()
+		mmi.multimesh = mm
+		mmi.material_override = m
+		map_root.add_child(mmi)
 
 
 func _build_walls(gen: MapGen, town_only: bool = false) -> void:
@@ -437,6 +600,9 @@ func _build_walls(gen: MapGen, town_only: bool = false) -> void:
 		return Vector3(cx + jx, y, cy + jz)
 	var st = SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var st_top = SurfaceTool.new()
+	st_top.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var merlons: Array = []
 	var is_wall = func(x: int, y: int) -> bool:
 		if x < 0 or y < 0 or x >= w or y >= h:
 			return true
@@ -449,7 +615,7 @@ func _build_walls(gen: MapGen, town_only: bool = false) -> void:
 			var b: Vector3 = corner.call(x + 1, y, true)
 			var c: Vector3 = corner.call(x + 1, y + 1, true)
 			var d: Vector3 = corner.call(x, y + 1, true)
-			_quad(st, a, b, c, d, true)
+			_quad(st_top if town else st, a, b, c, d, true)
 			# Seitenflächen zu begehbaren Nachbarn
 			var sides = [
 				[Vector2i(0, -1), [x + 1, y], [x, y]],
@@ -461,6 +627,9 @@ func _build_walls(gen: MapGen, town_only: bool = false) -> void:
 				var o: Vector2i = sd[0]
 				if is_wall.call(x + o.x, y + o.y):
 					continue
+				if town and (x + y) % 2 == 0:
+					# Zinnen auf der Mauerkrone
+					merlons.append(Vector3(x + 0.5 + o.x * 0.32, base_h + 0.22, y + 0.5 + o.y * 0.32))
 				var p0: Array = sd[1]
 				var p1: Array = sd[2]
 				var t0: Vector3 = corner.call(p0[0], p0[1], true)
@@ -478,8 +647,25 @@ func _build_walls(gen: MapGen, town_only: bool = false) -> void:
 	var mi = MeshInstance3D.new()
 	mi.mesh = st.commit()
 	var tn = "bricks" if town else ("sandstone" if map_kind == "desert" else ("cavewall" if map_kind in ["cave", "crystal"] else "cliff"))
-	mi.material_override = props.mat(tn, Color.WHITE, true, 0.5 if not town else 0.7)
+	mi.material_override = props.mat(tn, Color(0.96, 0.9, 0.82) if town else Color.WHITE, true, 0.5 if not town else 0.7)
 	map_root.add_child(mi)
+	if town:
+		st_top.generate_normals()
+		var mt = MeshInstance3D.new()
+		mt.mesh = st_top.commit()
+		mt.material_override = props.mat("cobble", Color(0.78, 0.76, 0.74), true, 1.0)
+		map_root.add_child(mt)
+		if not merlons.is_empty():
+			var mm = MultiMesh.new()
+			mm.transform_format = MultiMesh.TRANSFORM_3D
+			mm.mesh = props.box(Vector3(0.42, 0.44, 0.42))
+			mm.instance_count = merlons.size()
+			for i in merlons.size():
+				mm.set_instance_transform(i, Transform3D(Basis.IDENTITY, merlons[i]))
+			var mmi = MultiMeshInstance3D.new()
+			mmi.multimesh = mm
+			mmi.material_override = props.mat("bricks", Color(0.96, 0.9, 0.82), true, 1.0)
+			map_root.add_child(mmi)
 
 
 func _quad(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3, top: bool) -> void:
@@ -658,6 +844,105 @@ func _ambient_particles() -> void:
 	ambient_fx.color = c
 	ambient_fx.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	map_root.add_child(ambient_fx)
+	_ambient_fall()
+	_god_rays()
+
+
+var fall_fx: CPUParticles3D
+var rays: Node3D
+
+
+func _ambient_fall() -> void:
+	## Herabtrudelnde Blütenblätter (Stadt), Blätter (Wald), Pusteblumensamen (Wiese), Staubschleier (Wüste)
+	fall_fx = null
+	var cols: Array = []
+	match map_kind:
+		"town": cols = [Color(1.0, 0.72, 0.82), Color(1.0, 0.86, 0.9), Color(1, 1, 1)]
+		"forest": cols = [Color(0.56, 0.78, 0.32), Color(0.85, 0.62, 0.25), Color(0.75, 0.82, 0.35)]
+		"field": cols = [Color(1, 1, 0.95), Color(1.0, 0.95, 0.75)]
+		_: return
+	var p = CPUParticles3D.new()
+	p.amount = 34 if map_kind != "field" else 26
+	p.lifetime = 9.0
+	p.preprocess = 9.0
+	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	p.emission_box_extents = Vector3(16, 0.5, 12)
+	p.direction = Vector3(0.6, -0.4, 0.2)
+	p.spread = 25
+	p.initial_velocity_min = 0.35
+	p.initial_velocity_max = 0.7
+	p.gravity = Vector3(0.05, -0.12 if map_kind != "field" else 0.02, 0)
+	p.angular_velocity_min = -120
+	p.angular_velocity_max = 120
+	p.angle_min = 0
+	p.angle_max = 360
+	p.scale_amount_min = 0.7
+	p.scale_amount_max = 1.2
+	var q = QuadMesh.new()
+	q.size = Vector2(0.11, 0.07) if map_kind != "field" else Vector2(0.08, 0.08)
+	p.mesh = q
+	var m = StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	m.vertex_color_use_as_albedo = true
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR if map_kind != "field" else BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.albedo_texture = props.tex("soft") if map_kind == "field" else null
+	p.material_override = m
+	var g = Gradient.new()
+	g.set_color(0, cols[0])
+	g.set_color(1, cols[cols.size() - 1])
+	if cols.size() > 2:
+		g.add_point(0.5, cols[1])
+	p.color_initial_ramp = g
+	var fade = Gradient.new()
+	fade.set_color(0, Color(1, 1, 1, 0))
+	fade.add_point(0.1, Color(1, 1, 1, 1))
+	fade.add_point(0.85, Color(1, 1, 1, 1))
+	fade.set_color(1, Color(1, 1, 1, 0))
+	if map_kind == "field":
+		p.color_ramp = fade
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	map_root.add_child(p)
+	fall_fx = p
+
+
+func _god_rays() -> void:
+	## Schräge Lichtstrahlen durch das Blätterdach (nur Wald)
+	rays = null
+	if map_kind != "forest":
+		return
+	rays = Node3D.new()
+	map_root.add_child(rays)
+	var gt = GradientTexture2D.new()
+	gt.fill = GradientTexture2D.FILL_RADIAL
+	gt.fill_from = Vector2(0.5, 0.5)
+	gt.fill_to = Vector2(1.0, 0.5)
+	gt.width = 64
+	gt.height = 64
+	var gr = Gradient.new()
+	gr.set_color(0, Color(1, 0.95, 0.75, 0.55))
+	gr.set_color(1, Color(1, 0.95, 0.75, 0.0))
+	gt.gradient = gr
+	var rng = RandomNumberGenerator.new()
+	rng.seed = 5
+	for i in 6:
+		var q = QuadMesh.new()
+		q.size = Vector2(rng.randf_range(0.8, 1.6), 9.0)
+		var m = StandardMaterial3D.new()
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		m.albedo_texture = gt
+		m.albedo_color = Color(1, 1, 1, 0.5)
+		m.cull_mode = BaseMaterial3D.CULL_DISABLED
+		var mi = MeshInstance3D.new()
+		mi.mesh = q
+		mi.material_override = m
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.position = Vector3(rng.randf_range(-11, 11), 3.2, rng.randf_range(-8, 8))
+		mi.rotation = Vector3(0, deg_to_rad(rng.randf_range(-20, 20)), deg_to_rad(-28))
+		mi.set_meta("ph", rng.randf() * TAU)
+		rays.add_child(mi)
 
 
 # ================================================================== Sprites
@@ -1385,6 +1670,13 @@ func _process(delta: float) -> void:
 	torch.position = tp + Vector3(0, 1.6, 0.3)
 	if ambient_fx:
 		ambient_fx.position = tp + Vector3(0, 1.2, 0)
+	if fall_fx and is_instance_valid(fall_fx):
+		fall_fx.position = tp + Vector3(-3, 5.0, -2)
+	if rays and is_instance_valid(rays):
+		rays.position = Vector3(round(tp.x / 24.0) * 24.0, 0, round(tp.z / 18.0) * 18.0)
+		var tt := Time.get_ticks_msec() / 1000.0
+		for r in rays.get_children():
+			r.material_override.albedo_color.a = 0.28 + 0.22 * sin(tt * 0.4 + float(r.get_meta("ph")))
 	_sync_entities()
 	_sync_fx()
 	_update_life(delta)

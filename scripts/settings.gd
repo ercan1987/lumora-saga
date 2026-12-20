@@ -12,7 +12,15 @@ var screen_shake := true
 var fps_label: Label
 
 
+var font_ui: Font
+var font_title: Font
+
+
 func _ready() -> void:
+	# Schriften: Nunito (rund, gut lesbar) für die Oberfläche, Cinzel für Titel – beide SIL OFL
+	font_ui = load("res://assets/fonts/Nunito-Bold.ttf")
+	font_title = load("res://assets/fonts/Cinzel-Bold.ttf")
+	ThemeDB.fallback_font = font_ui
 	_load()
 	apply()
 

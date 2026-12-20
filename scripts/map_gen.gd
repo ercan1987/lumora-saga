@@ -14,7 +14,7 @@ const PROPS := {
 	"crates": [1, 1], "inn": [4, 3], "cottage": [2, 2], "chapel": [3, 3], "barn": [3, 2], "tree_big": [2, 2],
 	"well": [1, 1], "cart": [1, 1], "haystack": [1, 1], "crops": [0, 0], "logs": [1, 1], "reeds": [0, 0],
 	"lily": [0, 0], "rock_small": [0, 0], "mushroom": [0, 0], "signpost": [0, 0], "tall_grass": [0, 0],
-	"hedge": [1, 1], "barrel": [1, 1],
+	"hedge": [1, 1], "barrel": [1, 1], "bunting": [0, 0], "planter": [0, 0],
 }
 
 var id: String
@@ -453,6 +453,12 @@ func _town() -> void:
 	place_prop("crates", cx - 7, cy - 4, true)
 	place_prop("barrel", cx + 6, cy - 4, true)
 	place_prop("signpost", cx + 9, cy - 4, true)
+	# Wimpelketten zwischen den Platzlaternen und Blumenkübel am Brunnen
+	place_prop("bunting", cx - 7, cy - 5, true)
+	place_prop("bunting", cx - 7, cy + 4, true)
+	for pl in [Vector2i(cx - 3, cy - 2), Vector2i(cx + 2, cy - 2), Vector2i(cx - 3, cy + 2), Vector2i(cx + 2, cy + 2)]:
+		if not is_solid(pl.x, pl.y):
+			place_prop("planter", pl.x, pl.y, true)
 	for p in [Vector2i(cx - 7, cy - 5), Vector2i(cx + 7, cy - 5), Vector2i(cx - 7, cy + 4), Vector2i(cx + 7, cy + 4),
 			Vector2i(cx + 13, cy - 4), Vector2i(cx + 19, cy - 4), Vector2i(cx + 2, cy + 9), Vector2i(cx - 2, 11)]:
 		place_prop("lamp", p.x, p.y, true)

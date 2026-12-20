@@ -33,7 +33,7 @@ func mat(name: String, tint: Color = Color.WHITE, triplanar: bool = true, scale:
 		m.uv1_triplanar = true
 		m.uv1_world_triplanar = true
 		m.uv1_triplanar_sharpness = 40.0
-		m.uv1_scale = Vector3.ONE * 0.558 * (2.0 if scale >= 2.0 else 1.0)
+		m.uv1_scale = Vector3.ONE * 0.279 * (2.0 if scale >= 2.0 else 1.0)
 	mats[key] = m
 	return m
 
@@ -65,6 +65,8 @@ shader_type spatial;
 render_mode diffuse_toon, specular_disabled;
 uniform sampler2D tex : source_color, filter_nearest_mipmap, repeat_enable;
 uniform sampler2D ntex : hint_normal, filter_nearest_mipmap, repeat_enable;
+uniform sampler2D cloud_tex : filter_linear_mipmap, repeat_enable;
+uniform float clouds = 0.0;
 varying vec3 wpos;
 varying vec3 wnrm;
 void vertex() {
@@ -77,11 +79,18 @@ void vertex() {
 }
 void fragment() {
 	vec3 b = abs(wnrm);
-	vec3 c = b.y > b.x && b.y > b.z ? texture(tex, wpos.xz * 0.558).rgb : (b.x > b.z ? texture(tex, wpos.zy * 0.558).rgb : texture(tex, wpos.xy * 0.558).rgb);
-	ALBEDO = c * 1.05;
+	vec3 c = b.y > b.x && b.y > b.z ? texture(tex, wpos.xz * 0.279).rgb : (b.x > b.z ? texture(tex, wpos.zy * 0.279).rgb : texture(tex, wpos.xy * 0.279).rgb);
+	// Volumen: Unterseite und Inneres der Krone dunkler, Oberseite sonnig (in klaren Stufen)
+	float up = wnrm.y * 0.5 + 0.5;
+	float vol = up < 0.32 ? 0.6 : (up < 0.55 ? 0.82 : (up > 0.86 ? 1.1 : 1.0));
+	// ziehende Wolkenschatten wie auf dem Boden
+	float cl = texture(cloud_tex, wpos.xz * 0.011 + TIME * vec2(0.0045, 0.0022)).r * 0.75
+		+ texture(cloud_tex, wpos.xz * 0.027 - TIME * vec2(0.002, 0.004)).g * 0.25;
+	float cs = cl > 0.6 ? 1.0 - clouds : 1.0;
+	ALBEDO = c * 1.05 * vol * cs;
 	ROUGHNESS = 0.95;
-	BACKLIGHT = vec3(0.25, 0.32, 0.15);
-	NORMAL_MAP = texture(ntex, wpos.xz * 0.558).rgb;
+	BACKLIGHT = vec3(0.3, 0.38, 0.16);
+	NORMAL_MAP = texture(ntex, wpos.xz * 0.279).rgb;
 	NORMAL_MAP_DEPTH = 0.6;
 }
 """
@@ -89,6 +98,7 @@ void fragment() {
 	m.shader = sh
 	m.set_shader_parameter("tex", tex(name))
 	m.set_shader_parameter("ntex", tex(name + "_n"))
+	m.set_shader_parameter("cloud_tex", tex("noise"))
 	mats[key] = m
 	return m
 
@@ -554,14 +564,58 @@ func build(name: String, seed: int) -> Node3D:
 			p.material_override = color_mat(Color(0.7, 0.88, 1.0), 0.1, Color(0.5, 0.75, 1.0), 0.5)
 			root.add_child(p)
 		"stall":
-			root.add_child(_mi(box(Vector3(1.7, 0.75, 0.6)), mat("planks", Color.WHITE, true, 1.5), Vector3(0, 0.375, 0.2)))
-			for x in [-0.8, 0.8]:
-				for z in [-0.25, 0.45]:
-					root.add_child(_mi(cyl(0.04, 0.04, 1.6, 6), mat("bark"), Vector3(x, 0.8, z)))
-			root.add_child(_mi(box(Vector3(1.9, 0.05, 1.1)), mat("cloth_red", Color.WHITE, false), Vector3(0, 1.6, 0.1), Vector3(0.18, 0, 0)))
-			for i in 6:
-				var fc = [Color(0.9, 0.2, 0.2), Color(1, 0.6, 0.1), Color(0.95, 0.85, 0.2), Color(0.4, 0.75, 0.3)][i % 4]
-				root.add_child(_mi(ball(), color_mat(fc, 0.4), Vector3(-0.6 + i * 0.24, 0.82, 0.25), Vector3.ZERO, Vector3.ONE * 0.13))
+			# Marktstand: Holztheke, gestreifte Markise mit Wellen-Saum, Obstkisten, Laternen
+			var wood = mat("planks", Color(1.0, 0.92, 0.82), true, 1.0)
+			var dark = mat("planks", Color(0.62, 0.46, 0.36), true, 1.0)
+			root.add_child(_mi(box(Vector3(1.8, 0.72, 0.62)), wood, Vector3(0, 0.36, 0.22)))
+			root.add_child(_mi(box(Vector3(1.9, 0.07, 0.72)), dark, Vector3(0, 0.75, 0.22)))
+			root.add_child(_mi(box(Vector3(1.76, 0.1, 0.02)), dark, Vector3(0, 0.55, 0.54)))
+			for x in [-0.86, 0.86]:
+				for z in [-0.3, 0.5]:
+					root.add_child(_mi(box(Vector3(0.08, 1.75 if z < 0 else 1.45, 0.08)), dark, Vector3(x, (1.75 if z < 0 else 1.45) / 2.0, z)))
+			var awn = mat("cloth_stripe", Color.WHITE, true, 1.0)
+			root.add_child(_mi(box(Vector3(2.05, 0.05, 1.05)), awn, Vector3(0, 1.62, 0.12), Vector3(0.3, 0, 0)))
+			# Wellen-Saum vorne
+			var red = color_mat(Color(0.78, 0.24, 0.22), 0.8)
+			var white = color_mat(Color(0.95, 0.92, 0.86), 0.8)
+			for k in 8:
+				root.add_child(_mi(cyl(0.13, 0.13, 0.03, 8), red if k % 2 == 0 else white, Vector3(-0.9 + k * 0.257, 1.42, 0.64), Vector3(PI / 2, 0, 0), Vector3(1, 1, 0.9)))
+			# Ware: Kisten mit Obst und Gemüse
+			var fruit = [Color(0.9, 0.2, 0.2), Color(1, 0.6, 0.12), Color(0.95, 0.85, 0.2), Color(0.45, 0.75, 0.3), Color(0.6, 0.3, 0.7)]
+			for k in 3:
+				var cx = -0.55 + k * 0.55
+				root.add_child(_mi(box(Vector3(0.46, 0.14, 0.36)), dark, Vector3(cx, 0.85, 0.2)))
+				var fc: Color = fruit[(k + seed) % fruit.size()]
+				for f in 5:
+					root.add_child(_mi(ball(), color_mat(fc, 0.45), Vector3(cx - 0.14 + (f % 3) * 0.14, 0.95 + (0.05 if f >= 3 else 0.0), 0.12 + (f / 3) * 0.14), Vector3.ZERO, Vector3.ONE * 0.13))
+			# Laterne am Pfosten
+			root.add_child(_mi(box(Vector3(0.12, 0.16, 0.12)), color_mat(Color(1.0, 0.86, 0.55), 0.3, Color(1.0, 0.7, 0.35), 2.2), Vector3(0.86, 1.25, 0.6)))
+		"bunting":
+			# Wimpelkette über den Platz (14 Kacheln, hängt leicht durch)
+			var flag_cols = [Color(0.86, 0.26, 0.26), Color(0.98, 0.8, 0.3), Color(0.3, 0.55, 0.9), Color(0.4, 0.75, 0.4), Color(0.95, 0.95, 0.9)]
+			var L := 14.0
+			var rope = color_mat(Color(0.35, 0.28, 0.22), 0.9)
+			var n := 28
+			for k in n:
+				var t0 := float(k) / n
+				var t1 := float(k + 1) / n
+				var y0 := 2.15 - sin(t0 * PI) * 0.55
+				var y1 := 2.15 - sin(t1 * PI) * 0.55
+				var len := Vector2(L / n, y1 - y0).length()
+				root.add_child(_mi(box(Vector3(len, 0.02, 0.02)), rope, Vector3((t0 + t1) / 2.0 * L, (y0 + y1) / 2.0, 0), Vector3(0, 0, atan2(y1 - y0, L / n))))
+				var fm = color_mat(flag_cols[k % flag_cols.size()], 0.8)
+				root.add_child(_mi(cyl(0.0, 0.13, 0.26, 3), fm, Vector3((t0 + t1) / 2.0 * L, (y0 + y1) / 2.0 - 0.15, 0), Vector3(PI, 0, 0), Vector3(1, 1, 0.15)))
+		"planter":
+			var pm = mat("bricks", Color(0.95, 0.88, 0.8), true, 2.0)
+			root.add_child(_mi(box(Vector3(0.7, 0.36, 0.7)), pm, Vector3(0, 0.18, 0)))
+			root.add_child(_mi(box(Vector3(0.78, 0.06, 0.78)), mat("plaster", Color(0.95, 0.92, 0.9), true, 1.0), Vector3(0, 0.38, 0)))
+			var leaf2 = foliage_mat("foliage")
+			root.add_child(_mi(blob_mesh(0.3, seed % 4, 0.25, 10), leaf2, Vector3(0, 0.52, 0), Vector3.ZERO, Vector3(1, 0.6, 1)))
+			var fcs = [Color(0.95, 0.35, 0.45), Color(1.0, 0.85, 0.3), Color(0.75, 0.5, 0.95), Color(1, 1, 1)]
+			var fc2: Color = fcs[seed % fcs.size()]
+			for k in 7:
+				var a = k * TAU / 7
+				root.add_child(_mi(ball(), color_mat(fc2, 0.6, fc2, 0.15), Vector3(cos(a) * 0.2, 0.66, sin(a) * 0.2), Vector3.ZERO, Vector3.ONE * 0.1))
 		"lamp":
 			root.add_child(_mi(cyl(0.05, 0.07, 2.0, 8), color_mat(Color(0.18, 0.18, 0.22), 0.5), Vector3(0, 1.0, 0)))
 			root.add_child(_mi(box(Vector3(0.28, 0.32, 0.28)), color_mat(Color(1.0, 0.85, 0.55), 0.3, Color(1.0, 0.7, 0.35), 2.5), Vector3(0, 2.1, 0)))

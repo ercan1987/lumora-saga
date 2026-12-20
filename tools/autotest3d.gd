@@ -38,6 +38,12 @@ func _process(d: float) -> void:
 						only = a.substr(6)
 				if only != "":
 					maps = [only]
+				for a in OS.get_cmdline_user_args():
+					if a.begins_with("--zoom="):
+						w.view3d.zoom_cam(float(a.substr(7)))
+					if a.begins_with("--at="):
+						var pp = a.substr(5).split(",")
+						set_meta("at", Vector2i(int(pp[0]), int(pp[1])))
 				step = 2
 				t = 0
 		2:
@@ -48,6 +54,8 @@ func _process(d: float) -> void:
 				w.load_map(maps[mi], DB.MAPS[maps[mi]].exits[0].to if maps[mi] != "stadt" else "")
 				if maps[mi] == "stadt":
 					w.player.position = Actor.tile_center(Vector2i(23, 27))
+				if has_meta("at"):
+					w.player.position = Actor.tile_center(get_meta("at"))
 				set_meta("loaded", true)
 				t = 0
 			elif get_meta("loaded", false) and t > 1.6:

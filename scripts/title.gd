@@ -72,13 +72,29 @@ func _draw() -> void:
 		var al = 0.35 + 0.3 * sin(t * 1.7 + i)
 		draw_circle(Vector2(x, y), r * 2.6, Color(1, 0.85, 0.55, al * 0.18))
 		draw_circle(Vector2(x, y), r, Color(1, 0.95, 0.8, al))
-	var f = ThemeDB.fallback_font
+	var f: Font = Settings.font_title
+	var fu: Font = Settings.font_ui
 	var title = "LUMORA SAGA"
-	for o in [Vector2(0, 4), Vector2(3, 3), Vector2(-3, 2), Vector2(0, -2)]:
-		draw_string(f, Vector2(0, 96) + o, title, HORIZONTAL_ALIGNMENT_CENTER, vs.x, 64, Color(0.08, 0.04, 0.18, 0.75))
-	draw_string(f, Vector2(0, 96), title, HORIZONTAL_ALIGNMENT_CENTER, vs.x, 64, Color(1, 0.88, 0.5))
-	draw_rect(Rect2(vs.x / 2 - 150, 108, 300, 1), Color(1, 0.85, 0.5, 0.6))
-	draw_string(f, Vector2(0, 132), "Ein klassisches Abenteuer-RPG im Browser", HORIZONTAL_ALIGNMENT_CENTER, vs.x, 16, Color(0.85, 0.88, 1))
+	var ty := 112.0
+	var fs := 76
+	# Schatten und dunkle Kontur, dann Gold mit heller Oberkante (Prägung)
+	draw_string_outline(f, Vector2(0, ty + 5), title, HORIZONTAL_ALIGNMENT_CENTER, vs.x, fs, 14, Color(0.03, 0.02, 0.1, 0.55))
+	draw_string_outline(f, Vector2(0, ty), title, HORIZONTAL_ALIGNMENT_CENTER, vs.x, fs, 8, Color(0.16, 0.08, 0.04))
+	draw_string(f, Vector2(0, ty + 2), title, HORIZONTAL_ALIGNMENT_CENTER, vs.x, fs, Color(0.62, 0.38, 0.14))
+	draw_string(f, Vector2(0, ty), title, HORIZONTAL_ALIGNMENT_CENTER, vs.x, fs, Color(1.0, 0.84, 0.46))
+	draw_string(f, Vector2(0, ty - 1), title, HORIZONTAL_ALIGNMENT_CENTER, vs.x, fs, Color(1.0, 0.95, 0.75, 0.35))
+	# Zierlinie mit Edelstein
+	var cx: float = vs.x / 2
+	var ly := ty + 22
+	for side in [-1.0, 1.0]:
+		draw_line(Vector2(cx + side * 16, ly), Vector2(cx + side * 210, ly), Color(1, 0.85, 0.5, 0.85), 2.0)
+		draw_line(Vector2(cx + side * 30, ly + 5), Vector2(cx + side * 150, ly + 5), Color(1, 0.85, 0.5, 0.4), 1.0)
+		draw_circle(Vector2(cx + side * 214, ly), 3.0, Color(1, 0.85, 0.5))
+	draw_colored_polygon(PackedVector2Array([Vector2(cx, ly - 9), Vector2(cx + 9, ly), Vector2(cx, ly + 9), Vector2(cx - 9, ly)]), Color(1, 0.85, 0.5))
+	draw_colored_polygon(PackedVector2Array([Vector2(cx, ly - 5), Vector2(cx + 5, ly), Vector2(cx, ly + 5), Vector2(cx - 5, ly)]), Color(0.35, 0.7, 1.0))
+	draw_string_outline(fu, Vector2(0, ly + 34), "Ein klassisches Abenteuer im Geiste von Ragnarok", HORIZONTAL_ALIGNMENT_CENTER, vs.x, 18, 6, Color(0.03, 0.03, 0.1, 0.8))
+	draw_string(fu, Vector2(0, ly + 34), "Ein klassisches Abenteuer im Geiste von Ragnarok", HORIZONTAL_ALIGNMENT_CENTER, vs.x, 18, Color(0.88, 0.9, 1))
+	draw_string(fu, Vector2(0, vs.y - 14), "© 2026 Lumora Saga", HORIZONTAL_ALIGNMENT_CENTER, vs.x, 12, Color(0.8, 0.82, 0.95, 0.6))
 
 
 func _center(c: Control, ofs: Vector2, sz: Vector2) -> void:
@@ -90,15 +106,20 @@ func _center(c: Control, ofs: Vector2, sz: Vector2) -> void:
 
 
 func _build_menu() -> void:
+	var frame = PanelContainer.new()
+	_center(frame, Vector2(-150, 10), Vector2(300, 100))
+	add_child(frame)
 	menu = VBoxContainer.new()
-	_center(menu, Vector2(-120, -10), Vector2(240, 100))
-	menu.custom_minimum_size = Vector2(240, 0)
+	menu.custom_minimum_size = Vector2(260, 0)
 	menu.add_theme_constant_override("separation", 8)
-	add_child(menu)
+	frame.add_child(menu)
+	menu.tree_exiting.connect(func(): frame.queue_free())
+	menu.visibility_changed.connect(func(): frame.visible = menu.visible)
 	if Game.has_save():
 		var b = Button.new()
 		b.text = "Fortsetzen"
 		b.custom_minimum_size.y = 42
+		b.add_theme_font_size_override("font_size", 16)
 		b.pressed.connect(func():
 			if Game.load_game():
 				start_game.emit())
@@ -106,6 +127,7 @@ func _build_menu() -> void:
 	var n = Button.new()
 	n.text = "Neues Abenteuer"
 	n.custom_minimum_size.y = 42
+	n.add_theme_font_size_override("font_size", 16)
 	n.pressed.connect(func():
 		Audio.ui("ui_click", -4.0)
 		if Game.has_save():

@@ -99,3 +99,12 @@ Lokaler Mehrspieler-Test ohne Supabase: `node tools/relay.js 8790` und das Spiel
 HIT = Lv + DEX, FLEE = Lv + AGI, Krit = 1 + LUK×0,3, ASPD nach RO-Formel, Waffenstufen 1–4 mit
 DEX-abhängiger Schadensstreuung und Verfeinerungsbonus 2/3/5/7, VIT/MDEF/LUK als Statuswiderstand.
 `--balance` druckt eine Simulation (Treffer bis zum Kill, Zeit bis zum Tod) für typische Builds.
+
+## Grafik
+
+- Handgemalte Pixeltexturen (128 px, `tools/gen_tex2.py`): Grasbüschel, Pflaster mit Lichtkante, Dachziegel, Blattwerk …
+- Boden-Shader mit Schattenkante an Wegen, großflächiger Farbvariation, ziehenden Wolkenschatten und Sonnenflecken im Wald
+- Waldkulisse bzw. Felsen rund um jede Karte, Zinnen auf der Stadtmauer, Marktstände mit Markise, Wimpelketten
+- HD-2D-Nachbearbeitung: Tilt-Shift, Farbabstimmung (kühle Schatten, warme Lichter), Leuchten, Vignette je Gebiet
+- Atmosphäre: Blütenblätter, Blätter, Pusteblumensamen, Lichtstrahlen im Wald
+- Oberfläche: verzierte Goldrahmen (`tools/gen_ui_frames.py`), Schriften Nunito und Cinzel (SIL Open Font License, `assets/fonts/OFL.txt`)
