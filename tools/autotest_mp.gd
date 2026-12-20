@@ -42,6 +42,8 @@ func _process(d: float) -> void:
 				Game.P.y = 24
 				Game.calc()
 				Game.P.hp = Game.D.maxhp
+				if role == "b":
+					Game.P.pet = {"mob": "wiesenhase", "name": "Hoppel", "int": 300, "hunger": 80}
 				main.title.start_game.emit()
 				step = 1
 				t = 0
@@ -64,6 +66,16 @@ func _process(d: float) -> void:
 			if t > 18.0:
 				shot("kampf")
 				print("[%s] mobs=%d remotes=%d kills=%d bexp=%d hp=%d/%d host=%s" % [role, w.mobs.size(), w.mp.remotes.size(), Game.P.kills, Game.P.bexp, Game.P.hp, Game.D.maxhp, w.mp.is_host()])
+				if role == "a":
+					var pets := 0
+					for r in w.mp.remotes.values():
+						if r.pet and is_instance_valid(r.pet) and r.pet.is_inside_tree():
+							pets += 1
+					print("[a] remote_pets=%d" % pets)
+					for r in w.mp.remotes.values():
+						print("[a] info pet=", r.info.get("pet", "<none>"), " key=", r.pet_key)
+				else:
+					print("[b] mypet=", Game.P.pet, " pres=", w.mp.my_pres().get("pet"))
 				step = 3
 				t = 0
 		3:
