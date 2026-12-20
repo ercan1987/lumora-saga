@@ -68,6 +68,9 @@ func _sim(build: String, L: int, mobs: Array) -> void:
 		Game.P.equip[s] = null
 	if w != "":
 		Game.P.equip["weapon"] = {"id": w, "n": 1, "ref": 0, "cards": []}
+	if wt == "bow":
+		Game.P.inv = [{"id": "am_arrow", "n": 500}]
+		Game.P.ammo = "am_arrow"
 	if a != "":
 		Game.P.equip["armor"] = {"id": a, "n": 1, "ref": 0, "cards": []}
 	Game.calc()
@@ -84,22 +87,23 @@ func _sim(build: String, L: int, mobs: Array) -> void:
 	var D: Dictionary = Game.D
 	var hit_ch: float = clamp(80.0 + D.hit - (md.lv + md.agi), 5.0, 95.0) / 100.0
 	var crit_ch: float = clamp(D.crit - md.luk * 0.2, 0, 100) / 100.0
-	var watk: float = D.watk
+	var watk: float = D.watk_base
 	var wmin: float = min(D.s.dex * (0.8 + 0.2 * int(D.get("wlv", 1))), watk)
 	var size_mod: float = DB.SIZE_MOD[D.wtype][md.size] / 100.0
-	var base: float = D.satk + (wmin + watk) / 2.0 * size_mod + D.mastery
-	var el: float = DB.ELEMENT_TABLE[D.welem][md.el] / 100.0
-	var normal: float = max(1.0, base * el * (100.0 - md.def) / 100.0 - md.vit * 0.75)
-	var critd: float = (D.satk + watk * size_mod + D.mastery) * el * 1.4
+	var base: float = D.satk + ((wmin + watk) / 2.0 + D.get("arrow_atk", 0)) * size_mod
+	var el: float = DB.elem(D.welem, md.el, md.get("el_lv", 1)) / 100.0
+	var normal: float = max(1.0, (base * (100.0 - md.def) / 100.0 - md.vit + D.mastery + D.refine_atk) * el)
+	var critd: float = ((D.satk + (watk + D.get("arrow_atk", 0)) * size_mod) + D.mastery + D.refine_atk) * el
 	var per_swing: float = (1.0 - crit_ch) * hit_ch * normal + crit_ch * critd
 	if build == "int":
 		var matk: float = (D.matk_min + D.matk_max) / 2.0
-		per_swing = max(1.0, matk * (100.0 - md.mdef) / 100.0 - md.int / 2.0) * 1.0  # pro Blitz-Treffer
+		per_swing = max(1.0, (matk * (100.0 - md.mdef) / 100.0 - md.int - md.vit / 2) * DB.elem(3, md.el, md.get("el_lv", 1)) / 100.0)  # pro Feuerpfeil-Treffer
 	var hits: float = md.hp / max(0.1, per_swing)
 	var ttk: float = hits * D.adelay if build != "int" else ceil(hits / max(1, min(10, L / 4 + 1))) * (2.0 * (1.0 - min(D.s.dex, 150) / 150.0) + 1.0)
 	# Monster gegen Spieler
 	var mhit: float = clamp(80.0 + md.lv + md.dex - D.flee, 5.0, 95.0) / 100.0
-	var mdmg: float = max(1.0, (md.atk1 + md.atk2) / 2.0 * (100.0 - D.def) / 100.0 - D.vdef * 0.75)
+	var v: float = D.s.vit
+	var mdmg: float = max(1.0, (md.atk1 + md.atk2) / 2.0 * (100.0 - D.def) / 100.0 - (v / 2.0 + (v * 0.3 + max(v * 0.3, v * v / 150.0 - 1)) / 2.0))
 	var mper: float = mhit * mdmg * (1.0 - D.pdodge / 100.0)
 	var ttd: float = D.maxhp / max(0.1, mper) * md.delay / 1000.0
 	print("%-4s L%-2d %-9s %-13s vs %-16s lv%-2d hp%-6d | ATK %d MATK %d HIT %d(%.0f%%) FLEE %d(%.0f%% getroffen) ASPD %d HP %d | Treffer %.1f  Kill %.1fs  Tod %.0fs  (%.1f%% HP/Treffer)" % [

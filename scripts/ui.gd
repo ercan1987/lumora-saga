@@ -486,9 +486,53 @@ func _draw_minimap() -> void:
 		minimap.draw_circle(pp, 2.5, Color(0.95, 0.15, 0.15))
 
 
+var target_box: PanelContainer
+var target_lbl: Label
+var target_sub: Label
+var target_bar: ColorRect
+
+
+func _update_target_box() -> void:
+	## Zielanzeige oben: Name, Level, Element mit Stufe, Rasse, Größe und HP – wichtig für Elementwahl wie in RO
+	if target_box == null:
+		target_box = PanelContainer.new()
+		target_box.add_theme_stylebox_override("panel", _sb(Color(0.05, 0.06, 0.1, 0.82), Color(0.55, 0.45, 0.25), 6, 1, 6))
+		target_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var v = VBoxContainer.new()
+		v.add_theme_constant_override("separation", 1)
+		target_box.add_child(v)
+		target_lbl = _lbl("", 13, Color(1, 0.92, 0.7))
+		target_sub = _lbl("", 11, Color(0.75, 0.8, 0.95))
+		var bg = ColorRect.new()
+		bg.color = Color(0.16, 0.06, 0.06)
+		bg.custom_minimum_size = Vector2(200, 6)
+		target_bar = ColorRect.new()
+		target_bar.color = Color(0.9, 0.28, 0.25)
+		target_bar.size = Vector2(200, 6)
+		bg.add_child(target_bar)
+		for c in [target_lbl, target_sub, bg]:
+			c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			v.add_child(c)
+		root.add_child(target_box)
+	var t = world.player.target if world and world.player else null
+	if t == null or not is_instance_valid(t) or not (t is Monster) or t.dead:
+		target_box.visible = false
+		return
+	var d: Dictionary = t.d
+	target_box.visible = true
+	target_lbl.text = "%s  Lv %d%s" % [d.name, d.lv, "  ★ MVP" if d.get("mvp", false) else ""]
+	var ee: Array = world.mob_element(t)
+	target_sub.text = "%s · %s · %s" % [DB.elem_name(ee[0], ee[1]), DB.RACES.get(d.race, d.race), DB.SIZES[d.size]]
+	target_sub.add_theme_color_override("font_color", DB.ELEMENT_COLORS[ee[0]].lerp(Color.WHITE, 0.35))
+	target_bar.size = Vector2(200.0 * clamp(float(t.hp) / max(1.0, float(d.hp)), 0.0, 1.0), 6)
+	target_box.reset_size()
+	target_box.position = Vector2((root.size.x - target_box.size.x) / 2.0, 8)
+
+
 func _process(_d: float) -> void:
 	if root.size != root.get_viewport_rect().size:
 		root.size = root.get_viewport_rect().size
+	_update_target_box()
 	if minimap:
 		minimap.queue_redraw()
 	var vs = root.size
@@ -833,7 +877,7 @@ func _inv_filter(e: Dictionary) -> bool:
 	var t: String = DB.item(e.id).type
 	match inv_tab:
 		"use": return t in ["use", "egg"]
-		"equip": return t in ["weapon", "armor"]
+		"equip": return t in ["weapon", "armor", "ammo"]
 		_: return t in ["etc", "card"]
 
 
@@ -897,6 +941,10 @@ func _open_inv() -> void:
 			w.body.add_child(_lbl("Karten: " + ", ".join(cn), 12, Color(0.45, 0.3, 0.7)))
 		var act = HBoxContainer.new()
 		w.body.add_child(act)
+		if it.type == "ammo":
+			act.add_child(_btn("Als Munition", func():
+				world.use_item(inv_sel)
+				_open_inv()))
 		if it.type == "egg":
 			act.add_child(_btn("Ausbrüten", func():
 				world.use_item(inv_sel)
@@ -931,7 +979,7 @@ func _inv_click(i: int) -> void:
 	var t = Time.get_ticks_msec() / 1000.0
 	if last_click.i == i and t - last_click.t < 0.4:
 		var it = DB.item(Game.P.inv[i].id)
-		if it.type in ["use", "weapon", "armor", "egg"]:
+		if it.type in ["use", "weapon", "armor", "egg", "ammo"]:
 			world.use_item(i)
 			inv_sel = -1
 			last_click.i = -1
@@ -994,6 +1042,14 @@ func _open_equip() -> void:
 		else:
 			b.disabled = true
 		g.add_child(b)
+	if Game.weapon_type() == "bow" or str(Game.P.get("ammo", "")) != "":
+		var am := str(Game.P.get("ammo", ""))
+		var ab = _btn(("%s × %d" % [DB.item(am).name, Game.arrow_count()]) if am != "" and Game.arrow_count() > 0 else "— keine Pfeile —", func(): pass, 200)
+		ab.disabled = true
+		if am != "":
+			ab.icon = _icon(am)
+		g.add_child(_lbl("Munition", 12, _tc(Color(0.3, 0.35, 0.6))))
+		g.add_child(ab)
 	w.body.add_child(_lbl("Antippen = ablegen. Ausrüsten im Inventar (Doppeltipp).", 11, Color(0.4, 0.4, 0.5)))
 	if not w.visible:
 		_show(w)
@@ -1420,7 +1476,7 @@ func _open_menu() -> void:
 
 
 func _help() -> void:
-	dialog("Steuerung", "Tippen/Klicken: laufen, Monster angreifen, NPCs ansprechen, Items aufheben.\n1–9: Hotbar (Skills & Tränke)\nC: Status · I: Inventar · E: Ausrüstung · K: Skills\nX: Sitzen (doppelte Regeneration)\nZielskills: Skill wählen, dann Monster antippen. Rechtsklick/Esc bricht ab.\nHotbar-Feld gedrückt halten oder Rechtsklick: Feld leeren. Skills aus dem Skillbaum auf die Leiste ziehen.\nKamera: rechte Maustaste halten und ziehen (Shift: Neigung), Mausrad: Zoom, Doppelklick rechts: zurücksetzen.\nEmotes: Alt+1–0 oder /! /? /lv /ho /swt /an /heh /thx /gg /zzz /... /$\nLager: bei Reiseführerin Lia (Kafra-Dienst).\nL: Auftragsbuch (Kopfgeld-Aufträge bei Wache Tomas)\nRitter: Peco im Stall bei Wache Tomas mieten, Auf-/Absitzen im Menü.\nJ: Haustier (Köder bei Mira, Monster antippen, Ei ausbrüten, füttern)\nAndere Spieler antippen: Handeln, Einladen, Flüstern – oder ihren Verkaufsstand öffnen.\nHändler: W öffnet den Handwagen (bei Lia mieten), »Verkaufsstand« eröffnet einen Laden.\n\nStatuspunkte & Skillpunkte verteilst du in Status (C) und Skills (K).", [], func(_k): close_dialog())
+	dialog("Steuerung", "Tippen/Klicken: laufen, Monster angreifen, NPCs ansprechen, Items aufheben.\n1–9: Hotbar (Skills & Tränke)\nC: Status · I: Inventar · E: Ausrüstung · K: Skills\nX: Sitzen (doppelte Regeneration)\nZielskills: Skill wählen, dann Monster antippen. Rechtsklick/Esc bricht ab.\nHotbar-Feld gedrückt halten oder Rechtsklick: Feld leeren. Skills aus dem Skillbaum auf die Leiste ziehen.\nKamera: rechte Maustaste halten und ziehen (Shift: Neigung), Mausrad: Zoom, Doppelklick rechts: zurücksetzen.\nEmotes: Alt+1–0 oder /! /? /lv /ho /swt /an /heh /thx /gg /zzz /... /$\nLager: bei Reiseführerin Lia (Kafra-Dienst).\nZiel antippen: oben stehen Element (mit Stufe 1–4), Rasse und Größe – wähle passende Elemente und Pfeile!\nBogen braucht Pfeile (bei Mira): Feuer, Wasser, Wind, Erde, Silber (Heilig), Schatten.\nL: Auftragsbuch (Kopfgeld-Aufträge bei Wache Tomas)\nRitter: Peco im Stall bei Wache Tomas mieten, Auf-/Absitzen im Menü.\nJ: Haustier (Köder bei Mira, Monster antippen, Ei ausbrüten, füttern)\nAndere Spieler antippen: Handeln, Einladen, Flüstern – oder ihren Verkaufsstand öffnen.\nHändler: W öffnet den Handwagen (bei Lia mieten), »Verkaufsstand« eröffnet einen Laden.\n\nStatuspunkte & Skillpunkte verteilst du in Status (C) und Skills (K).", [], func(_k): close_dialog())
 
 
 # ---------------------------------------------------------------- Dialog

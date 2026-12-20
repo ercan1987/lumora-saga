@@ -131,6 +131,9 @@ func _do_change(jid: String) -> void:
 	world.float_text(Vector3(world.player.position.x, world.player.position.y, -(-95)), "Jobwechsel!", Color(1, 0.9, 0.3), 1.5)
 	if STARTER.has(jid):
 		Game.add_item(STARTER[jid][0], 1, false)
+		if jid in ["archer", "hunter", "sniper"]:
+			Game.add_item("am_arrow", 500, false)
+			Game.P.ammo = "am_arrow"
 	Game.add_item("pot_orange", 10, false)
 	Game.msg.emit("Du bist jetzt %s! Elva schenkt dir eine Waffe und Tränke." % DB.JOBS[jid].name, Color(1, 0.9, 0.4))
 	Game.save_game()

@@ -29,10 +29,20 @@ const ELEMENT_TABLE := [
 	[100, 100, 100, 125, 100, 50, 100, 0, 100, 0],
 ]
 # Waffentyp -> Größenmodifikator [klein, mittel, groß]
-const SIZE_MOD := {
+const SIZE_MOD := {  # wie in RO (Pre-Renewal): [klein, mittel, groß]
 	"fist": [100, 100, 100], "dagger": [100, 75, 50], "sword": [75, 100, 75], "2hsword": [75, 75, 100],
 	"spear": [75, 75, 100], "mace": [75, 100, 100], "axe": [50, 75, 100], "rod": [100, 100, 100],
 	"bow": [100, 100, 75], "katar": [75, 100, 75],
+}
+# Monster-Profile: wie stark welcher Status gegenüber dem Level ausgeprägt ist (RO-Monster sind sehr unterschiedlich gebaut)
+const MOB_PROFILES := {
+	"blob": {"str": 0.6, "agi": 0.6, "vit": 0.8, "int": 0.3, "dex": 0.7, "luk": 2.5},
+	"swift": {"str": 0.8, "agi": 1.9, "vit": 0.6, "int": 0.4, "dex": 1.2, "luk": 1.0},
+	"tank": {"str": 1.1, "agi": 0.4, "vit": 1.6, "int": 0.4, "dex": 0.8, "luk": 0.4},
+	"brute": {"str": 1.8, "agi": 0.9, "vit": 1.2, "int": 0.3, "dex": 1.0, "luk": 0.5},
+	"caster": {"str": 0.5, "agi": 1.1, "vit": 0.6, "int": 2.2, "dex": 1.4, "luk": 0.8},
+	"archer": {"str": 0.8, "agi": 1.0, "vit": 0.7, "int": 0.6, "dex": 2.0, "luk": 0.8},
+	"balanced": {"str": 1.0, "agi": 1.0, "vit": 1.0, "int": 1.0, "dex": 1.0, "luk": 1.0},
 }
 const WEAPON_ASPD := {"fist": 8, "dagger": 5, "sword": 0, "2hsword": -6, "spear": -5, "mace": -4,
 	"axe": -8, "rod": -8, "bow": -4, "katar": 6}
@@ -485,6 +495,14 @@ var ITEMS = {
 	"m_crystal": {"name": "Lichtkristall", "type": "etc", "icon": "m_crystal", "price": 400, "weight": 2},
 	"m_wyrmscale": {"name": "Wyrmschuppe", "type": "etc", "icon": "m_wyrmscale", "price": 5000, "weight": 5},
 	# Waffen: wtype, atk, lv, slots, (matk)
+	# Pfeile (Munition wie in RO): ATK wird zur Bogen-ATK addiert, das Element ersetzt das Waffenelement
+	"am_arrow": {"name": "Pfeil", "type": "ammo", "icon": "am_arrow", "atk": 25, "element": 0, "price": 1, "weight": 0, "desc": "Einfacher Pfeil. ATK 25, Neutral."},
+	"am_firearrow": {"name": "Feuerpfeil", "type": "ammo", "icon": "am_firearrow", "atk": 30, "element": 3, "price": 3, "weight": 0, "desc": "Brennender Pfeil. ATK 30, Feuer."},
+	"am_icearrow": {"name": "Kristallpfeil", "type": "ammo", "icon": "am_icearrow", "atk": 30, "element": 1, "price": 3, "weight": 0, "desc": "Eiskalter Pfeil. ATK 30, Wasser."},
+	"am_windarrow": {"name": "Sturmpfeil", "type": "ammo", "icon": "am_windarrow", "atk": 30, "element": 4, "price": 3, "weight": 0, "desc": "Pfeil mit Windfedern. ATK 30, Wind."},
+	"am_stonearrow": {"name": "Steinpfeil", "type": "ammo", "icon": "am_stonearrow", "atk": 30, "element": 2, "price": 3, "weight": 0, "desc": "Pfeil mit Steinspitze. ATK 30, Erde."},
+	"am_silverarrow": {"name": "Silberpfeil", "type": "ammo", "icon": "am_silverarrow", "atk": 30, "element": 6, "price": 3, "weight": 0, "desc": "Geweihter Silberpfeil. ATK 30, Heilig – ideal gegen Untote."},
+	"am_shadowarrow": {"name": "Schattenpfeil", "type": "ammo", "icon": "am_shadowarrow", "atk": 30, "element": 7, "price": 4, "weight": 0, "desc": "Pfeil aus Schattenholz. ATK 30, Schatten."},
 	"wp_knife": {"name": "Messer", "type": "weapon", "wtype": "dagger", "icon": "w_dagger", "atk": 17, "lv": 1, "slots": 3, "price": 50, "weight": 40},
 	"wp_stiletto": {"name": "Stilett", "type": "weapon", "wtype": "dagger", "icon": "w_dagger", "atk": 39, "lv": 12, "slots": 2, "price": 1200, "weight": 50},
 	"wp_kris": {"name": "Wellendolch", "type": "weapon", "wtype": "dagger", "icon": "w_dagger", "atk": 70, "lv": 24, "slots": 1, "price": 6000, "weight": 50},
@@ -588,6 +606,14 @@ const PET_INTIMACY := [[0, "Abweisend"], [100, "Scheu"], [250, "Neutral"], [750,
 
 
 func _init() -> void:
+	# Waffen je Beruf wie in RO (aus der ASPD-Tabelle: nur Waffen mit eigenem Tempo sind erlaubt)
+	for j in JOBS:
+		if RO.JOBS.has(j):
+			var ws: Array = []
+			for k in RO.JOBS[j].aspd:
+				if k != "fist" and not ws.has(k):
+					ws.append(k)
+			JOBS[j].weapons = ws
 	for mid in PETS:
 		var pd: Dictionary = PETS[mid]
 		var t: Array = PET_TAME_ITEMS[pd.tame]
@@ -638,41 +664,41 @@ var CARDS = {
 # ---------------------------------------------------------------- Monster
 # Werte, die fehlen, werden in mob() aus dem Level berechnet.
 var MOBS = {
-	"gelblob": {"snd": "blob", "name": "Gelblob", "lv": 1, "el": 1, "race": "pflanze", "size": 1, "speed": 55, "hpm": 1.0,
+	"gelblob": {"snd": "blob", "name": "Gelblob", "lv": 1, "el_lv": 1, "prof": "blob", "el": 1, "race": "pflanze", "size": 1, "speed": 55, "hpm": 1.0,
 		"drops": [["m_jelly", 70], ["pot_red", 8], ["wp_knife", 1]]},
-	"wiesenhase": {"snd": "beast", "name": "Wiesenhase", "lv": 3, "el": 0, "race": "tier", "size": 0, "speed": 80,
+	"wiesenhase": {"snd": "beast", "name": "Wiesenhase", "lv": 3, "el_lv": 1, "prof": "swift", "el": 0, "race": "tier", "size": 0, "speed": 80,
 		"drops": [["m_fur", 60], ["pot_red", 10], ["feather_tp", 4]]},
-	"pilzling": {"snd": "plant", "name": "Pilzling", "lv": 5, "el": 2, "race": "pflanze", "size": 0, "speed": 50,
+	"pilzling": {"snd": "plant", "name": "Pilzling", "lv": 5, "el_lv": 1, "prof": "balanced", "el": 2, "race": "pflanze", "size": 0, "speed": 50,
 		"drops": [["m_spore", 60], ["pot_red", 10], ["pot_green", 10], ["hd_band", 1]]},
-	"panzerkaefer": {"snd": "insect", "name": "Panzerkäfer", "lv": 7, "el": 2, "race": "insekt", "size": 0, "speed": 60, "def": 15,
+	"panzerkaefer": {"snd": "insect", "name": "Panzerkäfer", "lv": 7, "el_lv": 1, "prof": "tank", "el": 2, "race": "insekt", "size": 0, "speed": 60, "def": 15,
 		"drops": [["m_shell", 55], ["pot_orange", 4], ["sh_sandals", 2]]},
-	"dornling": {"snd": "plant", "name": "Dornling", "lv": 9, "el": 2, "race": "pflanze", "size": 1, "speed": 0, "range": 3,
+	"dornling": {"snd": "plant", "name": "Dornling", "lv": 9, "el_lv": 1, "prof": "archer", "el": 2, "race": "pflanze", "size": 1, "speed": 0, "range": 3,
 		"drops": [["m_petal", 60], ["pot_blue", 2], ["wp_rod", 3]], "ranged": true},
-	"waldwolf": {"snd": "beast", "name": "Waldwolf", "lv": 13, "el": 2, "race": "tier", "size": 1, "speed": 110, "aggro": true,
+	"waldwolf": {"snd": "beast", "name": "Waldwolf", "lv": 13, "el_lv": 1, "prof": "swift", "el": 2, "race": "tier", "size": 1, "speed": 110, "aggro": true,
 		"drops": [["m_wolffur", 55], ["pot_orange", 6], ["wp_stiletto", 1], ["gm_hood", 2]]},
-	"stachelbiene": {"snd": "insect", "name": "Stachelbiene", "lv": 16, "el": 4, "race": "insekt", "size": 0, "speed": 100, "aggro": true,
+	"stachelbiene": {"snd": "insect", "name": "Stachelbiene", "lv": 16, "el_lv": 1, "prof": "swift", "el": 4, "race": "insekt", "size": 0, "speed": 100, "aggro": true,
 		"drops": [["m_stinger", 55], ["pot_orange", 6], ["wp_compbow", 1]]},
-	"holzkobold": {"snd": "humanoid", "name": "Holzkobold", "lv": 19, "el": 0, "race": "mensch", "size": 1, "speed": 85,
+	"holzkobold": {"snd": "humanoid", "name": "Holzkobold", "lv": 19, "el_lv": 1, "prof": "brute", "el": 0, "race": "mensch", "size": 1, "speed": 85,
 		"drops": [["m_club", 50], ["pot_orange", 8], ["ore", 3], ["wp_hatchet", 2], ["ar_leather", 1]]},
-	"moosgolem": {"snd": "golem", "name": "Moosgolem", "lv": 23, "el": 2, "race": "formlos", "size": 2, "speed": 45, "def": 30, "hpm": 1.6,
+	"moosgolem": {"snd": "golem", "name": "Moosgolem", "lv": 23, "el_lv": 3, "prof": "tank", "el": 2, "race": "formlos", "size": 2, "speed": 45, "def": 30, "hpm": 1.6,
 		"drops": [["m_moss", 55], ["pot_yellow", 4], ["ore", 5], ["sh_guard", 2]]},
-	"sandskorpion": {"snd": "insect", "name": "Sandskorpion", "lv": 26, "el": 3, "race": "insekt", "size": 0, "speed": 95, "aggro": true,
+	"sandskorpion": {"snd": "insect", "name": "Sandskorpion", "lv": 26, "el_lv": 1, "prof": "brute", "el": 3, "race": "insekt", "size": 0, "speed": 95, "aggro": true,
 		"drops": [["m_claw", 55], ["pot_yellow", 5], ["wp_kris", 1]]},
-	"skelettkrieger": {"snd": "undead", "name": "Skelettkrieger", "lv": 30, "el": 9, "race": "untot", "size": 1, "speed": 80, "aggro": true,
+	"skelettkrieger": {"snd": "undead", "name": "Skelettkrieger", "lv": 30, "el_lv": 1, "prof": "brute", "el": 9, "race": "untot", "size": 1, "speed": 80, "aggro": true,
 		"drops": [["m_bone", 55], ["pot_yellow", 6], ["ore", 6], ["wp_broadsword", 1], ["hd_cap", 1]]},
-	"feuerimp": {"snd": "demon", "name": "Feuerimp", "lv": 33, "el": 3, "race": "daemon", "size": 0, "speed": 105, "ranged": true, "range": 4,
+	"feuerimp": {"snd": "demon", "name": "Feuerimp", "lv": 33, "el_lv": 2, "prof": "caster", "el": 3, "race": "daemon", "size": 0, "speed": 105, "ranged": true, "range": 4,
 		"drops": [["m_ember", 55], ["pot_blue", 4], ["wp_wand", 1], ["ar_silkrobe", 1]]},
-	"wuestenechse": {"snd": "beast", "name": "Wüstenechse", "lv": 36, "el": 2, "race": "tier", "size": 1, "speed": 90, "hpm": 1.2,
+	"wuestenechse": {"snd": "beast", "name": "Wüstenechse", "lv": 36, "el_lv": 2, "prof": "balanced", "el": 2, "race": "tier", "size": 1, "speed": 90, "hpm": 1.2,
 		"drops": [["m_scale", 55], ["pot_yellow", 6], ["ore", 6], ["wp_glaive", 1], ["gm_muffler", 2]]},
-	"hoehlenfledermaus": {"snd": "bat", "name": "Höhlenfledermaus", "lv": 39, "el": 7, "race": "tier", "size": 0, "speed": 130, "aggro": true,
+	"hoehlenfledermaus": {"snd": "bat", "name": "Höhlenfledermaus", "lv": 39, "el_lv": 1, "prof": "swift", "el": 7, "race": "tier", "size": 0, "speed": 130, "aggro": true,
 		"drops": [["m_batwing", 55], ["pot_white", 3], ["wp_longbow", 1]]},
-	"irrlicht": {"snd": "ghost", "name": "Irrlicht", "lv": 43, "el": 8, "race": "daemon", "size": 0, "speed": 70, "ranged": true, "range": 4,
+	"irrlicht": {"snd": "ghost", "name": "Irrlicht", "lv": 43, "el_lv": 2, "prof": "caster", "el": 8, "race": "daemon", "size": 0, "speed": 70, "ranged": true, "range": 4,
 		"drops": [["m_ecto", 55], ["pot_blue", 6], ["wp_arcane", 1], ["ac_clip", 1]]},
-	"schattenkobold": {"snd": "humanoid", "name": "Schattenkobold", "lv": 47, "el": 7, "race": "mensch", "size": 1, "speed": 100, "aggro": true,
+	"schattenkobold": {"snd": "humanoid", "name": "Schattenkobold", "lv": 47, "el_lv": 2, "prof": "swift", "el": 7, "race": "mensch", "size": 1, "speed": 100, "aggro": true,
 		"drops": [["m_shadow", 50], ["pot_white", 5], ["ore", 8], ["wp_jur", 1], ["ar_shadowcoat", 1], ["ac_strring", 1]]},
-	"kristallgolem": {"snd": "golem", "name": "Kristallgolem", "lv": 53, "el": 1, "race": "formlos", "size": 2, "speed": 50, "def": 45, "hpm": 2.0,
+	"kristallgolem": {"snd": "golem", "name": "Kristallgolem", "lv": 53, "el_lv": 3, "prof": "tank", "el": 1, "race": "formlos", "size": 2, "speed": 50, "def": 35, "hpm": 2.0,
 		"drops": [["m_crystal", 55], ["pot_white", 6], ["ore", 12], ["hd_helm", 1], ["sh_tower", 1], ["ac_intring", 1]]},
-	"kristallwyrm": {"snd": "dragon", "name": "Kristallwyrm", "lv": 70, "el": 1, "race": "drache", "size": 2, "speed": 70, "def": 40, "mdef": 40,
+	"kristallwyrm": {"snd": "dragon", "name": "Kristallwyrm", "lv": 70, "el_lv": 4, "prof": "caster", "el": 1, "race": "drache", "size": 2, "speed": 70, "def": 40, "mdef": 40,
 		"hpm": 10.0, "atkm": 1.8, "mvp": true, "aggro": true, "range": 2, "expm": 25.0,
 		"drops": [["m_wyrmscale", 100], ["wp_crystalstaff", 15], ["wp_stormkatar", 10], ["wp_flamberge", 12],
 			["sh_featherboots", 15], ["ac_luckbrooch", 20], ["gm_riding", 20], ["pot_white", 100]], "card_rate": 5.0},
@@ -699,7 +725,8 @@ var MAPS = {
 		"spawns": [["kristallgolem", 10], ["schattenkobold", 6], ["irrlicht", 6], ["kristallwyrm", 1]]},
 }
 
-const SHOP_TOOLS := ["pot_red", "pot_orange", "pot_yellow", "pot_blue", "pot_green", "wing_return", "feather_tp"]
+const SHOP_TOOLS := ["pot_red", "pot_orange", "pot_yellow", "pot_blue", "pot_green", "wing_return", "feather_tp",
+	"am_arrow", "am_firearrow", "am_icearrow", "am_windarrow", "am_stonearrow", "am_silverarrow", "am_shadowarrow"]
 const SHOP_SMITH := ["wp_knife", "wp_shortsword", "wp_club", "wp_hatchet", "wp_rod", "wp_bow", "wp_spear",
 	"wp_saber", "wp_mace", "wp_wand", "wp_compbow", "wp_battleaxe", "wp_greatsword",
 	"ar_shirt", "ar_jacket", "ar_adventurer", "ar_leather", "ar_silkrobe", "sh_guard", "sh_buckler",
@@ -758,8 +785,10 @@ func mob(id: String) -> Dictionary:
 	d["atk2"] = int(atk * 1.3)
 	d["def"] = d.get("def", int(L * 0.3))
 	d["mdef"] = d.get("mdef", int(L * 0.2))
+	d["el_lv"] = int(d.get("el_lv", 1))
+	var prof: Dictionary = MOB_PROFILES.get(str(d.get("prof", "balanced")), MOB_PROFILES.balanced)
 	for st in ["str", "agi", "vit", "int", "dex", "luk"]:
-		d[st] = d.get(st, int(L * 0.7) + 1)
+		d[st] = d.get(st, max(1, int((L * 0.7 + 1) * prof[st])))
 	if d.has("ranged") or d.get("range", 1) > 1:
 		d["dex"] = int(d.dex * 1.3)
 	d["range"] = d.get("range", 1)
@@ -769,6 +798,16 @@ func mob(id: String) -> Dictionary:
 	d["aggro"] = d.get("aggro", false)
 	_mob_cache[id] = d
 	return d
+
+
+func elem(atk_el: int, def_el: int, def_lv: int = 1) -> int:
+	## Elementmodifikator in % wie in RO – abhängig von der Elementstufe (1–4) des Verteidigers
+	var r: int = RO.ELEMENT[clamp(def_lv, 1, 4) - 1][clamp(atk_el, 0, 9)][clamp(def_el, 0, 9)]
+	return r
+
+
+func elem_name(el: int, lv: int = 1) -> String:
+	return "%s %d" % [ELEMENTS[clamp(el, 0, 9)], clamp(lv, 1, 4)]
 
 
 func weapon_level(id: String) -> int:

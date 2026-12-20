@@ -46,7 +46,7 @@ func new_character(pname: String, hair: int, stats: Dictionary) -> void:
 		"hp": 1, "sp": 1, "gold": 300, "inv": [], "equip": {},
 		"hotbar": [null, null, null, null, null, null, null, null, null],
 		"map": "stadt", "x": 23, "y": 24, "save_map": "stadt", "save_x": 23, "save_y": 24,
-		"seen_maps": ["stadt"], "kills": 0, "mvp": 0, "tut": 0, "storage": [], "pet": {}, "cart": [], "has_cart": false, "riding": false, "has_peco": false, "quests": {"active": [], "board": [], "done": 0},
+		"seen_maps": ["stadt"], "kills": 0, "mvp": 0, "tut": 0, "storage": [], "pet": {}, "cart": [], "has_cart": false, "riding": false, "has_peco": false, "ammo": "", "quests": {"active": [], "board": [], "done": 0},
 		"net_id": "", "net_secret": "", "party_id": "", "guild_id": "", "guild_name": "", "saved_at": 0,
 	}
 	for s in DB.EQUIP_SLOTS:
@@ -96,7 +96,7 @@ func weapon_type() -> String:
 
 func _add_fx(t: Dictionary, fx: Dictionary) -> void:
 	for k in fx:
-		if k == "welem":
+		if k in ["welem", "armor_el"]:
 			# Waffenelement wird nicht addiert – der zuletzt aktive Effekt gilt
 			t[k] = int(fx[k])
 		elif fx[k] is float or fx[k] is int:
@@ -108,11 +108,11 @@ func calc() -> void:
 	for k in ["str", "agi", "vit", "int", "dex", "luk"]:
 		b[k] = int(P.stats[k])
 	var bonus = {}
-	# Job-Bonus
-	var jb: Array = job().bonus
-	for i in range(min(jb.size(), int(P.jlv) / 5)):
-		var key: String = ["str", "agi", "vit", "int", "dex", "luk"][jb[i]]
-		bonus[key] = bonus.get(key, 0) + 1
+	# Job-Bonus wie in RO: feste Tabelle je Beruf und Job-Level
+	var roj: Dictionary = RO.JOBS.get(str(P.job), RO.JOBS.novice)
+	for e in roj.bonus:
+		if int(e[0]) <= int(P.jlv) and e[1] in ["str", "agi", "vit", "int", "dex", "luk"]:
+			bonus[e[1]] = bonus.get(e[1], 0) + int(e[2])
 	# Ausrüstung + Karten
 	var eq = {"def": 0, "mdef": 0, "atk": 0, "matk": 0, "flee": 0}
 	for slot in DB.EQUIP_SLOTS:
@@ -167,10 +167,15 @@ func calc() -> void:
 	var blv = int(P.blv)
 	var j = job()
 	# HP / SP
-	var hpb = 35.0 + blv * j.hp[0] + j.hp[1] * blv * (blv + 1) / 2.0
+	# RO: Basis-HP = 35 + Lv × HpIncrease + Σ(HpFactor × i) für i = 2..Lv, danach × (1 + VIT%) × 1,25 (transzendent)
+	var hpb: float = 35.0 + blv * float(roj.hp_inc) / 100.0
+	for i in range(2, blv + 1):
+		hpb += floor(roj.hp_factor * i / 100.0)
 	var rb: float = 1.25 if bool(P.get("reborn", false)) else 1.0
 	D["maxhp"] = int((hpb * rb * (1.0 + s.vit / 100.0) + bonus.get("hp", 0)) * (1.0 + bonus.get("hp_pct", 0) / 100.0))
-	var spb = 10.0 + blv * j.sp
+	var spb: float = 10.0 + blv * float(roj.sp_inc) / 100.0
+	for i in range(2, blv + 1):
+		spb += floor(roj.sp_factor * i / 100.0)
 	D["maxsp"] = int((spb * rb * (1.0 + s.int / 100.0) + bonus.get("sp", 0)) * (1.0 + bonus.get("sp_pct", 0) / 100.0))
 	# Waffe
 	var wt = weapon_type()
@@ -179,15 +184,24 @@ func calc() -> void:
 	var watk = 0
 	var welem = 0
 	D["wlv"] = 0
+	D["refine_atk"] = 0
 	if w != null:
 		var wi = DB.item(w.id)
 		var wl := DB.weapon_level(w.id)
-		watk = int(wi.atk) + int(w.get("ref", 0)) * int(DB.REFINE_ATK[wl])
+		watk = int(wi.atk)
+		D["refine_atk"] = int(w.get("ref", 0)) * int(DB.REFINE_ATK[wl])
 		welem = int(wi.get("element", 0))
 		D["wlv"] = wl
+	# Pfeile: ATK addieren, Element des Pfeils übernehmen (wie in RO)
+	D["arrow_atk"] = 0
+	if wt == "bow" and arrow_count() > 0:
+		var ai: Dictionary = DB.item(str(P.ammo))
+		D["arrow_atk"] = int(ai.get("atk", 0))
+		welem = int(ai.get("element", 0))
 	if int(bonus.get("welem", 0)) > 0:
 		welem = int(bonus.welem)
-	D["watk"] = watk + int(bonus.get("watk", 0))
+	D["watk_base"] = watk + int(bonus.get("watk", 0))
+	D["watk"] = D.watk_base + int(D.refine_atk)
 	D["welem"] = welem
 	# Status-ATK
 	var mastery = 0
@@ -221,9 +235,9 @@ func calc() -> void:
 		crit *= 2.0
 	D["crit"] = crit
 	# ASPD
-	var base_aspd: float = j.aspd + DB.WEAPON_ASPD.get(wt, 0)
-	var wd = 200.0 - base_aspd
-	var red = wd - (wd * s.agi / 25.0 + wd * s.dex / 100.0) / 10.0
+	# RO: ASPD = 200 − (WD − (WD×AGI/25 + WD×DEX/100)/10) × (1 − SM), WD aus der Beruf/Waffen-Tabelle
+	var wd: float = float(roj.aspd.get(wt, roj.aspd.get("fist", 50.0)))
+	var red = wd - (round(wd * s.agi / 25.0) + round(wd * s.dex / 100.0)) / 10.0
 	var speedmod = bonus.get("aspd", 0) / 100.0
 	if wt in ["axe", "mace"] and buffs.has("bs_adrenaline"):
 		pass
@@ -246,7 +260,8 @@ func calc() -> void:
 	# Handwagen bremst wie in RO – mit "Handwagen" Lv 10 läuft man wieder normal
 	if bool(P.get("has_cart", false)):
 		D["move"] *= 0.5 + 0.05 * skill_lv("mc_pushcart")
-	D["maxweight"] = 2000 + s.str * 30 + 200 * skill_lv("mc_enlarge") + weight_bonus + (1000 if riding() else 0)
+	D["maxweight"] = int(roj.max_weight) + s.str * 30 + 200 * skill_lv("mc_enlarge") + weight_bonus + (1000 if riding() else 0)
+	D["armor_el"] = int(bonus.get("armor_el", 0))
 	D["hpregen"] = int(bonus.get("hpregen", 0))
 	D["spregen"] = int(bonus.get("spregen", 0))
 	D["weight"] = calc_weight()
@@ -292,6 +307,42 @@ func rebirth() -> void:
 	P.hp = D.maxhp
 	P.sp = D.maxsp
 	changed.emit()
+
+
+func arrow_count() -> int:
+	var a := str(P.get("ammo", ""))
+	return count_item(a) if a != "" else 0
+
+
+func set_ammo(id: String) -> void:
+	P.ammo = id
+	msg.emit("%s als Munition ausgerüstet (%d Stück)." % [DB.item(id).name, count_item(id)], Color(0.75, 0.9, 1))
+	calc()
+
+
+func use_arrow() -> bool:
+	## Ein Pfeil pro Schuss. Ohne Pfeile kein Bogenangriff.
+	if weapon_type() != "bow":
+		return true
+	if arrow_count() <= 0:
+		# automatisch auf andere vorhandene Pfeile wechseln
+		for e in P.inv:
+			if DB.item(e.id).type == "ammo":
+				set_ammo(str(e.id))
+				break
+		if arrow_count() <= 0:
+			msg.emit("Keine Pfeile! Rüste Pfeile aus (bei Mira erhältlich).", Color(1, 0.55, 0.45))
+			return false
+	remove_item(str(P.ammo), 1)
+	if arrow_count() == 0:
+		calc()
+	elif arrow_count() == 50:
+		msg.emit("Nur noch 50 Pfeile.", Color(1, 0.85, 0.5))
+	return true
+
+
+func has_shield() -> bool:
+	return P.equip.get("shield") != null
 
 
 func riding() -> bool:
@@ -751,6 +802,12 @@ func apply_data(data) -> bool:
 		P["storage"] = []
 	if not P.has("pet") or typeof(P.pet) != TYPE_DICTIONARY:
 		P["pet"] = {}
+	if not P.has("ammo"):
+		P["ammo"] = ""
+		# ältere Spielstände: Bogenschützen bekommen einen Köcher, damit sie weiterschießen können
+		if str(P.get("job", "")) in ["archer", "hunter", "sniper"]:
+			P.inv.append({"id": "am_arrow", "n": 500})
+			P["ammo"] = "am_arrow"
 	if not P.has("cart") or typeof(P.cart) != TYPE_ARRAY:
 		P["cart"] = []
 	P["has_cart"] = bool(P.get("has_cart", false))

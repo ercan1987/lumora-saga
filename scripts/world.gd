@@ -493,6 +493,10 @@ func use_item(idx: int) -> void:
 	if it.type == "egg":
 		hatch_egg(idx)
 		return
+	if it.type == "ammo":
+		Game.set_ammo(str(e.id))
+		Audio.ui("equip_metal", -4.0)
+		return
 	if it.has("tame"):
 		targeting = {"tame": e.id}
 		ui.set_targeting(it.name + " – wähle ein Monster")
@@ -693,6 +697,8 @@ func finish_cast(c: Dictionary) -> void:
 	var pos: Vector2 = c.pos if tgt == null else tgt.position
 	_skill_sound(id, s, pos)
 	mp.send_act("sk", tgt, {"s": id, "px": pos.x, "py": pos.y})
+	if s.has("need") and "bow" in s.need and not Game.use_arrow():
+		return
 	if tgt is RemotePlayer:
 		if duel.is_foe(tgt):
 			duel.skill(id, lv, tgt)
@@ -915,7 +921,7 @@ func _skill_magic_area(id: String, lv: int, center: Vector2) -> void:
 			var total = 0
 			if s.get("trap", false):
 				var base: float = (Game.D.s.dex * (3 + lv) / 2.0) * (1.0 + Game.D.s.int / 35.0) * 2.0
-				total = int(base * DB.ELEMENT_TABLE[elem][m.d.el] / 100.0 * float(s.get("trap_mult", 1.0)))
+				total = int(base * DB.elem(elem, mob_element(m)[0], mob_element(m)[1]) / 100.0 * float(s.get("trap_mult", 1.0)))
 			else:
 				for i in hits:
 					total += magic_damage(m, mod, elem)
@@ -934,7 +940,7 @@ func _skill_heal(id: String, lv: int, tgt) -> void:
 		amount = int((Game.P.blv + Game.D.s.int) / 8) * (4 + 8 * lv)
 	if tgt != null and is_instance_valid(tgt):
 		# Heilung schadet Untoten (Heilig)
-		var dmg = int(amount / 2.0 * DB.ELEMENT_TABLE[6][tgt.d.el] / 100.0)
+		var dmg = int(amount / 2.0 * DB.elem(6, mob_element(tgt)[0], mob_element(tgt)[1]) / 100.0)
 		var f = FX.make(fx_layer, "pillar", tgt.position)
 		f.color = Color(1, 1, 0.7)
 		f.radius = 30
@@ -1033,7 +1039,18 @@ func _arrow(a: Vector2, b: Vector2, delay: float = 0.0) -> void:
 
 
 # ---------------------------------------------------------------- Schaden
+func mob_element(m) -> Array:
+	## [Element, Stufe] des Ziels – Einfrieren macht in RO zu Wasser 1, Versteinern zu Erde 1
+	if m.has_status("freeze"):
+		return [1, 1]
+	return [int(m.d.el), int(m.d.get("el_lv", 1))]
+
+
 func phys_damage(m, mod: float = 100.0, elem: int = -1, flat: int = 0, hit_bonus: int = 0, crit_bonus: int = 0, can_crit: bool = true) -> Dictionary:
+	## Physischer Schaden nach RO (Pre-Renewal):
+	## (Status-ATK + Waffen-ATK × Größe) × Skill% × Karten% → harte DEF (%) und weiche DEF (VIT)
+	## → + Verfeinerung + Meisterschaft (ignorieren DEF) → × Element (mit Elementstufe)
+	## Kritische Treffer: maximaler Waffenschaden, ignorieren DEF und FLEE.
 	var D: Dictionary = Game.D
 	var md: Dictionary = m.d
 	var crit = false
@@ -1046,30 +1063,36 @@ func phys_damage(m, mod: float = 100.0, elem: int = -1, flat: int = 0, hit_bonus
 			hit_ch = 100.0
 		if randf() * 100.0 >= hit_ch:
 			return {"miss": true, "dmg": 0, "crit": false}
-	var watk: int = D.watk
-	# RO: Mindestschaden der Waffe = DEX × (0,8 + 0,2 × Waffenstufe), höchstens Waffen-ATK
-	var wmin: int = min(int(D.s.dex * (0.8 + 0.2 * int(D.get("wlv", 1)))), watk)
+	var watk: int = D.watk_base
+	var wl: int = int(D.get("wlv", 1))
+	# RO: Mindestschaden der Waffe = DEX × (0,8 + 0,2 × Waffenstufe), höchstens Waffen-ATK; Bögen: DEX-Anteil
+	var wmin: int = min(int(D.s.dex * (0.8 + 0.2 * wl)), watk)
 	if D.wtype == "bow":
-		wmin = int(watk * min(1.0, D.s.dex / 80.0))
+		wmin = int(watk * min(1.0, D.s.dex / 100.0))
 	var wdmg = watk if crit else randi_range(min(wmin, watk), watk)
 	var size_mod: float = DB.SIZE_MOD[D.wtype][md.size] / 100.0
-	var dmg = D.satk + wdmg * size_mod + D.mastery + int(D.get("bonus_atk_buff", 0)) + flat
-	# Rassen-Boni
+	var dmg: float = D.satk + (wdmg + int(D.get("arrow_atk", 0))) * size_mod + int(D.get("bonus_atk_buff", 0)) + flat
+	dmg *= mod / 100.0
+	# Karten-/Ausrüstungs-Boni gegen Rasse
+	dmg *= 1.0 + D.race_dmg.get(md.race, 0) / 100.0
+	if crit:
+		pass
+	else:
+		var vdef: int = md.vit + (randi_range(0, max(0, int(pow(md.vit / 20.0, 2)) - 1)) if md.vit >= 20 else 0)
+		dmg = dmg * (100.0 - min(md.def, 99)) / 100.0 - vdef
+	# Verfeinerung und Meisterschaften werden nach der Verteidigung addiert
+	dmg += int(D.get("refine_atk", 0)) + D.mastery
 	if md.race in ["untot", "daemon"]:
 		dmg += 3 * Game.skill_lv("ac_demonbane")
 	if md.race in ["tier", "insekt"]:
 		dmg += 4 * Game.skill_lv("hu_beast")
-	dmg *= mod / 100.0
-	dmg *= 1.0 + D.race_dmg.get(md.race, 0) / 100.0
+	var ee: Array = mob_element(m)
 	var e: int = clamp(D.welem if elem < 0 else elem, 0, 9)
-	dmg *= DB.ELEMENT_TABLE[e][md.el] / 100.0
-	if crit:
-		dmg *= 1.4
-	else:
-		dmg = dmg * (100.0 - md.def) / 100.0 - randi_range(md.vit / 2, md.vit)
+	var ef: int = DB.elem(e, ee[0], ee[1])
+	dmg *= ef / 100.0
 	dmg *= 1.0 + D.dmg_pct / 100.0
 	var out = int(dmg)
-	if DB.ELEMENT_TABLE[e][md.el] > 0:
+	if ef > 0:
 		out = max(1, out)
 	else:
 		out = 0
@@ -1077,13 +1100,16 @@ func phys_damage(m, mod: float = 100.0, elem: int = -1, flat: int = 0, hit_bonus
 
 
 func magic_damage(m, mod: float, elem: int) -> int:
+	## Magie nach RO: MATK (Spanne) × Skill% → harte MDEF (%) und weiche MDEF (INT + VIT/2) → × Element
 	var D: Dictionary = Game.D
 	var matk = randi_range(D.matk_min, max(D.matk_min, D.matk_max))
 	var dmg = matk * mod / 100.0
-	dmg *= DB.ELEMENT_TABLE[elem][m.d.el] / 100.0
-	dmg = dmg * (100.0 - m.d.mdef) / 100.0 - m.d.int / 2
+	dmg = dmg * (100.0 - min(m.d.mdef, 99)) / 100.0 - (m.d.int + m.d.vit / 2)
+	var ee: Array = mob_element(m)
+	var ef: int = DB.elem(elem, ee[0], ee[1])
+	dmg *= ef / 100.0
 	dmg *= 1.0 + D.dmg_pct / 100.0
-	if DB.ELEMENT_TABLE[elem][m.d.el] <= 0:
+	if ef <= 0:
 		return 0
 	return max(1, int(dmg))
 
@@ -1094,6 +1120,10 @@ func player_auto_attack(m) -> void:
 			duel.auto_attack(m)
 		else:
 			player.target = null
+		return
+	if not Game.use_arrow():
+		player.target = null
+		player.stop()
 		return
 	mp.send_act("atk", m)
 	var r = phys_damage(m)
@@ -1252,7 +1282,12 @@ func mob_attack(m) -> void:
 		snd("miss", player.position, -6.0)
 		return
 	var dmg = float(randi_range(md.atk1, md.atk2))
-	dmg = dmg * (100.0 - Game.D.def) / 100.0 - randi_range(Game.D.vdef / 2, Game.D.vdef)
+	# RO: VIT-DEF = VIT/2 + Zufall(VIT×0,3 … max(VIT×0,3, VIT²/150 − 1))
+	var v: int = Game.D.s.vit
+	var lo: int = int(v * 0.3)
+	var vdef: int = v / 2 + randi_range(lo, max(lo, int(v * v / 150.0) - 1))
+	dmg = dmg * (100.0 - min(Game.D.def, 99)) / 100.0 - vdef
+	dmg *= DB.elem(int(md.get("atk_el", 0)), int(Game.D.get("armor_el", 0)), 1) / 100.0
 	if md.race in ["untot", "daemon"]:
 		dmg -= 3 * Game.skill_lv("ac_divprot")
 	var out: int = max(1, int(dmg))
@@ -1575,7 +1610,7 @@ func _pet_tick(delta: float) -> void:
 func falcon_damage(m) -> int:
 	## Falkenschlag wie Blitz Beat: Schaden nach DEX/INT, ignoriert FLEE und DEF.
 	var base: int = 80 + Game.D.s.dex / 10 * 2 + Game.D.s.int / 2 * 2 + 6 * Game.skill_lv("hu_steelcrow")
-	return int(base * randf_range(0.9, 1.1) * DB.ELEMENT_TABLE[0][m.d.el] / 100.0)
+	return int(base * randf_range(0.9, 1.1) * DB.elem(0, mob_element(m)[0], mob_element(m)[1]) / 100.0)
 
 
 signal falcon_dive(target_pos: Vector2)

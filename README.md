@@ -73,6 +73,16 @@ Lokaler Mehrspieler-Test ohne Supabase: `node tools/relay.js 8790` und das Spiel
   Select Inventar, Steuerkreuz + LB/RB/LT/RT Schnellleiste, rechter Stick Kamera
 - Errungenschaften (lokal + Steam über GodotSteam), Anleitung in `steam/README.md`
 
+## Mechanik wie Ragnarok (Pre-Renewal)
+
+- `scripts/ro_tables.gd`: Basis-ASPD je Beruf und Waffe, HP/SP-Wachstum, Tragkraft, Job-Bonusstatus je Job-Level
+  und die Elementtabelle mit Stufen 1–4 – Zahlenwerte aus den offenen rAthena-Datenbanken (Pre-Renewal)
+- Schaden: (Status-ATK + Waffen-ATK × Größe) × Skill% → DEF → + Verfeinerung + Meisterschaft → × Element;
+  Kritische Treffer = maximaler Waffenschaden ohne DEF/FLEE; Magie mit MDEF und INT+VIT/2
+- Monster mit Elementstufe (z. B. Wasser 3 ist immun gegen Feuer) und eigenem Statusprofil (flink, gepanzert, Zauberer …)
+- Pfeile als Munition mit Elementen (Feuer, Wasser, Wind, Erde, Silber, Schatten)
+- Zielanzeige: Element mit Stufe, Rasse, Größe, HP
+
 ## Balance (Ragnarok Pre-Renewal als Vorbild)
 
 HIT = Lv + DEX, FLEE = Lv + AGI, Krit = 1 + LUK×0,3, ASPD nach RO-Formel, Waffenstufen 1–4 mit
