@@ -324,10 +324,6 @@ uniform sampler2D t0 : source_color, filter_nearest_mipmap, repeat_enable;
 uniform sampler2D t1 : source_color, filter_nearest_mipmap, repeat_enable;
 uniform sampler2D t2 : source_color, filter_nearest_mipmap, repeat_enable;
 uniform sampler2D t3 : source_color, filter_nearest_mipmap, repeat_enable;
-uniform sampler2D n0 : hint_normal, filter_nearest_mipmap, repeat_enable;
-uniform sampler2D n1 : hint_normal, filter_nearest_mipmap, repeat_enable;
-uniform sampler2D n2 : hint_normal, filter_nearest_mipmap, repeat_enable;
-uniform sampler2D n3 : hint_normal, filter_nearest_mipmap, repeat_enable;
 uniform sampler2D noise_tex : filter_linear_mipmap, repeat_enable;
 uniform vec2 map_size;
 uniform float uv_scale = 0.279;
@@ -339,9 +335,7 @@ uniform vec3 warm_tint = vec3(1.05, 1.04, 0.95);
 uniform vec3 cool_tint = vec3(0.92, 0.96, 1.0);
 uniform float clouds = 0.0;
 uniform float dapple = 0.0;
-uniform sampler2D cap_n : hint_normal, filter_nearest_mipmap, repeat_enable;
 uniform sampler2D rock : source_color, filter_nearest_mipmap, repeat_enable;
-uniform sampler2D rock_n : hint_normal, filter_nearest_mipmap, repeat_enable;
 uniform sampler2D cap : source_color, filter_nearest_mipmap, repeat_enable;
 uniform vec3 cap_tint : source_color = vec3(1.0);
 uniform vec3 rim_col : source_color = vec3(0.7, 0.85, 0.45);
@@ -379,11 +373,11 @@ void fragment() {
 	vec2 tp = floor(uv * TS);
 	vec2 tw = (tp + 0.5) / TS / uv_scale;
 	int ci = dom(tw);
-	vec3 c; vec3 n;
-	if (ci == 0) { c = texture(t0, uv).rgb; n = texture(n0, uv).rgb; }
-	else if (ci == 1) { c = texture(t1, uv).rgb; n = texture(n1, uv).rgb; }
-	else if (ci == 2) { c = texture(t2, uv).rgb; n = texture(n2, uv).rgb; }
-	else { c = texture(t3, uv).rgb; n = texture(n3, uv).rgb; }
+	vec3 c;
+	if (ci == 0) { c = texture(t0, uv).rgb; }
+	else if (ci == 1) { c = texture(t1, uv).rgb; }
+	else if (ci == 2) { c = texture(t2, uv).rgb; }
+	else { c = texture(t3, uv).rgb; }
 	float px = 1.0 / TS / uv_scale;
 	// Kanten wie in handgezeichneten Karten: höher liegende Fläche (Gras) wirft einen Schatten
 	// auf den Weg darunter, ihre Vorderkante bekommt eine helle Lichtkante
@@ -425,18 +419,14 @@ void fragment() {
 		vec2 rp = floor(ruv * TS);
 		ruv = (rp + 0.5) / TS;
 		c = texture(rock, ruv).rgb;
-		n = texture(rock_n, ruv).rgb;
 		// unten dunkler, oben heller (Luftperspektive der Klippe)
 		float hk = clamp(wpos.y / wall_h, 0.0, 1.0);
 		c *= mix(0.66, 1.1, hk);
 	} else if (wpos.y > 0.35) {
 		c = texture(cap, uv).rgb * cap_tint;
-		n = texture(cap_n, uv).rgb;
 		if (slope > 0.16 + bth) { c = mix(c, rim_col, 0.7); }
 	}
 	ALBEDO = c * shade * COLOR.rgb;
-	NORMAL_MAP = n;
-	NORMAL_MAP_DEPTH = 0.5;
 	ROUGHNESS = 1.0;
 }
 """
@@ -445,7 +435,6 @@ void fragment() {
 	m.set_shader_parameter("splat", splat)
 	for i in 4:
 		m.set_shader_parameter("t%d" % i, props.tex(set[i]))
-		m.set_shader_parameter("n%d" % i, props.tex(set[i] + "_n"))
 	m.set_shader_parameter("noise_tex", props.tex("noise"))
 	m.set_shader_parameter("map_size", Vector2(w, h))
 	m.set_shader_parameter("uv_scale", 0.279)
@@ -466,9 +455,7 @@ void fragment() {
 	var cap_name: String = {"field": "grass", "forest": "forest", "desert": "hardpan", "cave": "cavewall", "crystal": "cavewall", "town": "grass"}.get(map_kind, "grass")
 	var rock_name: String = "sandstone" if map_kind == "desert" else ("cavewall" if map_kind in ["cave", "crystal"] else "cliff")
 	m.set_shader_parameter("rock", props.tex(rock_name))
-	m.set_shader_parameter("rock_n", props.tex(rock_name + "_n"))
 	m.set_shader_parameter("cap", props.tex(cap_name))
-	m.set_shader_parameter("cap_n", props.tex(cap_name + "_n"))
 	m.set_shader_parameter("cap_tint", {"field": Color(0.92, 0.96, 0.9), "forest": Color(0.9, 0.95, 0.9), "desert": Color(1.0, 0.97, 0.92),
 		"cave": Color(0.3, 0.28, 0.38), "crystal": Color(0.3, 0.36, 0.52)}.get(map_kind, Color.WHITE))
 	m.set_shader_parameter("rim_col", {"field": Color(0.62, 0.78, 0.4), "forest": Color(0.42, 0.62, 0.36), "desert": Color(0.95, 0.82, 0.58),
