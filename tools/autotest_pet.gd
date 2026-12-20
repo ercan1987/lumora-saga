@@ -79,6 +79,8 @@ func _process(d: float) -> void:
 			_shot("window")
 			w.ui.wins.pet.visible = false
 			w.pet_perform()
+			Game.P.has_cart = true
+			Game.calc()
 		6:
 			_shot("world")
 			w.return_pet()

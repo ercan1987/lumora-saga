@@ -156,6 +156,22 @@ def bag(i):
     i.line([(12, 12), (20, 12)], GOLD, 2)
 
 
+def cart(i):
+    i.poly([(4, 12), (24, 12), (22, 22), (6, 22)], (170, 120, 70))
+    i.line([(24, 13), (30, 8)], (120, 84, 50), 2)
+    i.ell([7, 19, 15, 27], (90, 70, 50))
+    i.ell([15, 19, 23, 27], (90, 70, 50))
+    i.ell([8, 6, 16, 14], (220, 200, 150))
+    i.ell([14, 7, 21, 13], (200, 170, 110))
+
+
+def stall(i):
+    i.poly([(3, 12), (16, 4), (29, 12)], (220, 80, 70))
+    i.poly([(5, 12), (27, 12), (27, 26), (5, 26)], (170, 120, 70))
+    i.ell([10, 15, 20, 25], GOLD)
+    i.line([(15, 17), (15, 23)], (250, 240, 180), 2)
+
+
 def hand(i):
     i.poly([(9, 28), (8, 15), (10, 8), (13, 8), (13, 15), (15, 5), (18, 5), (18, 15), (20, 7), (23, 7), (23, 17), (26, 13), (28, 15), (22, 28)], (240, 196, 160))
 
@@ -287,6 +303,7 @@ MOTIF = {
     "th_envenom": lambda i: (sword(i, -45, (150, 220, 110)), drop(i, (120, 200, 80))) if False else (drop(i, (120, 200, 80)), sword(i, -45, (170, 230, 140))),
     "mc_enlarge": lambda i: bag(i), "mc_discount": lambda i: coin(i), "mc_overcharge": lambda i: (coin(i), arrow_up(i, (120, 230, 120))),
     "mc_mammonite": lambda i: (coin(i), sword(i, -50)), "mc_shout": lambda i: fist(i),
+    "mc_pushcart": lambda i: cart(i), "mc_vending": lambda i: stall(i),
     "kn_spear": lambda i: spear(i), "kn_pierce": lambda i: (spear(i), star(i, (255, 230, 120))), "kn_bowling": lambda i: (sword(i, -10, STEEL, True), wave(i, (230, 230, 240))),
     "kn_quicken": lambda i: (sword(i, -45), arrow_up(i)),
     "wz_jupiter": lambda i: (sun(i, (200, 220, 255)), lightning(i)), "wz_heaven": lambda i: rocks(i), "wz_storm": lambda i: (ice(i), wave(i, (200, 240, 255))),

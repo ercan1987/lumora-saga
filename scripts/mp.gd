@@ -43,6 +43,7 @@ func _check_look() -> void:
 	var pd: Dictionary = Game.P.get("pet", {})
 	var sig = "%s|%s|%s|%s" % [Game.P.job, str(we.id) if we != null else "", ",".join(Game.visible_equip()),
 		("%s|%s" % [pd.mob, pd.get("name", "")]) if not pd.is_empty() else ""]
+	sig += "|%s|%s" % [Game.P.get("has_cart", false), world.trade.vend.get("title", "") if world and world.trade else ""]
 	if sig != look_sig:
 		look_sig = sig
 		retrack()
@@ -62,6 +63,8 @@ func my_pres() -> Dictionary:
 		"wpn": str(Game.weapon_entry().id) if Game.weapon_entry() != null else "",
 		"eq": ",".join(Game.visible_equip()),
 		"pet": ("%s|%s" % [P.pet.mob, P.pet.get("name", "")]) if not P.get("pet", {}).is_empty() else "",
+		"shop": str(world.trade.vend.get("title", "")) if world.trade else "",
+		"cart": 1 if bool(P.get("has_cart", false)) else 0,
 		"map": world.map_id, "party": str(P.get("party_id", "")), "guild": str(P.get("guild_id", "")),
 		"gname": str(P.get("guild_name", "")), "move": Game.D.get("move", 150.0)}
 
@@ -266,6 +269,10 @@ func _on_msg(ch: String, from: String, e: String, p: Dictionary) -> void:
 			refresh_group()
 		return
 	if ch != map_ch:
+		return
+	if e.begins_with("tr_") or e.begins_with("vd_"):
+		if str(p.get("to", "")) == Net.my_id:
+			world.trade.on_msg(from, e, p)
 		return
 	var r = remotes.get(from)
 	match e:

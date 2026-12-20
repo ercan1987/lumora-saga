@@ -104,6 +104,9 @@ func toggle_sit() -> void:
 
 
 func walk_to(p: Vector2) -> void:
+	if world and world.trade and not world.trade.vend.is_empty():
+		Game.msg.emit("Dein Verkaufsstand ist geöffnet. Schließe ihn, um weiterzugehen.", Color(1, 0.85, 0.5))
+		return
 	if dead or _locked():
 		return
 	stand_up()
@@ -129,6 +132,8 @@ func cancel_cast() -> void:
 
 
 func _locked() -> bool:
+	if world and world.trade and not world.trade.vend.is_empty():
+		return true
 	return Game.has_status("freeze") or Game.has_status("stun")
 
 

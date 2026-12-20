@@ -179,7 +179,7 @@ func _borin() -> void:
 # ---------------------------------------------------------------- Lia
 func _lia() -> void:
 	ui.dialog(_name("lia"), "Willkommen beim Lumora-Reisedienst – wie die Kafra-Damen im Königreich! Ich speichere deinen Punkt, verwahre deine Sachen im Lager und bringe dich an bekannte Orte.",
-		["Hier speichern", "Teleport", "Lager öffnen (40 Gold)", "Tschüss"], func(i):
+		["Hier speichern", "Teleport", "Lager öffnen (40 Gold)", "Handwagen mieten (800 Gold)", "Tschüss"], func(i):
 			if i == 0:
 					var t: Vector2i = world.player.tile()
 					Game.P.save_map = world.map_id
@@ -198,6 +198,15 @@ func _lia() -> void:
 				Audio.ui("ui_open", -4.0)
 				ui.close_dialog()
 				ui.open_storage()
+			elif i == 3:
+				if not world.trade.can_cart():
+					ui.dialog(_name("lia"), "Handwagen vermiete ich nur an Händler, die gelernt haben, einen zu ziehen (Fähigkeit »Handwagen«).", [], func(_k): ui.close_dialog())
+				elif Game.P.has_cart:
+					ui.dialog(_name("lia"), "Du hast doch schon einen Handwagen! Öffne ihn mit W.", [], func(_k): ui.close_dialog())
+				elif world.trade.rent_cart():
+					ui.dialog(_name("lia"), "Bitte sehr, dein Handwagen! Pass gut darauf auf. Öffnen kannst du ihn mit W.", [], func(_k): ui.close_dialog())
+				else:
+					ui.close_dialog()
 			else:
 				ui.close_dialog())
 

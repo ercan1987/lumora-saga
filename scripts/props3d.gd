@@ -376,6 +376,20 @@ func build(name: String, seed: int) -> Node3D:
 			root.add_child(_mi(box(Vector3(0.9, 0.05, 0.05)), cw, Vector3(1.0, 0.45, -0.15), Vector3(0, 0, -0.25)))
 			for i in 3:
 				root.add_child(_mi(blob_mesh(0.22, i, 0.2, 8), color_mat(Color(0.86, 0.72, 0.36)), Vector3(-0.3 + i * 0.3, 0.8, rng.randf_range(-0.15, 0.15))))
+		"pushcart":
+			# Händler-Handwagen: Griffe zeigen nach +X (zum Besitzer)
+			var pw = mat("planks", Color(0.95, 0.82, 0.68))
+			root.add_child(_mi(box(Vector3(0.78, 0.32, 0.56)), pw, Vector3(0, 0.5, 0)))
+			root.add_child(_mi(box(Vector3(0.84, 0.06, 0.62)), mat("planks", Color(0.7, 0.52, 0.4)), Vector3(0, 0.67, 0)))
+			for z in [-0.33, 0.33]:
+				root.add_child(_mi(cyl(0.24, 0.24, 0.07, 12), mat("planks", Color(0.6, 0.45, 0.36)), Vector3(-0.05, 0.24, z), Vector3(PI / 2, 0, 0)))
+				root.add_child(_mi(cyl(0.06, 0.06, 0.09, 6), color_mat(Color(0.35, 0.33, 0.36)), Vector3(-0.05, 0.24, z), Vector3(PI / 2, 0, 0)))
+			for z in [-0.2, 0.2]:
+				root.add_child(_mi(box(Vector3(0.7, 0.05, 0.05)), pw, Vector3(0.62, 0.62, z), Vector3(0, 0, 0.35)))
+			root.add_child(_mi(box(Vector3(0.05, 0.05, 0.46)), pw, Vector3(0.94, 0.75, 0)))
+			root.add_child(_mi(blob_mesh(0.2, 1, 0.2, 8), color_mat(Color(0.86, 0.74, 0.5)), Vector3(-0.12, 0.8, 0.1)))
+			root.add_child(_mi(blob_mesh(0.16, 2, 0.2, 8), color_mat(Color(0.7, 0.55, 0.38)), Vector3(0.15, 0.78, -0.12)))
+			root.add_child(_mi(box(Vector3(0.22, 0.2, 0.22)), mat("planks", Color(0.8, 0.66, 0.5)), Vector3(0.1, 0.8, 0.14), Vector3(0, 0.4, 0)))
 		"haystack":
 			var hm = mat("hay")
 			root.add_child(_mi(blob_mesh(0.62, seed % 4, 0.15, 10), hm, Vector3(0, 0.38, 0), Vector3.ZERO, Vector3(1.0, 0.85, 1.0)))

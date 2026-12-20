@@ -24,10 +24,14 @@ var sec_t = 0.0
 var warp_cd = 0.0
 var mp: MP
 var pet: Pet = null
+var trade: Trade
 var pet_t := 0.0
 
 
 func _ready() -> void:
+	trade = Trade.new()
+	trade.world = self
+	add_child(trade)
 	map_view = MapView.new()
 	add_child(map_view)
 	entities = Node2D.new()
@@ -49,6 +53,9 @@ func _ready() -> void:
 
 # ---------------------------------------------------------------- Karte laden
 func load_map(id: String, from_map: String = "", at: Vector2i = Vector2i(-1, -1)) -> void:
+	if trade:
+		trade.cancel("Kartenwechsel")
+		trade.close_vend()
 	for n in entities.get_children():
 		n.queue_free()
 	for n in fx_layer.get_children():
@@ -227,6 +234,7 @@ func _process(delta: float) -> void:
 		if n is Pet and not n.is_queued_for_deletion():
 			n.update(delta)
 	_pet_tick(delta)
+	trade.tick()
 	for m in mobs.duplicate():
 		if not is_instance_valid(m):
 			mobs.erase(m)
@@ -382,7 +390,7 @@ func _unhandled_input(ev: InputEvent) -> void:
 			cancel_targeting()
 
 
-func click_at(mp: Vector2, m, npc_hit, it_hit, on_self: bool) -> void:
+func click_at(mp: Vector2, m, npc_hit, it_hit, on_self: bool, rp = null) -> void:
 	## Klick/Tipp auf die Welt: Ziel, NPC, Item oder Boden.
 	if player.dead:
 		return
@@ -417,6 +425,9 @@ func click_at(mp: Vector2, m, npc_hit, it_hit, on_self: bool) -> void:
 		return
 	if m:
 		player.attack(m)
+		return
+	if rp and is_instance_valid(rp) and not on_self:
+		trade.player_menu(rp)
 		return
 	if npc_hit:
 		player.walk_to(npc_hit.position)
@@ -547,6 +558,9 @@ func use_skill(id: String) -> void:
 		return
 	if s.type == "passive":
 		Game.msg.emit("%s ist eine passive Fähigkeit." % s.name, Color(0.8, 0.8, 0.9))
+		return
+	if s.type == "vending":
+		trade.start_vending_setup()
 		return
 	if not _skill_ok(id, lv):
 		return

@@ -740,6 +740,11 @@ func _unhandled_input(ev: InputEvent) -> void:
 			KEY_E, KEY_Q: toggle("equip")
 			KEY_K, KEY_S: toggle("skills")
 			KEY_J: toggle("pet")
+			KEY_W:
+				if wins.has("cart") and wins.cart.visible:
+					wins.cart.visible = false
+				else:
+					world.trade.open_cart()
 			KEY_ESCAPE:
 				for k in wins:
 					if wins[k].visible and k != "death":
@@ -1372,7 +1377,7 @@ func _open_menu() -> void:
 
 
 func _help() -> void:
-	dialog("Steuerung", "Tippen/Klicken: laufen, Monster angreifen, NPCs ansprechen, Items aufheben.\n1–9: Hotbar (Skills & Tränke)\nC: Status · I: Inventar · E: Ausrüstung · K: Skills\nX: Sitzen (doppelte Regeneration)\nZielskills: Skill wählen, dann Monster antippen. Rechtsklick/Esc bricht ab.\nHotbar-Feld gedrückt halten oder Rechtsklick: Feld leeren. Skills aus dem Skillbaum auf die Leiste ziehen.\nKamera: rechte Maustaste halten und ziehen (Shift: Neigung), Mausrad: Zoom, Doppelklick rechts: zurücksetzen.\nEmotes: Alt+1–0 oder /! /? /lv /ho /swt /an /heh /thx /gg /zzz /... /$\nLager: bei Reiseführerin Lia (Kafra-Dienst).\n\nStatuspunkte & Skillpunkte verteilst du in Status (C) und Skills (K).", [], func(_k): close_dialog())
+	dialog("Steuerung", "Tippen/Klicken: laufen, Monster angreifen, NPCs ansprechen, Items aufheben.\n1–9: Hotbar (Skills & Tränke)\nC: Status · I: Inventar · E: Ausrüstung · K: Skills\nX: Sitzen (doppelte Regeneration)\nZielskills: Skill wählen, dann Monster antippen. Rechtsklick/Esc bricht ab.\nHotbar-Feld gedrückt halten oder Rechtsklick: Feld leeren. Skills aus dem Skillbaum auf die Leiste ziehen.\nKamera: rechte Maustaste halten und ziehen (Shift: Neigung), Mausrad: Zoom, Doppelklick rechts: zurücksetzen.\nEmotes: Alt+1–0 oder /! /? /lv /ho /swt /an /heh /thx /gg /zzz /... /$\nLager: bei Reiseführerin Lia (Kafra-Dienst).\nJ: Haustier (Köder bei Mira, Monster antippen, Ei ausbrüten, füttern)\nAndere Spieler antippen: Handeln, Einladen, Flüstern – oder ihren Verkaufsstand öffnen.\nHändler: W öffnet den Handwagen (bei Lia mieten), »Verkaufsstand« eröffnet einen Laden.\n\nStatuspunkte & Skillpunkte verteilst du in Status (C) und Skills (K).", [], func(_k): close_dialog())
 
 
 # ---------------------------------------------------------------- Dialog

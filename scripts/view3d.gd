@@ -931,6 +931,7 @@ func _sync_entities() -> void:
 		if not seen.has(k):
 			_free_rep(k)
 			reps.erase(k)
+	_sync_carts()
 
 
 # ================================================================== Effekte
@@ -1431,7 +1432,7 @@ func ground_point(sp: Vector2):
 
 func pick(sp: Vector2) -> Dictionary:
 	## Was liegt unter dem Bildschirmpunkt? Sprites werden über ihre projizierte Fläche getroffen.
-	var res = {"mob": null, "npc": null, "item": null, "self": false}
+	var res = {"mob": null, "npc": null, "item": null, "self": false, "player": null}
 	var best_d = INF
 	for n in world.mobs:
 		if n.dead:
@@ -1449,7 +1450,33 @@ func pick(sp: Vector2) -> Dictionary:
 		if is_instance_valid(it) and _screen_rect(it.position, 0.6, 0.6).grow(8).has_point(sp):
 			res.item = it
 	res.self = _screen_rect(world.player.position, 1.75, 0.85).has_point(sp)
+	var best_p := INF
+	for r in world.mp.remotes.values():
+		if not is_instance_valid(r):
+			continue
+		var rr := _screen_rect(r.position, 1.75, 0.85)
+		# Verkaufsstand-Schild über dem Kopf ist ebenfalls anklickbar
+		if str(r.info.get("shop", "")) != "":
+			rr = rr.merge(Rect2(rr.position + Vector2(-40, -44), Vector2(rr.size.x + 80, 40)))
+		if rr.has_point(sp):
+			var dd = cam.global_position.distance_to(to3(r.position))
+			if dd < best_p:
+				best_p = dd
+				res.player = r
 	return res
+
+
+func _shop_sign(f: Font, p: Vector2, text: String) -> void:
+	## Ladenschild wie die RO-Verkaufsstände: Holzschild mit Goldrand über dem Kopf
+	var w: float = f.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x + 34
+	var r := Rect2(p + Vector2(-w / 2, -30), Vector2(w, 24))
+	overlay.draw_rect(r.grow(2), Color(0.25, 0.15, 0.08, 0.95))
+	overlay.draw_rect(r, Color(0.62, 0.42, 0.22, 0.97))
+	overlay.draw_rect(r, Color(1, 0.82, 0.35), false, 1.5)
+	overlay.draw_circle(r.position + Vector2(12, 12), 6, Color(1, 0.82, 0.3))
+	overlay.draw_circle(r.position + Vector2(12, 12), 3.5, Color(0.85, 0.62, 0.15))
+	overlay.draw_string_outline(f, r.position + Vector2(24, 17), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, 3, Color(0.2, 0.1, 0.03))
+	overlay.draw_string(f, r.position + Vector2(24, 17), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(1, 0.95, 0.8))
 
 
 func _screen_rect(p: Vector2, height: float, width: float) -> Rect2:
@@ -1516,7 +1543,7 @@ func _unhandled_input(ev: InputEvent) -> void:
 			var pk = pick(ev.position)
 			if gp == null:
 				return
-			world.click_at(gp, pk.mob, pk.npc, pk.item, pk.self)
+			world.click_at(gp, pk.mob, pk.npc, pk.item, pk.self, pk.player)
 	elif ev is InputEventPanGesture:
 		# Trackpad: zwei Finger seitlich wischen dreht, hoch/runter zoomt
 		if abs(ev.delta.x) > abs(ev.delta.y):
@@ -1678,6 +1705,11 @@ func _draw_overlay() -> void:
 			_bar(base + Vector2(0, 28), 40, float(Game.P.sp) / max(1, Game.D.maxsp), Color(0.35, 0.55, 0.95))
 		elif c.in_party:
 			_bar(base + Vector2(0, 22), 40, float(c.hp) / max(1, c.maxhp), Color(0.3, 0.85, 0.35))
+		var shop_t: String = str(world.trade.vend.get("title", "")) if c == pl else str(c.info.get("shop", ""))
+		if shop_t != "":
+			var sp5 = _proj(c.position, 2.3)
+			if sp5:
+				_shop_sign(f, sp5, shop_t)
 		var head = _proj(c.position, 2.1)
 		if head and c.bubble.visible:
 			_bubble(f, head, c.bubble_lbl.text)
@@ -1712,3 +1744,42 @@ func _draw_overlay() -> void:
 			var col: Color = fx.color
 			col.a = a2
 			_text(f, sp4 + off, fx.text, size, col, Color(0.04, 0.03, 0.08, a2))
+
+
+# ================================================================== Handwagen
+var carts := {}  # Besitzer-ID -> {n: Node3D, p: Vector2}
+
+
+func _sync_carts() -> void:
+	var owners: Array = []
+	if bool(Game.P.get("has_cart", false)):
+		owners.append(world.player)
+	for r in world.mp.remotes.values():
+		if is_instance_valid(r) and int(r.info.get("cart", 0)) == 1:
+			owners.append(r)
+	var seen := {}
+	for o in owners:
+		var id = o.get_instance_id()
+		seen[id] = true
+		if not carts.has(id):
+			var node: Node3D = props.build("pushcart", 7)
+			add_child(node)
+			node.scale = Vector3.ONE * 1.1
+			carts[id] = {"n": node, "p": o.position + Vector2(-26, 0)}
+		var c: Dictionary = carts[id]
+		# Wagen hängt an einer "Deichsel" von 26 px hinter dem Besitzer
+		var d: Vector2 = o.position - c.p
+		if d.length() > 26.0:
+			c.p = o.position - d.normalized() * 26.0
+		if d.length() > 200.0:
+			c.p = o.position + Vector2(-26, 0)
+		var dir: Vector2 = (o.position - c.p)
+		var node2: Node3D = c.n
+		node2.position = to3(c.p)
+		if dir.length() > 2.0:
+			node2.rotation.y = lerp_angle(node2.rotation.y, atan2(-dir.y, dir.x), 0.3)
+	for k in carts.keys():
+		if not seen.has(k):
+			if is_instance_valid(carts[k].n):
+				carts[k].n.queue_free()
+			carts.erase(k)

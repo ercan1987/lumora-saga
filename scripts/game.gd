@@ -46,7 +46,7 @@ func new_character(pname: String, hair: int, stats: Dictionary) -> void:
 		"hp": 1, "sp": 1, "gold": 300, "inv": [], "equip": {},
 		"hotbar": [null, null, null, null, null, null, null, null, null],
 		"map": "stadt", "x": 23, "y": 24, "save_map": "stadt", "save_x": 23, "save_y": 24,
-		"seen_maps": ["stadt"], "kills": 0, "mvp": 0, "tut": 0, "storage": [], "pet": {},
+		"seen_maps": ["stadt"], "kills": 0, "mvp": 0, "tut": 0, "storage": [], "pet": {}, "cart": [], "has_cart": false,
 		"net_id": "", "net_secret": "", "party_id": "", "guild_id": "", "guild_name": "", "saved_at": 0,
 	}
 	for s in DB.EQUIP_SLOTS:
@@ -215,6 +215,9 @@ func calc() -> void:
 		rng = 2
 	D["range"] = rng
 	D["move"] = 150.0 * (1.0 + bonus.get("move", 0) / 100.0)
+	# Handwagen bremst wie in RO – mit "Handwagen" Lv 10 läuft man wieder normal
+	if bool(P.get("has_cart", false)):
+		D["move"] *= 0.5 + 0.05 * skill_lv("mc_pushcart")
 	D["maxweight"] = 2000 + s.str * 30 + 200 * skill_lv("mc_enlarge") + weight_bonus
 	D["weight"] = calc_weight()
 	D["dmg_pct"] = bonus.get("dmg", 0)
@@ -437,6 +440,78 @@ func remove_index(i: int, n: int = 1) -> void:
 	changed.emit()
 
 
+# ---------------------------------------------------------------- Einträge vergleichen (Handel, Wagen, Verkaufsstand)
+static func same_entry(a: Dictionary, b: Dictionary) -> bool:
+	if str(a.id) != str(b.id):
+		return false
+	if DB.item(a.id).type in ["weapon", "armor", "egg"]:
+		return int(a.get("ref", 0)) == int(b.get("ref", 0)) and str(a.get("cards", [])) == str(b.get("cards", [])) \
+			and str(a.get("pet", {})) == str(b.get("pet", {}))
+	return true
+
+
+func count_entry(arr: Array, e: Dictionary) -> int:
+	var n := 0
+	for x in arr:
+		if same_entry(x, e):
+			n += int(x.n)
+	return n
+
+
+func take_entry(arr: Array, e: Dictionary, n: int) -> bool:
+	## Entfernt n Stück eines passenden Eintrags aus inv/cart/storage.
+	if count_entry(arr, e) < n:
+		return false
+	var left := n
+	var i := 0
+	while left > 0 and i < arr.size():
+		if same_entry(arr[i], e):
+			var take: int = min(left, int(arr[i].n))
+			arr[i].n = int(arr[i].n) - take
+			left -= take
+			if int(arr[i].n) <= 0:
+				arr.remove_at(i)
+				continue
+		i += 1
+	if is_same(arr, P.inv) and not D.is_empty():
+		D.weight = calc_weight()
+	return true
+
+
+func put_entry(arr: Array, e: Dictionary, n: int) -> void:
+	## Legt n Stück in ein Array (Wagen/Lager) und stapelt, wo möglich.
+	if is_stackable(e.id):
+		for x in arr:
+			if x.id == e.id:
+				x.n = int(x.n) + n
+				return
+		arr.append({"id": e.id, "n": n})
+	else:
+		for k in n:
+			var c: Dictionary = e.duplicate(true)
+			c.n = 1
+			arr.append(c)
+
+
+func entry_weight(e: Dictionary, n: int) -> int:
+	return int(DB.item(e.id).get("weight", 0)) * n
+
+
+func cart_weight() -> int:
+	var w := 0
+	for e in P.get("cart", []):
+		w += entry_weight(e, int(e.n))
+	return w
+
+
+func give_entry(e: Dictionary, n: int) -> void:
+	## Ins Inventar, mit allen Extras (Verfeinerung, Karten, Haustier-Daten).
+	var extra := {"ref": int(e.get("ref", 0)), "cards": e.get("cards", [])}
+	if e.has("pet"):
+		extra["pet"] = e.pet
+	add_item(str(e.id), n, false, extra)
+
+
 func remove_item(id: String, n: int = 1) -> bool:
 	if count_item(id) < n:
 		return false
@@ -598,6 +673,9 @@ func apply_data(data) -> bool:
 		P["storage"] = []
 	if not P.has("pet") or typeof(P.pet) != TYPE_DICTIONARY:
 		P["pet"] = {}
+	if not P.has("cart") or typeof(P.cart) != TYPE_ARRAY:
+		P["cart"] = []
+	P["has_cart"] = bool(P.get("has_cart", false))
 	for e in P.storage:
 		e.n = int(e.n)
 		if e.has("ref"):
