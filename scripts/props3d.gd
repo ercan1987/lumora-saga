@@ -288,15 +288,35 @@ func build(name: String, seed: int) -> Node3D:
 				var hh = rng.randf_range(0.8, 1.9)
 				root.add_child(_mi(cyl(0.0, rng.randf_range(0.18, 0.32), hh, 7), mat("cavewall", Color.WHITE, true, 1.5), Vector3(rng.randf_range(-0.3, 0.3), hh / 2, rng.randf_range(-0.3, 0.3))))
 		"cactus":
-			var cm = color_mat(Color(0.3, 0.6, 0.3), 0.7)
-			root.add_child(_mi(cyl(0.16, 0.2, 1.5, 10), cm, Vector3(0, 0.75, 0)))
-			root.add_child(_mi(ball(), cm, Vector3(0, 1.5, 0), Vector3.ZERO, Vector3(0.33, 0.25, 0.33)))
-			root.add_child(_mi(cyl(0.1, 0.1, 0.6, 8), cm, Vector3(0.35, 0.9, 0), Vector3(0, 0, 0)))
-			root.add_child(_mi(cyl(0.1, 0.1, 0.35, 8), cm, Vector3(0.22, 0.65, 0), Vector3(0, 0, PI / 2)))
+			# Saguaro mit Rippen, abgerundeten Spitzen, Armen mit Ellbogen und manchmal einer Blüte
+			var cm = mat("cactus", Color.WHITE, true, 1.0)
+			var th = rng.randf_range(1.3, 1.9)
+			var trunk = CapsuleMesh.new()
+			trunk.radius = 0.19
+			trunk.height = th
+			trunk.radial_segments = 10
+			root.add_child(_mi(trunk, cm, Vector3(0, th / 2, 0)))
+			var arms = 1 + rng.randi() % 2
+			for k in arms:
+				var side = 1.0 if k == 0 else -1.0
+				var ay = rng.randf_range(0.55, 0.95)
+				var up = rng.randf_range(0.45, 0.75)
+				var elbow = CapsuleMesh.new()
+				elbow.radius = 0.11
+				elbow.height = 0.5
+				root.add_child(_mi(elbow, cm, Vector3(0.2 * side, ay, 0), Vector3(0, 0, PI / 2)))
+				var arm = CapsuleMesh.new()
+				arm.radius = 0.11
+				arm.height = up + 0.22
+				root.add_child(_mi(arm, cm, Vector3(0.36 * side, ay + up / 2, 0)))
+			if rng.randf() < 0.5:
+				var fm = color_mat(Color(0.95, 0.45, 0.6), 0.6)
+				for f in 3:
+					root.add_child(_mi(ball(), fm, Vector3(rng.randf_range(-0.08, 0.08), th + 0.02, rng.randf_range(-0.08, 0.08)), Vector3.ZERO, Vector3.ONE * 0.09))
 			root.rotation.y = rng.randf() * TAU
 		"crystal":
 			var col = Color(0.55, 0.85, 1.0)
-			var cmt = color_mat(Color(0.6, 0.85, 1.0), 0.15, col, 1.8)
+			var cmt = color_mat(Color(0.45, 0.75, 1.0), 0.15, Color(0.35, 0.7, 1.0), 0.75)
 			for i in 4:
 				var hh2 = rng.randf_range(0.5, 1.4)
 				root.add_child(_mi(cyl(0.02, rng.randf_range(0.1, 0.2), hh2, 6), cmt, Vector3(rng.randf_range(-0.25, 0.25), hh2 / 2, rng.randf_range(-0.25, 0.25)), Vector3(rng.randf_range(-0.4, 0.4), 0, rng.randf_range(-0.4, 0.4))))
@@ -478,15 +498,46 @@ func build(name: String, seed: int) -> Node3D:
 			root.add_child(c2)
 			root.add_child(_barrel(Vector3(0.3, 0, 0.32), rng))
 		"fountain":
+			# Achteckiges Becken mit breitem Rand, Wasserfläche, Säule mit zwei Schalen
 			var stone = mat("bricks", Color(0.95, 0.95, 1.0), true, 1.2)
-			root.add_child(_mi(cyl(0.95, 1.0, 0.4, 20), stone, Vector3(0, 0.2, 0)))
-			root.add_child(_mi(cyl(0.85, 0.85, 0.06, 20), water_mat(), Vector3(0, 0.38, 0)))
-			root.add_child(_mi(cyl(0.12, 0.16, 0.9, 10), stone, Vector3(0, 0.75, 0)))
-			root.add_child(_mi(cyl(0.38, 0.12, 0.18, 14), stone, Vector3(0, 1.25, 0)))
+			var rim = mat("plaster", Color(0.92, 0.9, 0.95), true, 1.0)
+			root.add_child(_mi(cyl(0.95, 1.0, 0.42, 8), stone, Vector3(0, 0.21, 0)))
+			root.add_child(_mi(cyl(1.04, 1.02, 0.1, 8), rim, Vector3(0, 0.46, 0)))
+			root.add_child(_mi(cyl(0.84, 0.84, 0.04, 24), fountain_water(), Vector3(0, 0.4, 0)))
+			root.add_child(_mi(cyl(0.16, 0.22, 1.0, 10), stone, Vector3(0, 0.9, 0)))
+			root.add_child(_mi(cyl(0.55, 0.16, 0.16, 16), rim, Vector3(0, 1.0, 0)))
+			root.add_child(_mi(cyl(0.48, 0.48, 0.03, 16), fountain_water(), Vector3(0, 1.08, 0)))
+			root.add_child(_mi(cyl(0.3, 0.1, 0.14, 12), rim, Vector3(0, 1.46, 0)))
+			root.add_child(_mi(ball(), rim, Vector3(0, 1.6, 0), Vector3.ZERO, Vector3.ONE * 0.16))
+			# Wasserschleier von der oberen Schale
+			var veil = CPUParticles3D.new()
+			veil.amount = 50
+			veil.lifetime = 0.6
+			veil.position = Vector3(0, 1.0, 0)
+			veil.emission_shape = CPUParticles3D.EMISSION_SHAPE_RING
+			veil.emission_ring_radius = 0.5
+			veil.emission_ring_inner_radius = 0.48
+			veil.emission_ring_height = 0.02
+			veil.emission_ring_axis = Vector3.UP
+			veil.direction = Vector3(0, -1, 0)
+			veil.spread = 5
+			veil.initial_velocity_min = 0.2
+			veil.initial_velocity_max = 0.4
+			veil.gravity = Vector3(0, -6, 0)
+			veil.scale_amount_min = 0.03
+			veil.scale_amount_max = 0.05
+			var vm = SphereMesh.new()
+			vm.radius = 0.5
+			vm.height = 1.0
+			vm.radial_segments = 4
+			vm.rings = 2
+			veil.mesh = vm
+			veil.material_override = color_mat(Color(0.75, 0.9, 1.0), 0.1, Color(0.6, 0.8, 1.0), 0.6)
+			root.add_child(veil)
 			var p = CPUParticles3D.new()
 			p.amount = 60
 			p.lifetime = 1.0
-			p.position = Vector3(0, 1.35, 0)
+			p.position = Vector3(0, 1.65, 0)
 			p.direction = Vector3(0, 1, 0)
 			p.spread = 25
 			p.initial_velocity_min = 1.2
@@ -528,8 +579,20 @@ func build(name: String, seed: int) -> Node3D:
 			for y in [0.25, 0.5]:
 				root.add_child(_mi(box(Vector3(1.0, 0.08, 0.05)), wm, Vector3(0, y, 0)))
 		"tent":
-			var tm = mat("cloth_tan", Color.WHITE, false)
-			root.add_child(_mi(gable(1.6, 1.4, 1.3, 0.05), tm, Vector3(0, 0, 0), Vector3(0, PI / 2, 0)))
+			# Nomadenzelt: Stoffbahnen mit Streifen, Stangen, Seile, Teppich davor
+			var tm = mat("cloth_tan", Color.WHITE, true, 1.0)
+			var tr = mat("cloth_red", Color.WHITE, true, 1.0)
+			root.add_child(_mi(gable(1.7, 1.3, 1.5, 0.05), tm, Vector3(0, 0, 0), Vector3(0, PI / 2, 0)))
+			root.add_child(_mi(box(Vector3(0.12, 1.36, 1.62)), tr, Vector3(0, 0.67, 0)))
+			var pm = mat("planks", Color(0.8, 0.7, 0.6))
+			for z in [-0.82, 0.82]:
+				root.add_child(_mi(cyl(0.035, 0.04, 1.55, 6), pm, Vector3(0, 0.77, z)))
+				root.add_child(_mi(ball(), color_mat(Color(0.85, 0.7, 0.3), 0.4), Vector3(0, 1.58, z), Vector3.ZERO, Vector3.ONE * 0.07))
+			var rope = color_mat(Color(0.75, 0.66, 0.5), 0.9)
+			for sx in [-1.0, 1.0]:
+				for z in [-0.82, 0.82]:
+					root.add_child(_mi(cyl(0.01, 0.01, 1.0, 4), rope, Vector3(sx * 0.95, 0.65, z * 1.15), Vector3(0, 0, sx * -0.95)))
+			root.add_child(_mi(box(Vector3(0.9, 0.02, 0.7)), tr, Vector3(1.25, 0.01, 0)))
 		"altar":
 			var am = mat("bricks", Color(0.85, 0.85, 1.0), true, 1.0)
 			root.add_child(_mi(box(Vector3(1.4, 0.5, 0.9)), am, Vector3(0, 0.25, 0)))
@@ -736,6 +799,37 @@ func _crate(pos: Vector3, rng: RandomNumberGenerator) -> Node3D:
 	return n
 
 
+func fountain_water() -> ShaderMaterial:
+	## Kleine Wasserflächen (Brunnen): bewegte Ringe, Glitzern, pixelgenau
+	if mats.has("fwater"):
+		return mats.fwater
+	var sh = Shader.new()
+	sh.code = """
+shader_type spatial;
+render_mode unshaded, cull_disabled;
+uniform sampler2D noise_tex : filter_linear_mipmap, repeat_enable;
+varying vec3 wpos;
+varying vec3 lpos;
+void vertex() { wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; lpos = VERTEX; }
+void fragment() {
+	vec2 px = floor(wpos.xz / 0.028);
+	vec2 p = (px + 0.5) * 0.028;
+	float r = length(lpos.xz);
+	float ring = sin(r * 22.0 - TIME * 4.0);
+	float n = texture(noise_tex, p * 0.4 + TIME * 0.03).r;
+	vec3 c = mix(vec3(0.2, 0.42, 0.72), vec3(0.32, 0.6, 0.85), n);
+	if (ring > 0.82) { c = mix(c, vec3(0.75, 0.9, 1.0), 0.6); }
+	if (fract(sin(dot(px + floor(TIME * 4.0), vec2(12.9898, 78.233))) * 43758.5453) > 0.994) { c = vec3(1.0); }
+	ALBEDO = c;
+}
+"""
+	var m = ShaderMaterial.new()
+	m.shader = sh
+	m.set_shader_parameter("noise_tex", tex("noise"))
+	mats.fwater = m
+	return m
+
+
 func water_mat() -> ShaderMaterial:
 	if mats.has("water"):
 		return mats.water
@@ -746,27 +840,46 @@ render_mode unshaded, blend_mix, cull_disabled;
 uniform sampler2D noise_tex : filter_linear_mipmap, repeat_enable;
 uniform sampler2D mask : filter_linear, repeat_disable;
 uniform vec2 map_size = vec2(64.0, 64.0);
-uniform vec3 deep : source_color = vec3(0.16, 0.24, 0.5);
-uniform vec3 mid : source_color = vec3(0.22, 0.38, 0.66);
-uniform vec3 shallow : source_color = vec3(0.32, 0.56, 0.78);
-uniform vec3 foam : source_color = vec3(0.78, 0.9, 0.96);
+uniform vec3 deep : source_color = vec3(0.13, 0.22, 0.46);
+uniform vec3 mid : source_color = vec3(0.2, 0.36, 0.64);
+uniform vec3 shallow : source_color = vec3(0.3, 0.55, 0.76);
+uniform vec3 foam : source_color = vec3(0.86, 0.95, 0.98);
 varying vec3 wpos;
 void vertex() { wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
+float bayer4(vec2 p) {
+	ivec2 q = ivec2(mod(p, 4.0));
+	int m[16] = int[](0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5);
+	return (float(m[q.x + q.y * 4]) + 0.5) / 16.0;
+}
+float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 void fragment() {
 	// auf das Pixelraster einrasten (gleiche Dichte wie Boden und Figuren)
 	vec2 px = floor(wpos.xz / 0.028);
 	vec2 p = (px + 0.5) * 0.028;
-	float jit = texture(noise_tex, p * 0.2 + TIME * 0.01).r - 0.5;
-	float m = texture(mask, p / map_size).r + jit * 0.05;
-	if (m < 0.13) { discard; }
-	vec3 c = m < 0.17 ? foam : (m < 0.24 ? shallow : (m < 0.45 ? mid : deep));
-	// wandernde Lichtstreifen
-	float w1 = sin(p.x * 3.0 + p.y * 1.3 + TIME * 1.4 + texture(noise_tex, p * 0.07).g * 6.0);
-	float w2 = sin(p.x * 1.1 - p.y * 2.7 - TIME * 1.1);
-	if (w1 > 0.93 && m > 0.24) { c = mix(c, foam, 0.55); }
-	else if (w2 > 0.96 && m > 0.24) { c = mix(c, shallow, 0.6); }
+	float b = bayer4(px);
+	float m = texture(mask, p / map_size).r;
+	// Uferlinie atmet leicht
+	float breathe = sin(TIME * 1.3 + p.x * 0.7 + p.y * 0.5) * 0.012;
+	if (m < 0.12 + breathe) { discard; }
+	// Tiefenstufen mit Dithering an den Übergängen
+	float dm = m + (b - 0.5) * 0.06;
+	vec3 c = dm < 0.2 ? shallow : (dm < 0.42 ? mid : deep);
+	// Kaustik: zwei gegenläufig wandernde Rauschfelder, helle Linien wo sie sich kreuzen
+	float n1 = texture(noise_tex, p * 0.21 + vec2(TIME * 0.018, TIME * 0.011)).r;
+	float n2 = texture(noise_tex, p * 0.17 - vec2(TIME * 0.013, -TIME * 0.016)).g;
+	float caust = 1.0 - abs(n1 - n2) * 9.0;
+	if (caust > 0.72 + b * 0.2 && m > 0.18) { c = mix(c, shallow * 1.25, 0.55); }
+	// weiche Wellenkämme in der Tiefe
+	float wv = texture(noise_tex, p * 0.09 + vec2(TIME * 0.02, 0.0)).b;
+	if (wv > 0.66 + b * 0.08 && m > 0.3) { c = mix(c, mid * 1.15, 0.4); }
+	// Schaumkante am Ufer, die sich bewegt
+	float fe = 0.12 + breathe + 0.05 + sin(TIME * 2.0 + (p.x + p.y) * 2.3) * 0.012;
+	if (m < fe + (b - 0.5) * 0.03) { c = foam; }
+	// Glitzern
+	float sp = hash(px + floor(TIME * 3.0));
+	if (sp > 0.997 && m > 0.2) { c = vec3(1.0); }
 	ALBEDO = c;
-	ALPHA = m < 0.17 ? 0.95 : 0.88;
+	ALPHA = m < fe ? 0.96 : mix(0.82, 0.92, clamp(m * 1.6, 0.0, 1.0));
 }
 """
 	var m = ShaderMaterial.new()

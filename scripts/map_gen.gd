@@ -9,7 +9,7 @@ const SOLID_TILES := [T.WATER, T.ROCKWALL, T.TOWNWALL]
 const PROPS := {
 	"tree": [1, 1], "tree_autumn": [1, 1], "pine": [1, 1], "bush": [1, 1], "rock": [1, 1], "cactus": [1, 1],
 	"crystal": [1, 1], "deadtree": [1, 1], "bones": [0, 0], "house_red": [3, 2], "house_blue": [3, 2],
-	"house_green": [3, 2], "fountain": [2, 1], "stall": [2, 1], "lamp": [1, 1], "fence": [1, 1],
+	"house_green": [3, 2], "fountain": [2, 2], "stall": [2, 1], "lamp": [1, 1], "fence": [1, 1],
 	"stalagmite": [1, 1], "tent": [2, 1], "altar": [1, 1], "flowerbed": [0, 0], "bench": [0, 0],
 	"crates": [1, 1], "inn": [4, 3], "cottage": [2, 2], "chapel": [3, 3], "barn": [3, 2], "tree_big": [2, 2],
 	"well": [1, 1], "cart": [1, 1], "haystack": [1, 1], "crops": [0, 0], "logs": [1, 1], "reeds": [0, 0],
@@ -213,7 +213,7 @@ func ponds(n: int, t: int) -> void:
 		for y in range(cy - 5, cy + 6):
 			for x in range(cx - 6, cx + 7):
 				var d = pow((x - cx) / rx, 2) + pow((y - cy) / ry, 2)
-				if d < 1.0 and get_t(x, y) != T.DIRT:
+				if d < 1.0 and get_t(x, y) != T.DIRT and get_t(x, y) != T.ROCKWALL:
 					set_t(x, y, t)
 
 
@@ -236,6 +236,10 @@ func _field(forest: bool) -> void:
 	border(T.GRASS0, 0)
 	var center = Vector2i(w / 2, h / 2)
 	_make_exits(T.GRASS0, T.DIRT, center)
+	# Felskanten und Felsinseln wie in den RO-Feldern – das Gelände bekommt Höhe und Form
+	_rock_formations(3 if forest else 4, 2.5 if forest else 3.0)
+	_keep_main_region(center, T.ROCKWALL)
+	_cliff_tops(["pine", "pine", "tree", "bush"] if forest else ["tree", "bush", "tree_autumn", "rock"], 0.3)
 	# Rand mit Bäumen
 	var edge_tree = "pine" if forest else "tree"
 	for x in range(0, w, 1):
@@ -296,6 +300,10 @@ func _desert() -> void:
 	for y in range(0, h):
 		for x in [0, w - 1]:
 			set_t(x, y, T.ROCKWALL)
+	# Tafelberge und zerklüftete Ränder aus Sandstein
+	_rock_formations(6, 4.0)
+	_keep_main_region(center, T.ROCKWALL)
+	_cliff_tops(["deadtree", "rock", "cactus"], 0.06)
 	for ex in DB.MAPS[id].exits:
 		var p = exit_pos(ex.side)
 		var o = inward(ex.side)
@@ -552,3 +560,71 @@ func minimap_image() -> Image:
 				c = c.darkened(0.35)
 			img.set_pixel(x, y, c)
 	return img
+
+
+
+# ---------------------------------------------------------------- Felsformationen
+func _protected(x: int, y: int) -> bool:
+	## Wege, Ausgänge und Wasser bleiben frei.
+	var t := get_t(x, y)
+	if t in [T.DIRT, T.WATER, T.COBBLE]:
+		return true
+	for p in portals:
+		if abs(p.tx - x) <= 4 and abs(p.ty - y) <= 4:
+			return true
+	if abs(x - w / 2) <= 4 and abs(y - h / 2) <= 4:
+		return true
+	return false
+
+
+func _rock_formations(n_islands: int, border_amp: float) -> void:
+	var nz := FastNoiseLite.new()
+	nz.seed = hash(id) + 404
+	nz.frequency = 0.08
+	# 1) unregelmäßiger Felsrand: 0 bis ~4 Kacheln dick, wechselnd
+	for y in h:
+		for x in w:
+			var d: int = min(min(x, y), min(w - 1 - x, h - 1 - y))
+			var thick: float = (nz.get_noise_2d(x * 1.0, y * 1.0) * 0.5 + 0.5) * border_amp - 0.6
+			if d < thick and not _protected(x, y):
+				set_t(x, y, T.ROCKWALL)
+	# 2) Felsinseln im Inneren (abgerundete Klumpen mit Noise-Rand)
+	var placed := 0
+	var tries := 0
+	while placed < n_islands and tries < 200:
+		tries += 1
+		var cx := rng.randi_range(8, w - 9)
+		var cy := rng.randi_range(7, h - 8)
+		var r := rng.randf_range(1.6, 3.4)
+		var ok := true
+		for y in range(cy - 5, cy + 6):
+			for x in range(cx - 6, cx + 7):
+				if _protected(x, y):
+					ok = false
+		if not ok:
+			continue
+		placed += 1
+		var sx := rng.randf_range(0.8, 1.5)
+		for y in range(cy - 5, cy + 6):
+			for x in range(cx - 6, cx + 7):
+				var dx := (x - cx) / (r * sx)
+				var dy := (y - cy) / r
+				var dd := sqrt(dx * dx + dy * dy) + nz.get_noise_2d(x * 3.0, y * 3.0) * 0.45
+				if dd < 1.0 and inb(x, y):
+					set_t(x, y, T.ROCKWALL)
+
+
+
+func _cliff_tops(names: Array, chance: float) -> void:
+	## Bewuchs auf den Felskuppen (wird in 3D auf die Geländehöhe gehoben)
+	for y in range(1, h - 1):
+		for x in range(1, w - 1):
+			if get_t(x, y) != T.ROCKWALL:
+				continue
+			var inner := true
+			for oy in range(-1, 2):
+				for ox in range(-1, 2):
+					if get_t(x + ox, y + oy) != T.ROCKWALL:
+						inner = false
+			if inner and rng.randf() < chance:
+				props.append({"name": names[rng.randi() % names.size()], "tx": x, "ty": y, "top": true})

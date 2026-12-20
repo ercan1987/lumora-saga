@@ -98,9 +98,16 @@ def sand(name, cols, seed=30):
     f = noise(seed, 6)
     yy = np.arange(N)[:, None]
     xx = np.arange(N)[None, :]
-    rip = (np.sin((yy + 3 * np.sin(xx / N * 2 * np.pi * 2)) / N * 2 * np.pi * 6) + 1) / 2
-    v = f * 0.55 + rip * 0.45
+    # flache, unregelmäßige Windrippel – nur angedeutet, damit die Wiederholung nicht auffällt
+    warp = noise(seed + 2, 4) * 6.0
+    rip = (np.sin((yy + warp + 2 * np.sin(xx / N * 2 * np.pi * 2)) / N * 2 * np.pi * 5) + 1) / 2
+    patch = noise(seed + 3, 9)
+    v = f * 0.7 + rip * 0.18 * (patch > 0.45) + noise(seed + 4, 0.8) * 0.12
     a = pal(dither_levels(v, len(cols)), cols)
+    r = rng(seed + 5)
+    for _ in range(40):
+        x, y = r.integers(0, N, 2)
+        wrapset(a, x, y, cols[0] if r.random() < 0.6 else cols[-1])
     save(name, a)
 
 
@@ -155,6 +162,90 @@ def blocks(name, cols, outline, light, rows=4, seed=40, wobble=True):
                 wrapset(a, x, y, outline)
                 wrapset(a, x + 1, y, light)
     save(name, a, 2.0)
+
+
+def rockface(name, cols, outline, light, seed=45, points=16, squash=2.2, strata=0):
+    """Organische Felswand: abgeplattete Felsbrocken (Voronoi, waagrecht gestreckt),
+    jeder mit Licht oben und Schatten unten, feine Körnung, Risse und optionale Gesteinsschichten."""
+    r = rng(seed)
+    pts = r.random((points, 2)) * N
+    yy, xx = np.mgrid[0:N, 0:N]
+    d1 = np.full((N, N), 1e9); d2 = np.full((N, N), 1e9); cell = np.zeros((N, N), int)
+    for i, (px, py) in enumerate(pts):
+        dx = np.abs(xx - px); dx = np.minimum(dx, N - dx)
+        dy = np.abs(yy - py); dy = np.minimum(dy, N - dy)
+        d = np.sqrt(dx * dx + (dy * squash) ** 2)
+        closer = d < d1
+        d2 = np.where(closer, d1, np.minimum(d2, d))
+        cell = np.where(closer, i, cell)
+        d1 = np.where(closer, d, d1)
+    edge = (d2 - d1) < 1.4
+    # Helligkeit je Brocken: oben heller (Licht von oben), Rand dunkler, dazu Körnung
+    rel_y = np.zeros((N, N))
+    for i, (px, py) in enumerate(pts):
+        m = cell == i
+        dy = (yy - py + N / 2) % N - N / 2
+        rel_y[m] = dy[m]
+    base = r.random(points)[cell] * 0.35
+    f = base + np.clip(-rel_y / 10.0, -0.5, 0.5) * 0.6 + noise(seed + 3, 1.2) * 0.25 + noise(seed + 4, 4) * 0.2
+    if strata:
+        band = (np.sin(yy / N * np.pi * 2 * strata + noise(seed + 9, 6) * 3.0) * 0.5 + 0.5)
+        f = f * 0.75 + band * 0.25
+    f = (f - f.min()) / (f.max() - f.min() + 1e-9)
+    a = pal(dither_levels(f, len(cols)), cols)
+    e_top = np.roll(edge, 1, 0) & ~edge & ~np.roll(edge, 1, 1) & ~np.roll(edge, -1, 1)
+    a[e_top] = light
+    e_bot = np.roll(edge, -1, 0) & ~edge
+    a[e_bot] = (np.array(outline) * 0.6 + np.array(cols[0]) * 0.4).astype(np.uint8)
+    a[edge] = outline
+    # ein paar feine Risse
+    for _ in range(5):
+        x, y = r.integers(0, N, 2)
+        for k in range(r.integers(4, 10)):
+            wrapset(a, x, y, outline)
+            x += r.integers(-1, 2)
+            y += 1
+    save(name, a, 2.4)
+
+
+def cactus(name, cols, spine, seed=120):
+    """Kaktushaut: senkrechte Rippen mit Licht/Schatten, dazu helle Dornen-Pünktchen."""
+    yy, xx = np.mgrid[0:N, 0:N]
+    rib = (np.cos(xx / N * 2 * np.pi * 8) + 1) / 2
+    f = rib * 0.75 + noise(seed, 3) * 0.25
+    a = pal(dither_levels(f, len(cols)), cols)
+    r = rng(seed + 1)
+    for _ in range(70):
+        x = (r.integers(0, 8) * 8 + 4) % N
+        y = r.integers(0, N)
+        wrapset(a, x, y, spine)
+        wrapset(a, x + 1, y - 1, spine)
+    save(name, a, 1.8)
+
+
+def cave_ground(name, cols, crack, pebble, seed=130, glints=None):
+    """Ruhiger Höhlenboden: weiche Felsflächen, wenige feine Risse, Kiesel – kein unruhiges Mosaik."""
+    f = noise(seed, 6) * 0.55 + noise(seed + 1, 2) * 0.3 + noise(seed + 2, 0.8) * 0.15
+    a = pal(dither_levels(f, len(cols)), cols)
+    r = rng(seed + 3)
+    for _ in range(7):
+        x, y = r.integers(0, N, 2)
+        for k in range(r.integers(6, 16)):
+            wrapset(a, x, y, crack)
+            if r.random() < 0.5:
+                x += r.choice([-1, 1])
+            else:
+                y += r.choice([-1, 1])
+    for _ in range(18):
+        x, y = r.integers(0, N, 2)
+        wrapset(a, x, y, pebble[0])
+        wrapset(a, x + 1, y, pebble[1])
+        wrapset(a, x, y + 1, pebble[2])
+    if glints:
+        for _ in range(10):
+            x, y = r.integers(0, N, 2)
+            wrapset(a, x, y, glints)
+    save(name, a, 1.6)
 
 
 def plaster(name, cols, crack, seed=60):
@@ -258,13 +349,14 @@ def main():
           flowers=[(190, 90, 40), (220, 150, 60)], seed=4, tufts=30, n_flower=18)
     dirt("dirt", [(110, 80, 56), (134, 100, 66), (160, 122, 80), (184, 146, 98)], ((214, 190, 150), (168, 146, 118), (96, 74, 56)), seed=10)
     dirt("hardpan", [(150, 112, 74), (170, 130, 84), (192, 150, 98), (208, 170, 116)], ((226, 204, 160), (184, 160, 124), (120, 92, 64)), seed=11, pebbles=12)
-    stones("cobble", [(112, 104, 104), (126, 118, 116), (140, 132, 128), (154, 146, 140)], (64, 56, 62), (176, 168, 158), (90, 82, 88), points=40, seed=20)
+    stones("cobble", [(132, 120, 112), (142, 130, 120), (152, 140, 128), (162, 150, 136)], (96, 84, 82), (178, 166, 150), (112, 100, 96), points=48, seed=20)
     sand("sand", [(200, 160, 104), (216, 178, 118), (230, 196, 136), (242, 214, 160)], seed=30)
-    stones("cavefloor", [(54, 50, 72), (64, 60, 84), (76, 72, 98), (90, 86, 112)], (28, 26, 40), (110, 106, 136), (40, 38, 56), points=18, seed=21)
-    stones("crystalfloor", [(40, 54, 96), (50, 68, 116), (62, 84, 136), (80, 106, 160)], (22, 28, 56), (120, 170, 230), (32, 40, 76), points=18, seed=22)
-    blocks("cliff", [(96, 86, 92), (114, 104, 108), (134, 122, 122), (152, 140, 136)], (52, 44, 54), (176, 164, 156), rows=4, seed=40)
-    blocks("cavewall", [(46, 42, 62), (56, 52, 74), (68, 64, 88), (80, 76, 102)], (24, 22, 36), (98, 94, 124), rows=4, seed=41)
-    blocks("sandstone", [(176, 128, 84), (194, 146, 96), (210, 164, 110), (224, 182, 128)], (116, 78, 54), (236, 206, 160), rows=5, seed=42)
+    cave_ground("cavefloor", [(50, 46, 66), (58, 54, 76), (66, 62, 86), (76, 72, 98)], (34, 30, 48), ((104, 100, 128), (84, 80, 106), (36, 32, 50)), seed=21)
+    cave_ground("cavegravel", [(60, 54, 70), (70, 64, 80), (82, 74, 90), (94, 86, 100)], (40, 36, 50), ((124, 116, 130), (100, 92, 108), (42, 38, 52)), seed=23)
+    cave_ground("crystalfloor", [(36, 48, 84), (44, 58, 100), (52, 70, 116), (62, 84, 134)], (24, 30, 60), ((120, 160, 220), (90, 120, 180), (26, 34, 66)), seed=22, glints=(170, 230, 255))
+    rockface("cliff", [(78, 70, 80), (96, 86, 94), (114, 104, 108), (134, 122, 122), (156, 144, 138)], (50, 42, 54), (184, 172, 160), seed=40)
+    rockface("cavewall", [(34, 30, 50), (44, 40, 62), (56, 52, 76), (70, 66, 92), (86, 82, 110)], (20, 18, 32), (110, 104, 138), seed=41, points=14)
+    rockface("sandstone", [(150, 102, 70), (176, 126, 84), (196, 146, 96), (214, 166, 112), (230, 188, 136)], (110, 72, 52), (240, 212, 166), seed=42, points=12, squash=3.2, strata=3)
     blocks("bricks", [(156, 150, 160), (172, 166, 176), (188, 182, 190), (202, 198, 204)], (86, 80, 96), (222, 218, 224), rows=8, seed=50, wobble=False)
     plaster("plaster", [(196, 178, 146), (210, 194, 160), (222, 208, 176), (232, 220, 190)], (164, 144, 116), seed=60)
     bark("hay", [(170, 130, 60), (196, 154, 72), (220, 180, 90), (238, 206, 120)], (140, 100, 50), seed=85)
@@ -276,6 +368,7 @@ def main():
     foliage("pine", [(24, 56, 50), (34, 76, 58), (52, 100, 66), (80, 128, 74)], (16, 40, 38), seed=102, blobs=44)
     cloth("cloth_red", [(170, 50, 46), (196, 66, 54), (222, 92, 66), (240, 120, 84)], seed=110)
     cloth("cloth_tan", [(196, 172, 128), (214, 192, 148), (230, 210, 168), (242, 226, 190)], seed=111)
+    cactus("cactus", [(40, 84, 52), (52, 108, 58), (70, 134, 64), (96, 160, 74)], (236, 230, 190), seed=120)
     print("Pixeltexturen erzeugt")
 
 

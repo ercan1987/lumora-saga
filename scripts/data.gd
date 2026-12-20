@@ -750,8 +750,10 @@ func mob(id: String) -> Dictionary:
 	var d: Dictionary = MOBS[id].duplicate(true)
 	var L = float(d.lv)
 	d["id"] = id
-	d["hp"] = int(round((25.0 + pow(L, 1.75) * 4.5) * d.get("hpm", 1.0)))
-	var atk = (2.0 + L * 1.1 + pow(L, 1.5) * 0.3) * d.get("atkm", 1.0)
+	# Ausbalanciert an Ragnarok (Pre-Renewal): gleichstarke Monster fallen nach ~5–10 Treffern,
+	# ihre Treffer kosten einen nicht auf VIT ausgelegten Charakter ~6–12% HP.
+	d["hp"] = int(round((30.0 + pow(L, 1.65) * 2.6) * d.get("hpm", 1.0)))
+	var atk = (2.0 + L * 0.8 + pow(L, 1.5) * 0.16) * d.get("atkm", 1.0)
 	d["atk1"] = int(atk)
 	d["atk2"] = int(atk * 1.3)
 	d["def"] = d.get("def", int(L * 0.3))
@@ -767,6 +769,18 @@ func mob(id: String) -> Dictionary:
 	d["aggro"] = d.get("aggro", false)
 	_mob_cache[id] = d
 	return d
+
+
+func weapon_level(id: String) -> int:
+	## Waffenstufe 1–4 wie in RO (bestimmt Streuung und Verfeinerungsbonus)
+	var it: Dictionary = item(id)
+	if it.has("wlv"):
+		return int(it.wlv)
+	var l := int(it.get("lv", 1))
+	return 1 if l < 10 else (2 if l < 24 else (3 if l < 40 else 4))
+
+
+const REFINE_ATK := [0, 2, 3, 5, 7]
 
 
 func item(id: String) -> Dictionary:

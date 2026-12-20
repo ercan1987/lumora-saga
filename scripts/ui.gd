@@ -771,8 +771,19 @@ func _open_status() -> void:
 	g.add_theme_constant_override("h_separation", 6)
 	h.add_child(g)
 	var D = Game.D
+	var tips := {
+		"str": "STR – Stärke\nNahkampf-ATK +1 pro Punkt (Bonus alle 10 Punkte)\nTragkraft +30",
+		"agi": "AGI – Beweglichkeit\nFLEE +1 pro Punkt, Angriffstempo (ASPD) steigt",
+		"vit": "VIT – Vitalität\nMax. HP +1%, weiche DEF, HP-Regeneration\nWiderstand gegen Gift und Betäubung",
+		"int": "INT – Intelligenz\nMATK (Bonus alle 5/7 Punkte), Max. SP +1%\nSP-Regeneration, weiche MDEF",
+		"dex": "DEX – Geschick\nHIT +1, Fernkampf-ATK, weniger Streuung beim Schaden\nZauberzeit −1/150 pro Punkt, leichtes ASPD-Plus",
+		"luk": "LUK – Glück\nKrit +0,3, perfektes Ausweichen +0,1\nkleiner ATK/HIT-Bonus und Statuswiderstand",
+	}
 	for k in ["str", "agi", "vit", "int", "dex", "luk"]:
-		g.add_child(_lbl(k.to_upper(), 13, Color(0.2, 0.25, 0.5)))
+		var kl = _lbl(k.to_upper(), 13, Color(0.2, 0.25, 0.5))
+		kl.tooltip_text = tips[k]
+		kl.mouse_filter = Control.MOUSE_FILTER_STOP
+		g.add_child(kl)
 		var bonus = int(D.bonus.get(k, 0))
 		g.add_child(_lbl("%d%s" % [Game.P.stats[k], (" + %d" % bonus) if bonus != 0 else ""]))
 		var cost = Game.stat_cost(int(Game.P.stats[k]))
@@ -799,8 +810,18 @@ func _open_status() -> void:
 		["ASPD", "%d" % int(D.aspd)],
 		["Waffe", DB.WEAPON_NAMES[D.wtype]],
 	]
+	var tips2 := {"ATK": "Status-ATK + Waffen-ATK (inkl. Verfeinerung und Meisterschaft)", "MATK": "Magieschaden-Spanne aus INT und Ausrüstung",
+		"HIT": "Trefferwert: Basis-Level + DEX. Trefferchance = 80% + HIT − Gegner-FLEE",
+		"FLEE": "Ausweichen: Basis-Level + AGI, dahinter perfektes Ausweichen (LUK). Ab 3 Angreifern sinkt FLEE um 10% je weiterem Gegner",
+		"KRIT": "Krit-Chance in %. Kritische Treffer ignorieren DEF und FLEE (+40% Schaden). Gegner-LUK senkt sie",
+		"DEF": "harte DEF (Ausrüstung, % Reduktion) + weiche DEF (VIT, feste Reduktion)", "MDEF": "harte MDEF (Ausrüstung) + weiche MDEF (INT)",
+		"ASPD": "Angriffsgeschwindigkeit (max. 190) – abhängig von Beruf, Waffe, AGI und DEX"}
 	for r in rows:
-		g2.add_child(_lbl(r[0], 13, Color(0.2, 0.25, 0.5)))
+		var rl = _lbl(r[0], 13, Color(0.2, 0.25, 0.5))
+		if tips2.has(r[0]):
+			rl.tooltip_text = tips2[r[0]]
+			rl.mouse_filter = Control.MOUSE_FILTER_STOP
+		g2.add_child(rl)
 		g2.add_child(_lbl(r[1]))
 	w.body.add_child(_lbl("Statuspunkte: %d" % Game.P.spoints, 14, Color(0.6, 0.3, 0.05)))
 	if not w.visible:
@@ -1378,7 +1399,17 @@ func _open_menu() -> void:
 	mute.button_pressed = Audio.muted
 	mute.toggled.connect(func(_on): Audio.toggle_mute())
 	w.body.add_child(mute)
-	w.body.add_child(_btn("Cheats (Testmodus)", func(): _open_cheats(), 240))
+	w.body.add_child(_lbl("Grafik", 14, Color(0.2, 0.25, 0.55)))
+	for opt in [["Vollbild (F11)", "fullscreen"], ["VSync", "vsync"], ["FPS anzeigen", "show_fps"], ["Bildschirmwackeln", "screen_shake"]]:
+		var cb = CheckBox.new()
+		cb.text = opt[0]
+		var key2: String = opt[1]
+		cb.button_pressed = bool(Settings.get(key2))
+		cb.disabled = key2 in ["fullscreen", "vsync"] and not Settings.desktop()
+		cb.toggled.connect(func(on): Settings.set_value(key2, on))
+		w.body.add_child(cb)
+	if not Settings.is_release():
+		w.body.add_child(_btn("Cheats (Testmodus)", func(): _open_cheats(), 240))
 	w.body.add_child(_btn("Zum Titelbildschirm", func():
 		world._store_pos()
 		Game.save_game()
@@ -1599,6 +1630,8 @@ func _refine(en: Dictionary, gold: int) -> void:
 	if randi() % 100 < REFINE_CHANCE[r]:
 		Audio.ui("refine_ok", 0.0)
 		e.ref = r + 1
+		if int(e.ref) >= 7:
+			SteamApi.unlock("REFINE_7")
 		Game.msg.emit("Erfolg! %s" % Game.item_label(e), Color(0.6, 1, 0.6))
 		world.float_text(Vector3(world.player.position.x, world.player.position.y, -(-90)), "Erfolg!", Color(0.6, 1, 0.6), 1.3)
 	else:

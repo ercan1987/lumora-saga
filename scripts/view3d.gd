@@ -35,6 +35,11 @@ var target_ring: MeshInstance3D
 var hover_ring: MeshInstance3D
 var ambient_fx: CPUParticles3D
 var map_kind = "field"
+var shake := 0.0
+
+
+func add_shake(a: float) -> void:
+	shake = min(0.6, shake + a)
 var touches = {}
 var pinch_d = 0.0
 
@@ -129,8 +134,11 @@ func build_map() -> void:
 	var gen: MapGen = world.gen
 	map_kind = DB.MAPS[world.map_id].kind
 	_setup_env(map_kind)
+	var t0 := Time.get_ticks_msec()
 	_build_ground(gen)
-	_build_walls(gen)
+	if "--timing" in OS.get_cmdline_user_args():
+		print("TERRAIN %s %d ms" % [world.map_id, Time.get_ticks_msec() - t0])
+	_build_walls(gen, true)
 	_build_water(gen)
 	if map_kind in ["field", "forest", "town"]:
 		_build_grass(gen)
@@ -143,6 +151,8 @@ func build_map() -> void:
 		var ht: float = max(1, fp[1])
 		var node = props.build(p.name, hash(world.map_id) + i * 7919)
 		node.position += Vector3(p.tx + wt / 2.0, 0, p.ty + 1 - ht / 2.0)
+		if p.get("top", false):
+			node.position.y = terrain_h(node.position.x, node.position.z) - 0.05
 		props_root.add_child(node)
 		i += 1
 	# Alle statischen Requisiten nach Material zusammenfassen: wenige Draw Calls, auch im Browser flüssig
@@ -251,7 +261,7 @@ func _ground_set(kind: String) -> Array:
 		"town": return ["cobble", "grass", "meadow", "dirt"]
 		"forest": return ["forest", "grass", "dirt", "leafbed"]
 		"desert": return ["sand", "hardpan", "dirt", "sandstone"]
-		"cave": return ["cavefloor", "dirt", "crystalfloor", "cavewall"]
+		"cave": return ["cavefloor", "cavegravel", "crystalfloor", "cavewall"]
 		"crystal": return ["crystalfloor", "cavefloor", "dirt", "cavewall"]
 	return ["grass", "meadow", "dirt", "sand"]
 
@@ -303,8 +313,18 @@ uniform sampler2D n3 : hint_normal, filter_nearest_mipmap, repeat_enable;
 uniform sampler2D noise_tex : filter_linear_mipmap, repeat_enable;
 uniform vec2 map_size;
 uniform float uv_scale = 0.558;
+uniform sampler2D rock : source_color, filter_nearest_mipmap, repeat_enable;
+uniform sampler2D rock_n : hint_normal, filter_nearest_mipmap, repeat_enable;
+uniform sampler2D cap : source_color, filter_nearest_mipmap, repeat_enable;
+uniform vec3 cap_tint : source_color = vec3(1.0);
+uniform vec3 rim_col : source_color = vec3(0.7, 0.85, 0.45);
+uniform float wall_h = 2.4;
 varying vec3 wpos;
-void vertex() { wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
+varying vec3 wnrm;
+void vertex() {
+	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	wnrm = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
+}
 float bayer4(vec2 p) {
 	ivec2 q = ivec2(mod(p, 4.0));
 	int i = q.x + q.y * 4;
@@ -329,6 +349,25 @@ void fragment() {
 	float macro = texture(noise_tex, tw * 0.03).b;
 	float mq = macro + (bayer4(tp) - 0.5) * 0.18;
 	float shade = mq < 0.38 ? 0.9 : (mq > 0.66 ? 1.07 : 1.0);
+	// Felsen: steile Flächen bekommen die Felstextur (Projektion entlang der Hauptachse – bleibt pixelscharf),
+	// flache Felskuppen eine eigene Deckschicht mit heller Kante
+	float slope = 1.0 - clamp(wnrm.y, 0.0, 1.0);
+	float bth = (bayer4(tp) - 0.5) * 0.12;
+	if (wpos.y > 0.04 && slope > 0.30 + bth) {
+		vec2 ruv = (abs(wnrm.x) > abs(wnrm.z) ? vec2(wpos.z, -wpos.y) : vec2(wpos.x, -wpos.y)) * uv_scale;
+		vec2 rp = floor(ruv * 64.0);
+		ruv = (rp + 0.5) / 64.0;
+		c = texture(rock, ruv).rgb;
+		n = texture(rock_n, ruv).rgb;
+		// unten dunkler, oben heller (Luftperspektive der Klippe)
+		float hk = clamp(wpos.y / wall_h, 0.0, 1.0);
+		c *= mix(0.72, 1.08, hk);
+		shade = 1.0;
+	} else if (wpos.y > 0.35) {
+		c = texture(cap, uv).rgb * cap_tint;
+		n = vec3(0.5, 0.5, 1.0);
+		if (slope > 0.16 + bth) { c = mix(c, rim_col, 0.65); }
+	}
 	ALBEDO = c * shade * COLOR.rgb;
 	NORMAL_MAP = n;
 	NORMAL_MAP_DEPTH = 0.5;
@@ -344,42 +383,19 @@ void fragment() {
 	m.set_shader_parameter("noise_tex", props.tex("noise"))
 	m.set_shader_parameter("map_size", Vector2(w, h))
 	m.set_shader_parameter("uv_scale", 0.558)
-	# Gitter mit Umgebungsverdeckung (AO) an Wänden und Wasser-Absenkung
-	var st = SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var hts = PackedFloat32Array()
-	var aos = PackedFloat32Array()
-	hts.resize((w + 1) * (h + 1))
-	aos.resize((w + 1) * (h + 1))
-	for y in h + 1:
-		for x in w + 1:
-			var water = 0
-			var wall = 0
-			for o in [Vector2i(-1, -1), Vector2i(0, -1), Vector2i(-1, 0), Vector2i(0, 0)]:
-				var t = gen.get_t(x + o.x, y + o.y)
-				if t == MapGen.T.WATER:
-					water += 1
-				if t in [MapGen.T.ROCKWALL, MapGen.T.TOWNWALL]:
-					wall += 1
-			hts[y * (w + 1) + x] = -0.35 if water >= 2 else (-0.12 if water == 1 else 0.0)
-			aos[y * (w + 1) + x] = 1.0 - 0.18 * wall - (0.25 if water > 0 else 0.0)
-	for y in h:
-		for x in w:
-			var t = gen.get_t(x, y)
-			if t in [MapGen.T.ROCKWALL, MapGen.T.TOWNWALL]:
-				continue
-			var cs = [Vector2i(x, y), Vector2i(x + 1, y), Vector2i(x + 1, y + 1), Vector2i(x, y + 1)]
-			for idx in [0, 1, 2, 0, 2, 3]:
-				var c: Vector2i = cs[idx]
-				var a: float = aos[c.y * (w + 1) + c.x]
-				st.set_color(Color(a, a, a))
-				st.set_uv(Vector2(c.x, c.y))
-				st.set_normal(Vector3.UP)
-				st.add_vertex(Vector3(c.x, hts[c.y * (w + 1) + c.x], c.y))
-	st.generate_normals()
-	st.generate_tangents()
+	var cap_name: String = {"field": "grass", "forest": "forest", "desert": "hardpan", "cave": "cavewall", "crystal": "cavewall", "town": "grass"}.get(map_kind, "grass")
+	var rock_name: String = "sandstone" if map_kind == "desert" else ("cavewall" if map_kind in ["cave", "crystal"] else "cliff")
+	m.set_shader_parameter("rock", props.tex(rock_name))
+	m.set_shader_parameter("rock_n", props.tex(rock_name + "_n"))
+	m.set_shader_parameter("cap", props.tex(cap_name))
+	m.set_shader_parameter("cap_tint", {"field": Color(0.92, 0.96, 0.9), "forest": Color(0.9, 0.95, 0.9), "desert": Color(1.0, 0.97, 0.92),
+		"cave": Color(0.3, 0.28, 0.38), "crystal": Color(0.3, 0.36, 0.52)}.get(map_kind, Color.WHITE))
+	m.set_shader_parameter("rim_col", {"field": Color(0.62, 0.78, 0.4), "forest": Color(0.42, 0.62, 0.36), "desert": Color(0.95, 0.82, 0.58),
+		"cave": Color(0.45, 0.42, 0.62), "crystal": Color(0.45, 0.6, 0.9)}.get(map_kind, Color(0.7, 0.8, 0.5)))
+	var wall_h: float = {"desert": 2.2, "cave": 3.0, "crystal": 3.0}.get(map_kind, 2.5)
+	m.set_shader_parameter("wall_h", wall_h)
 	var mi = MeshInstance3D.new()
-	mi.mesh = st.commit()
+	mi.mesh = _terrain_mesh(gen, wall_h)
 	mi.material_override = m
 	map_root.add_child(mi)
 	# Fläche außerhalb der Karte
@@ -393,12 +409,14 @@ void fragment() {
 	map_root.add_child(outer)
 
 
-func _build_walls(gen: MapGen) -> void:
+func _build_walls(gen: MapGen, town_only: bool = false) -> void:
+	## Nur noch Stadtmauern als gemauerte Blöcke – Felsen entstehen organisch im Gelände (_build_ground).
 	var w = gen.w
 	var h = gen.h
+	var wall_types = [MapGen.T.TOWNWALL] if town_only else [MapGen.T.ROCKWALL, MapGen.T.TOWNWALL]
 	var any = false
 	for i in w * h:
-		if gen.tiles[i] in [MapGen.T.ROCKWALL, MapGen.T.TOWNWALL]:
+		if gen.tiles[i] in wall_types:
 			any = true
 			break
 	if not any:
@@ -422,7 +440,7 @@ func _build_walls(gen: MapGen) -> void:
 	var is_wall = func(x: int, y: int) -> bool:
 		if x < 0 or y < 0 or x >= w or y >= h:
 			return true
-		return gen.get_t(x, y) in [MapGen.T.ROCKWALL, MapGen.T.TOWNWALL]
+		return gen.get_t(x, y) in wall_types
 	for y in h:
 		for x in w:
 			if not is_wall.call(x, y):
@@ -475,37 +493,21 @@ func _quad(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3, top:
 
 func _build_water(gen: MapGen) -> void:
 	## Pixelart-Wasser: weiche Uferlinie aus einem Abstandsfeld, Schaumkante, Tiefenstufen
-	var dist := PackedFloat32Array()
-	dist.resize(gen.w * gen.h)
-	var q: Array = []
+	var wm := PackedByteArray()
+	wm.resize(gen.w * gen.h)
 	var any = false
-	for y in gen.h:
-		for x in gen.w:
-			var wt = gen.get_t(x, y) == MapGen.T.WATER
-			dist[y * gen.w + x] = 99.0 if wt else 0.0
-			if wt:
-				any = true
-			else:
-				q.append(Vector2i(x, y))
+	for i in gen.w * gen.h:
+		wm[i] = 1 if gen.tiles[i] == MapGen.T.WATER else 0
+		if wm[i] == 1:
+			any = true
 	if not any:
 		return
-	var head = 0
-	while head < q.size():
-		var c: Vector2i = q[head]
-		head += 1
-		var d0 = dist[c.y * gen.w + c.x]
-		for o in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
-			var n = c + o
-			if n.x < 0 or n.y < 0 or n.x >= gen.w or n.y >= gen.h:
-				continue
-			var k = n.y * gen.w + n.x
-			if dist[k] > d0 + 1.0:
-				dist[k] = d0 + 1.0
-				q.append(n)
+	# 8er-Nachbarschaft -> runde Ufer statt Rauten
+	var dist := _chamfer(wm, gen.w, gen.h, 1)
 	var img = Image.create(gen.w, gen.h, false, Image.FORMAT_RF)
 	for y in gen.h:
 		for x in gen.w:
-			img.set_pixel(x, y, Color(clamp(dist[y * gen.w + x] / 4.0, 0.0, 1.0), 0, 0))
+			img.set_pixel(x, y, Color(clamp((dist[y * gen.w + x] - 0.5) / 4.0 + 0.125, 0.0, 1.0) if wm[y * gen.w + x] == 1 else 0.0, 0, 0))
 	img.resize(gen.w * 4, gen.h * 4, Image.INTERPOLATE_CUBIC)
 	var mask = ImageTexture.create_from_image(img)
 	var st = SurfaceTool.new()
@@ -1369,6 +1371,10 @@ func _process(delta: float) -> void:
 	var tp = to3(world.player.position)
 	focus = focus.lerp(tp, min(1.0, delta * 8.0))
 	rig.position = focus
+	if shake > 0.001:
+		shake = max(0.0, shake - delta * 2.5)
+		if Settings.screen_shake:
+			rig.position += Vector3(randf_range(-1, 1), 0, randf_range(-1, 1)) * shake * 0.6
 	yaw = lerp_angle_deg(yaw, target_yaw, min(1.0, delta * 10.0))
 	dist = lerp(dist, target_dist, min(1.0, delta * 10.0))
 	var yr = deg_to_rad(yaw)
@@ -1904,3 +1910,205 @@ func falcon_dive_to(owner, pos: Vector2) -> void:
 		var r: Dictionary = reps[k]
 		if r.kind == "char" and r.has("falcon") and is_instance_valid(owner) and k == owner.get_instance_id():
 			r.falcon_dive = {"to": pos, "t": 0.0}
+
+
+# ================================================================== Gelände (organische Felsen)
+const TR := 4  # Stützpunkte pro Kachel
+
+
+func _terrain_mesh(gen: MapGen, wall_h: float) -> ArrayMesh:
+	## Ein durchgehendes Höhenfeld statt Klötzen: Felswände wachsen mit runden Kanten und
+	## unregelmäßigen Kuppen aus dem Boden, Gewässer liegen in weichen Mulden.
+	var w: int = gen.w
+	var h: int = gen.h
+	var vw := w * TR + 1
+	var vh := h * TR + 1
+	var n := vw * vh
+	var wallf := PackedFloat32Array()
+	var waterf := PackedFloat32Array()
+	wallf.resize(w * h)
+	waterf.resize(w * h)
+	for y in h:
+		for x in w:
+			var t = gen.tiles[y * w + x]
+			wallf[y * w + x] = 1.0 if t == MapGen.T.ROCKWALL else 0.0
+			waterf[y * w + x] = 1.0 if t == MapGen.T.WATER else 0.0
+	var sample = func(f: PackedFloat32Array, fx: float, fy: float) -> float:
+		var x0: int = int(floor(fx))
+		var y0: int = int(floor(fy))
+		var ax: float = fx - x0
+		var ay: float = fy - y0
+		var v := 0.0
+		for oy in 2:
+			for ox in 2:
+				var cx: int = clamp(x0 + ox, 0, w - 1)
+				var cy: int = clamp(y0 + oy, 0, h - 1)
+				var wt: float = (ax if ox == 1 else 1.0 - ax) * (ay if oy == 1 else 1.0 - ay)
+				v += f[cy * w + cx] * wt
+		return v
+	# Masken an den Stützpunkten (bilinear über Kachelmitten -> abgerundete Ecken)
+	var inside := PackedByteArray()
+	var inwater := PackedByteArray()
+	inside.resize(n)
+	inwater.resize(n)
+	for vy in vh:
+		for vx in vw:
+			var fx: float = vx / float(TR) - 0.5
+			var fy: float = vy / float(TR) - 0.5
+			inside[vy * vw + vx] = 1 if sample.call(wallf, fx, fy) > 0.5 else 0
+			inwater[vy * vw + vx] = 1 if sample.call(waterf, fx, fy) > 0.5 else 0
+	var d_in := _chamfer(inside, vw, vh, 1)    # Abstand ins Felsinnere
+	var d_out := _chamfer(inside, vw, vh, 0)   # Abstand vom Fels nach außen
+	var d_wat := _chamfer(inwater, vw, vh, 1)  # Abstand ins Wasser
+	var noise := FastNoiseLite.new()
+	noise.seed = hash(world.map_id) + 77
+	noise.frequency = 0.09
+	var fine := FastNoiseLite.new()
+	fine.seed = hash(world.map_id) + 78
+	fine.frequency = 0.45
+	var verts := PackedVector3Array()
+	var cols := PackedColorArray()
+	verts.resize(n)
+	cols.resize(n)
+	var hts := PackedFloat32Array()
+	hts.resize(n)
+	for vy in vh:
+		for vx in vw:
+			var i := vy * vw + vx
+			var wx: float = vx / float(TR)
+			var wz: float = vy / float(TR)
+			var y := 0.0
+			var din: float = d_in[i] / float(TR)
+			if inside[i] == 1:
+				# steile Flanke mit runder Oberkante, darauf unregelmäßige Kuppen
+				var k: float = clamp(din / 0.9, 0.0, 1.0)
+				var prof: float = 1.0 - pow(1.0 - k, 2.2)
+				var top: float = noise.get_noise_2d(wx * 3.0, wz * 3.0) * 0.55 + fine.get_noise_2d(wx * 3.0, wz * 3.0) * 0.18
+				y = wall_h * prof + max(0.0, top + 0.15) * clamp(din - 0.4, 0.0, 1.0) * wall_h * 0.5
+			elif inwater[i] == 1:
+				var dk: float = clamp(d_wat[i] / float(TR) / 1.2, 0.0, 1.0)
+				y = -0.08 - 0.42 * dk * dk * (3.0 - 2.0 * dk)
+			hts[i] = y
+			verts[i] = Vector3(wx, y, wz)
+			# Umgebungsverdeckung: Fuß der Felsen und Ufer dunkler
+			var ao := 1.0
+			var dout: float = d_out[i] / float(TR)
+			if inside[i] == 0 and dout < 1.0:
+				ao -= 0.32 * (1.0 - dout) * (1.0 - dout)
+			if inwater[i] == 1:
+				ao -= 0.2
+			cols[i] = Color(ao, ao, ao)
+	# Felsflanken leicht verbiegen (nur Stützpunkte im Fels), damit keine geraden Kanten bleiben
+	for vy in vh:
+		for vx in vw:
+			var i := vy * vw + vx
+			if inside[i] == 1 and hts[i] > 0.05 and hts[i] < wall_h * 0.97:
+				var wx: float = vx / float(TR)
+				var wz: float = vy / float(TR)
+				var j: float = clamp(hts[i] / wall_h, 0.0, 1.0) * (1.0 - clamp(hts[i] / wall_h, 0.0, 1.0)) * 4.0
+				verts[i] += Vector3(fine.get_noise_2d(wx * 5.0, wz * 5.0 + 100.0), 0.0, fine.get_noise_2d(wx * 5.0 + 50.0, wz * 5.0)) * 0.16 * j
+	# Normalen aus dem Höhenfeld
+	var nrm := PackedVector3Array()
+	nrm.resize(n)
+	for vy in vh:
+		for vx in vw:
+			var l: float = hts[vy * vw + max(vx - 1, 0)]
+			var r: float = hts[vy * vw + min(vx + 1, vw - 1)]
+			var u: float = hts[max(vy - 1, 0) * vw + vx]
+			var d: float = hts[min(vy + 1, vh - 1) * vw + vx]
+			nrm[vy * vw + vx] = Vector3((l - r) * TR * 0.5, 1.0, (u - d) * TR * 0.5).normalized()
+	var idx := PackedInt32Array()
+	idx.resize((vw - 1) * (vh - 1) * 6)
+	var k2 := 0
+	for vy in vh - 1:
+		for vx in vw - 1:
+			var a := vy * vw + vx
+			var b := a + 1
+			var c := a + vw + 1
+			var d := a + vw
+			# Diagonale entlang des geringeren Höhenunterschieds -> weichere Silhouetten
+			if abs(hts[a] - hts[c]) <= abs(hts[b] - hts[d]):
+				idx[k2] = a; idx[k2 + 1] = b; idx[k2 + 2] = c
+				idx[k2 + 3] = a; idx[k2 + 4] = c; idx[k2 + 5] = d
+			else:
+				idx[k2] = a; idx[k2 + 1] = b; idx[k2 + 2] = d
+				idx[k2 + 3] = b; idx[k2 + 4] = c; idx[k2 + 5] = d
+			k2 += 6
+	var uvs := PackedVector2Array()
+	uvs.resize(n)
+	var tans := PackedFloat32Array()
+	tans.resize(n * 4)
+	for i in n:
+		uvs[i] = Vector2(verts[i].x, verts[i].z)
+		tans[i * 4] = 1.0
+		tans[i * 4 + 3] = 1.0
+	var arr := []
+	arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX] = verts
+	arr[Mesh.ARRAY_NORMAL] = nrm
+	arr[Mesh.ARRAY_TANGENT] = tans
+	arr[Mesh.ARRAY_COLOR] = cols
+	arr[Mesh.ARRAY_TEX_UV] = uvs
+	arr[Mesh.ARRAY_INDEX] = idx
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	t_hts = hts
+	t_vw = vw
+	t_vh = vh
+	return mesh
+
+
+var t_hts := PackedFloat32Array()
+var t_vw := 0
+var t_vh := 0
+
+
+func terrain_h(x: float, z: float) -> float:
+	## Geländehöhe (Welteinheiten) an einer Stelle – für Requisiten auf Felskuppen
+	if t_vw == 0:
+		return 0.0
+	var fx: float = clamp(x * TR, 0.0, t_vw - 1.001)
+	var fz: float = clamp(z * TR, 0.0, t_vh - 1.001)
+	var x0 := int(fx)
+	var z0 := int(fz)
+	var ax := fx - x0
+	var az := fz - z0
+	var a := t_hts[z0 * t_vw + x0]
+	var b := t_hts[z0 * t_vw + x0 + 1]
+	var c := t_hts[(z0 + 1) * t_vw + x0]
+	var d := t_hts[(z0 + 1) * t_vw + x0 + 1]
+	return lerp(lerp(a, b, ax), lerp(c, d, ax), az)
+
+
+static func _chamfer(mask: PackedByteArray, vw: int, vh: int, target: int) -> PackedFloat32Array:
+	## Abstand (in Stützpunkten) jedes Punkts mit mask==target zum nächsten Punkt mit anderem Wert (3-4-Chamfer).
+	var big := 1e6
+	var d := PackedFloat32Array()
+	d.resize(vw * vh)
+	for i in vw * vh:
+		d[i] = big if mask[i] == target else 0.0
+	for y in vh:
+		for x in vw:
+			var i := y * vw + x
+			if d[i] == 0.0:
+				continue
+			var v: float = d[i]
+			if x > 0: v = min(v, d[i - 1] + 1.0)
+			if y > 0:
+				v = min(v, d[i - vw] + 1.0)
+				if x > 0: v = min(v, d[i - vw - 1] + 1.414)
+				if x < vw - 1: v = min(v, d[i - vw + 1] + 1.414)
+			d[i] = v
+	for y in range(vh - 1, -1, -1):
+		for x in range(vw - 1, -1, -1):
+			var i := y * vw + x
+			if d[i] == 0.0:
+				continue
+			var v: float = d[i]
+			if x < vw - 1: v = min(v, d[i + 1] + 1.0)
+			if y < vh - 1:
+				v = min(v, d[i + vw] + 1.0)
+				if x < vw - 1: v = min(v, d[i + vw + 1] + 1.414)
+				if x > 0: v = min(v, d[i + vw - 1] + 1.414)
+			d[i] = v
+	return d

@@ -142,6 +142,8 @@ func turn_in(i: int) -> void:
 		Game.remove_item(q.item, int(q.need))
 	dq.active.remove_at(i)
 	dq.done = int(dq.get("done", 0)) + 1
+	if int(dq.done) >= 10:
+		SteamApi.unlock("QUESTS_10")
 	Game.P.gold = int(Game.P.gold) + int(q.gold)
 	Game.gain_exp(int(q.exp), int(q.jexp))
 	if q.has("bonus"):

@@ -62,3 +62,19 @@ GODOT=godot bash build_web.sh # Web-Export nach docs/
 ## Online-Backend
 Schema und Funktionen: `backend/lumora_online.sql` (im Supabase-SQL-Editor ausführen).
 Lokaler Mehrspieler-Test ohne Supabase: `node tools/relay.js 8790` und das Spiel mit `-- --relay=ws://127.0.0.1:8790 --slot=a` starten.
+
+
+## Steam-Vorbereitung
+
+- Desktop-Presets **Windows (Steam)** und **Linux (Steam)** (Feature `steam_release` blendet Cheats aus)
+- GitHub Actions baut beide Versionen automatisch (`.github/workflows/desktop.yml`, Ergebnisse unter „Actions → Artifacts“)
+- Einstellungen: Vollbild (F11 / Alt+Enter), VSync, FPS-Anzeige, Bildschirmwackeln, Lautstärken
+- Controller: linker Stick laufen, A angreifen/sprechen/aufheben, B abbrechen, X sitzen, Y/Start Menü,
+  Select Inventar, Steuerkreuz + LB/RB/LT/RT Schnellleiste, rechter Stick Kamera
+- Errungenschaften (lokal + Steam über GodotSteam), Anleitung in `steam/README.md`
+
+## Balance (Ragnarok Pre-Renewal als Vorbild)
+
+HIT = Lv + DEX, FLEE = Lv + AGI, Krit = 1 + LUK×0,3, ASPD nach RO-Formel, Waffenstufen 1–4 mit
+DEX-abhängiger Schadensstreuung und Verfeinerungsbonus 2/3/5/7, VIT/MDEF/LUK als Statuswiderstand.
+`--balance` druckt eine Simulation (Treffer bis zum Kill, Zeit bis zum Tod) für typische Builds.

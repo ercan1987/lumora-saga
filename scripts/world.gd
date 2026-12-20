@@ -40,6 +40,9 @@ func _ready() -> void:
 	duel = Duel.new()
 	duel.world = self
 	add_child(duel)
+	var gp := Gamepad.new()
+	gp.world = self
+	add_child(gp)
 	map_view = MapView.new()
 	add_child(map_view)
 	entities = Node2D.new()
@@ -981,13 +984,14 @@ func _steal(lv: int, m) -> void:
 func _try_status(s: Dictionary, lv: int, m) -> void:
 	if not s.has("status") or m.dead or m.d.get("mvp", false):
 		return
-	var ch = DB.skill_val(s.chance, lv)
+	var ch = DB.skill_val(s.chance, lv) * status_resist(s.status, m.d.vit, m.d.mdef, m.d.luk, m.d.int)
 	if randf() * 100.0 < ch:
 		var dur = 3.0
 		match s.status:
 			"freeze": dur = 3.0 + lv * 0.5
 			"stun": dur = 2.5
 			"poison": dur = 12.0
+		dur *= status_resist(s.status, m.d.vit, m.d.mdef, m.d.luk, m.d.int)
 		if s.status == "freeze" and m.d.el == 9:
 			return
 		m.status[s.status] = dur
@@ -1043,7 +1047,8 @@ func phys_damage(m, mod: float = 100.0, elem: int = -1, flat: int = 0, hit_bonus
 		if randf() * 100.0 >= hit_ch:
 			return {"miss": true, "dmg": 0, "crit": false}
 	var watk: int = D.watk
-	var wmin: int = min(int(D.s.dex), watk)
+	# RO: Mindestschaden der Waffe = DEX × (0,8 + 0,2 × Waffenstufe), höchstens Waffen-ATK
+	var wmin: int = min(int(D.s.dex * (0.8 + 0.2 * int(D.get("wlv", 1)))), watk)
 	if D.wtype == "bow":
 		wmin = int(watk * min(1.0, D.s.dex / 80.0))
 	var wdmg = watk if crit else randi_range(min(wmin, watk), watk)
@@ -1144,6 +1149,8 @@ func apply_mob_damage(m, dmg: int, crit: bool, silent: bool = false, double: boo
 			txt = "%d ×2" % dmg
 		float_text(Vector3(m.position.x + (randf_range(-6, 6)), m.position.y, -(-m.size_px.y)), txt, col, sz)
 		if crit:
+			if view3d:
+				view3d.add_shake(0.07)
 			var b = FX.make(fx_layer, "burst", Vector3(m.position.x, m.position.y, -(-m.size_px.y / 2)))
 			b.color = Color(1, 0.4, 0.2)
 			b.radius = 22
@@ -1180,6 +1187,7 @@ func resolve_kill(m, dealers: Dictionary) -> void:
 	var share := mp.exp_share(dealers)
 	if share > 0.0:
 		quests.on_kill(md.id)
+		SteamApi.unlock("FIRST_KILL")
 		Game.P.kills = int(Game.P.kills) + 1
 		Game.gain_exp(max(1, int(md.exp * share)), max(1, int(md.jexp * share)))
 	if mp.is_host():
@@ -1198,6 +1206,9 @@ func resolve_kill(m, dealers: Dictionary) -> void:
 		Game.msg.emit("Eine %s-Karte ist gefallen!" % md.name, Color(0.85, 0.7, 1))
 	if md.get("mvp", false):
 		Game.P.mvp = int(Game.P.mvp) + 1
+		if view3d:
+			view3d.add_shake(0.45)
+		SteamApi.unlock("MVP")
 		Game.msg.emit("MVP! Du hast den %s besiegt!" % md.name, Color(1, 0.8, 0.2))
 		mp.announce("MVP! %s hat den %s besiegt!" % [Game.P.name, md.name])
 		Audio.jingle("mvp")
@@ -1253,18 +1264,21 @@ func mob_attack(m) -> void:
 			Game.msg.emit("Dein Lichtschild ist zerbrochen.", Color(1, 1, 0.7))
 		player.queue_redraw()
 	Game.P.hp = int(Game.P.hp) - out
+	if view3d and out > Game.D.maxhp * 0.12:
+		view3d.add_shake(0.12 + min(0.2, float(out) / Game.D.maxhp * 0.5))
 	snd("player_hurt" if out > 0 else "hit_metal", player.position, -1.0)
 	float_text(Vector3(player.position.x + (randf_range(-6, 6)), player.position.y, -(-60)), str(out), Color(1, 0.35, 0.35))
 	player.view.modulate = Color(1.6, 0.6, 0.6)
 	if player.sitting:
 		player.stand_up()
-	# Monster-Statuseffekte
-	if md.id == "pilzling" and randf() < 0.05:
-		Game.status["poison"] = Game.now() + 10.0
+	# Monster-Statuseffekte (Widerstand wie in RO: VIT gegen Gift/Betäubung, MDEF gegen Frost)
+	var S: Dictionary = Game.D.s
+	if md.id == "pilzling" and randf() < 0.05 * status_resist("poison", S.vit, Game.D.mdef, S.luk, S.int):
+		Game.status["poison"] = Game.now() + 10.0 * status_resist("poison", S.vit, Game.D.mdef, S.luk, S.int)
 		Game.msg.emit("Du wurdest vergiftet!", Color(0.8, 0.5, 1))
 		snd("poison", player.position)
-	if md.id in ["kristallwyrm", "moosgolem"] and randf() < 0.06:
-		Game.status["stun"] = Game.now() + 1.5
+	if md.id in ["kristallwyrm", "moosgolem"] and randf() < 0.06 * status_resist("stun", S.vit, Game.D.mdef, S.luk, S.int):
+		Game.status["stun"] = Game.now() + 1.5 * status_resist("stun", S.vit, Game.D.mdef, S.luk, S.int)
 		float_text(Vector3(player.position.x, player.position.y, -(-80)), "Betäubt!", Color(1, 0.95, 0.5))
 		snd("stun", player.position)
 	if md.id == "kristallwyrm" and randf() < 0.15:
@@ -1438,6 +1452,7 @@ func hatch_egg(idx: int) -> void:
 		pd = {"mob": mid, "name": DB.MOBS[mid].name, "int": 250, "hunger": 100, "renamed": false}
 	Game.remove_index(idx, 1)
 	Game.P.pet = pd
+	SteamApi.unlock("PET")
 	spawn_pet()
 	if pet:
 		pet.hop = 0.5
@@ -1584,3 +1599,16 @@ func _greed() -> void:
 				n += 1
 	if n == 0:
 		Game.msg.emit("Hier liegt nichts.", Color(0.8, 0.8, 0.85))
+
+
+static func status_resist(st: String, vit: int, mdef: int, luk: int, int_: int) -> float:
+	## Anteil, der vom Effekt durchkommt (RO: Gift/Betäubung über VIT, Frost über MDEF, dazu etwas LUK).
+	var r := 0.0
+	match st:
+		"stun", "poison":
+			r = vit / 100.0 + luk / 300.0
+		"freeze":
+			r = mdef / 100.0 + luk / 300.0
+		"blind", "silence":
+			r = (int_ + vit) / 200.0 + luk / 300.0
+	return clamp(1.0 - r, 0.0, 1.0)

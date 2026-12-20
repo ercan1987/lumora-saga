@@ -178,10 +178,13 @@ func calc() -> void:
 	var w = weapon_entry()
 	var watk = 0
 	var welem = 0
+	D["wlv"] = 0
 	if w != null:
 		var wi = DB.item(w.id)
-		watk = int(wi.atk) + int(w.get("ref", 0)) * 3
+		var wl := DB.weapon_level(w.id)
+		watk = int(wi.atk) + int(w.get("ref", 0)) * int(DB.REFINE_ATK[wl])
 		welem = int(wi.get("element", 0))
+		D["wlv"] = wl
 	if int(bonus.get("welem", 0)) > 0:
 		welem = int(bonus.welem)
 	D["watk"] = watk + int(bonus.get("watk", 0))
@@ -267,6 +270,7 @@ func rebirth() -> void:
 	## Wiedergeburt wie in RO: zurück zum Novizen, aber mit 100 Statuspunkten und +25% HP/SP.
 	P.prev_job = P.job
 	P.reborn = true
+	SteamApi.unlock("REBIRTH")
 	for slot in DB.EQUIP_SLOTS:
 		if P.equip.get(slot) != null:
 			unequip(slot)
@@ -342,6 +346,10 @@ func gain_exp(b: int, j: int) -> void:
 	while int(P.blv) < 99 and int(P.bexp) >= base_need():
 		P.bexp = int(P.bexp) - base_need()
 		P.blv = int(P.blv) + 1
+		if int(P.blv) >= 50:
+			SteamApi.unlock("LEVEL_50")
+		if int(P.blv) >= 99:
+			SteamApi.unlock("LEVEL_99")
 		var pts = int(P.blv) / 5 + 3
 		P.spoints = int(P.spoints) + pts
 		calc()
@@ -442,6 +450,9 @@ func learn(id: String) -> void:
 
 func change_job(j: String) -> void:
 	P.job = j
+	var tier := int(DB.JOBS[j].tier)
+	if tier > 0:
+		SteamApi.unlock(["", "FIRST_JOB", "SECOND_JOB", "TRANSCENDENT"][clamp(tier, 1, 3)])
 	P.jlv = 1
 	P.jexp = 0
 	calc()

@@ -249,6 +249,7 @@ func _try_finish() -> void:
 	Game.calc()
 	Game.save_game()
 	Audio.ui("ui_coin", -2.0)
+	SteamApi.unlock("TRADE")
 	_end("Handel mit %s abgeschlossen!" % t.name, Color(0.6, 1, 0.65))
 
 

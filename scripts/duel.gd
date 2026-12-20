@@ -119,6 +119,7 @@ func _finish(won: bool) -> void:
 	world.player.target = null
 	world.player.stop()
 	if won:
+		SteamApi.unlock("DUEL_WIN")
 		Audio.jingle("mvp")
 		Game.msg.emit("Du hast das Duell gegen %s gewonnen!" % name, Color(1, 0.85, 0.35))
 		world.float_text(Vector3(world.player.position.x, world.player.position.y, 90), "SIEG!", Color(1, 0.85, 0.3), 2.0)

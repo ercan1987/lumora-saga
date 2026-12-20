@@ -25,6 +25,8 @@ Game="*res://scripts/game.gd"
 Audio="*res://scripts/audio.gd"
 Net="*res://scripts/net.gd"
 Chars="*res://scripts/char_sprites.gd"
+Settings="*res://scripts/settings.gd"
+SteamApi="*res://scripts/steam.gd"
 
 [display]
 

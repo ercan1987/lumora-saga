@@ -1,0 +1,40 @@
+name: Desktop-Builds (Steam)
+
+# Baut Windows- und Linux-Versionen bei jedem Push auf main und auf Knopfdruck.
+# Die fertigen Builds liegen danach unter "Actions" → Lauf → "Artifacts".
+on:
+  push:
+    branches: [main]
+    paths-ignore: ["docs/**"]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      GODOT_VERSION: "4.8"
+    steps:
+      - uses: actions/checkout@v4
+      - name: Godot + Exportvorlagen holen
+        run: |
+          wget -q https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip
+          wget -q https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable/Godot_v${GODOT_VERSION}-stable_export_templates.tpz
+          unzip -q Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip
+          mv Godot_v${GODOT_VERSION}-stable_linux.x86_64 godot
+          mkdir -p ~/.local/share/godot/export_templates/${GODOT_VERSION}.stable
+          unzip -q Godot_v${GODOT_VERSION}-stable_export_templates.tpz
+          mv templates/* ~/.local/share/godot/export_templates/${GODOT_VERSION}.stable/
+      - name: Importieren
+        run: ./godot --headless --path . --import || true
+      - name: Windows exportieren
+        run: mkdir -p build/windows && ./godot --headless --path . --export-release "Windows (Steam)" build/windows/LumoraSaga.exe
+      - name: Linux exportieren
+        run: mkdir -p build/linux && ./godot --headless --path . --export-release "Linux (Steam)" build/linux/LumoraSaga.x86_64
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LumoraSaga-Windows
+          path: build/windows
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LumoraSaga-Linux
+          path: build/linux
