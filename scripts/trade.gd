@@ -479,12 +479,14 @@ func player_menu(r) -> void:
 		return
 	var nm := str(r.info.get("name", "?"))
 	ui.dialog(nm, "Lv %d %s" % [int(r.info.get("blv", 1)), DB.JOBS.get(str(r.info.get("job", "novice")), DB.JOBS.novice).name],
-		["Handel anfragen", "In Gruppe einladen", "Flüstern", "Abbrechen"], func(i):
+		["Handel anfragen", "In Gruppe einladen", "Flüstern", "Zum Duell fordern", "Abbrechen"], func(i):
 			ui.close_dialog()
 			if i == 0:
 				request(r)
 			elif i == 1:
 				ui.invite("party", nm)
+			elif i == 3:
+				world.duel.challenge(r)
 			elif i == 2:
 				ui.chat_input.text = "/w %s " % nm
 				ui.chat_input.grab_focus()

@@ -861,6 +861,8 @@ func _look(n: Node) -> Array:
 
 func _free_rep(k) -> void:
 	var r: Dictionary = reps[k]
+	if r.has("falcon") and is_instance_valid(r.falcon):
+		r.falcon.queue_free()
 	if is_instance_valid(r.n):
 		r.n.queue_free()
 
@@ -904,8 +906,14 @@ func _sync_entities() -> void:
 					if r.spr.texture != v.body.texture:
 						_set_sprite_tex(r.spr, v.body.texture)
 					var sd = _screen_dir(n.facing)
-					r.spr.frame = sd[0] * Chars.COLS + v.col
+					var col: int = v.col
+					var riding := _is_riding(n)
+					if riding and not (col >= 8 and col <= 13):
+						col = 14  # Sitzpose auf dem Peco
+					r.spr.frame = sd[0] * Chars.COLS + col
 					r.spr.flip_h = sd[1]
+					_update_mount(r, n, riding, sd)
+					_update_falcon(r, n, sd)
 				r.spr.modulate = (v.modulate if v else Color.WHITE) * sprite_light
 			"mob":
 				var m: Monster = n
@@ -1378,7 +1386,7 @@ func _process(delta: float) -> void:
 	var t = world.player.target
 	target_ring.visible = t != null and is_instance_valid(t) and not t.dead
 	if target_ring.visible:
-		var rr: float = clamp(t.size_px.x * PIX * 0.55, 0.35, 2.0)
+		var rr: float = clamp(t.size_px.x * PIX * 0.55, 0.35, 2.0) if t is Monster else 0.45
 		target_ring.position = to3(t.position, 0.04)
 		target_ring.scale = Vector3(rr * 2, 0.15, rr * 2)
 	var hv = world.hovered
@@ -1697,14 +1705,15 @@ func _draw_overlay() -> void:
 		if base == null:
 			continue
 		var nm2: String = Game.P.name if c == pl else str(c.name_label.text)
-		_text(f, base + Vector2(0, 16), nm2.split("\n")[0], 12, Color.WHITE if c == pl else (Color(0.6, 1, 0.75) if c.in_party else Color(0.85, 0.9, 1)))
+		var foe: bool = c != pl and world.duel.is_foe(c)
+		_text(f, base + Vector2(0, 16), nm2.split("\n")[0], 12, Color.WHITE if c == pl else (Color(1, 0.45, 0.4) if foe else (Color(0.6, 1, 0.75) if c.in_party else Color(0.85, 0.9, 1))))
 		if c != pl and c.name_label.text.contains("\n"):
 			_text(f, base + Vector2(0, 30), nm2.split("\n")[1], 11, Color(0.8, 0.8, 1))
 		if c == pl:
 			_bar(base + Vector2(0, 22), 40, float(Game.P.hp) / max(1, Game.D.maxhp), Color(0.3, 0.85, 0.35))
 			_bar(base + Vector2(0, 28), 40, float(Game.P.sp) / max(1, Game.D.maxsp), Color(0.35, 0.55, 0.95))
-		elif c.in_party:
-			_bar(base + Vector2(0, 22), 40, float(c.hp) / max(1, c.maxhp), Color(0.3, 0.85, 0.35))
+		elif c.in_party or foe:
+			_bar(base + Vector2(0, 22), 40, float(c.hp) / max(1, c.maxhp), Color(0.92, 0.3, 0.3) if foe else Color(0.3, 0.85, 0.35))
 		var shop_t: String = str(world.trade.vend.get("title", "")) if c == pl else str(c.info.get("shop", ""))
 		if shop_t != "":
 			var sp5 = _proj(c.position, 2.3)
@@ -1783,3 +1792,115 @@ func _sync_carts() -> void:
 			if is_instance_valid(carts[k].n):
 				carts[k].n.queue_free()
 			carts.erase(k)
+
+
+# ================================================================== Peco & Falke
+var peco_back_tex: Texture2D
+var peco_front_tex: Texture2D
+var falcon_tex: Texture2D
+const PECO_FW := 120
+const PECO_FH := 112
+const PECO_GROUND := 106
+const PECO_SEAT := [Vector2(60, 50), Vector2(66, 47), Vector2(60, 50)]
+var falcon_dives: Array = []  # {from_n, to: Vector2, t}
+
+
+func _is_riding(n) -> bool:
+	if n is Player:
+		return Game.riding()
+	if n is RemotePlayer:
+		return int(n.info.get("ride", 0)) == 1
+	return false
+
+
+func _has_falcon(n) -> bool:
+	if n is Player:
+		return Game.P.job == "hunter" and Game.skill_lv("hu_falcon") > 0
+	if n is RemotePlayer:
+		return int(n.info.get("falcon", 0)) == 1
+	return false
+
+
+func _update_mount(r: Dictionary, n, riding: bool, sd: Array) -> void:
+	if not r.has("base_off"):
+		r.base_off = r.spr.offset
+	if not riding:
+		if r.has("mb"):
+			r.mb.queue_free()
+			r.mf.queue_free()
+			r.erase("mb")
+			r.erase("mf")
+			r.spr.offset = r.base_off
+			r.spr.material_override.set_shader_parameter("depth_bias", 0.7)
+		return
+	if not r.has("mb"):
+		if peco_back_tex == null:
+			peco_back_tex = load("res://assets/mounts/peco_back.png")
+			peco_front_tex = load("res://assets/mounts/peco_front.png")
+		r.mb = _sprite(peco_back_tex, 6, 3, float(PECO_FH - PECO_GROUND))
+		r.mf = _sprite(peco_front_tex, 6, 3, float(PECO_FH - PECO_GROUND))
+		for sp in [r.mb, r.mf]:
+			sp.pixel_size = CHAR_PIX
+			r.n.add_child(sp)
+		# Reihenfolge: Peco-Körper hinter dem Reiter, Hals/Kopf davor
+		r.mb.material_override.set_shader_parameter("depth_bias", 0.62)
+		r.spr.material_override.set_shader_parameter("depth_bias", 0.7)
+		r.mf.material_override.set_shader_parameter("depth_bias", 0.78)
+	var row: int = sd[0]
+	var moving: bool = n.moving if "moving" in n else false
+	var f: int = (2 + int(Time.get_ticks_msec() / 110) % 4) if moving else int(Time.get_ticks_msec() / 500) % 2
+	for sp in [r.mb, r.mf]:
+		sp.frame = row * 6 + f
+		sp.flip_h = sd[1]
+		sp.modulate = r.spr.modulate
+	var seat: Vector2 = PECO_SEAT[row]
+	var dx: float = (seat.x - PECO_FW / 2.0) * (-1.0 if sd[1] else 1.0)
+	var bob := 1.0 if (moving and f % 2 == 1) else 0.0
+	r.spr.offset = r.base_off + Vector2(dx, float(PECO_GROUND) - seat.y + 6.0 - bob)
+
+
+func _update_falcon(r: Dictionary, n, sd: Array) -> void:
+	var has := _has_falcon(n)
+	if not has:
+		if r.has("falcon"):
+			r.falcon.queue_free()
+			r.erase("falcon")
+		return
+	if not r.has("falcon"):
+		if falcon_tex == null:
+			falcon_tex = load("res://assets/mounts/falcon.png")
+		var fs := _sprite(falcon_tex, 2, 1, 0.0)
+		fs.pixel_size = CHAR_PIX
+		add_child(fs)
+		r.falcon = fs
+		r.falcon_dive = {}
+	var fs2: Sprite3D = r.falcon
+	var shoulder: Vector3 = r.n.position + Vector3(0, (84.0 if _is_riding(n) else 30.0) * CHAR_PIX + 1.75 * 0.0, 0)
+	var side: float = -1.0 if sd[1] else 1.0
+	var dive: Dictionary = r.falcon_dive
+	if not dive.is_empty():
+		dive.t += get_process_delta_time()
+		var k: float = dive.t / 0.7
+		if k >= 1.0:
+			r.falcon_dive = {}
+		else:
+			var tgt: Vector3 = to3(dive.to) + Vector3(0, 0.5, 0)
+			var p: float = sin(k * PI)
+			fs2.position = shoulder.lerp(tgt, p) + Vector3(0, sin(k * PI) * 0.6, 0) + Vector3(0, 1.9, 0) * (1.0 - p)
+			fs2.frame = int(Time.get_ticks_msec() / 60) % 2
+			fs2.flip_h = tgt.x > shoulder.x
+			return
+	# Sitzt auf der Schulter (leicht wippend, ab und zu Flügelschlag)
+	var tms := Time.get_ticks_msec()
+	fs2.position = shoulder + Vector3(0, 1.9 + sin(tms / 400.0) * 0.02, 0)
+	fs2.offset = Vector2(14.0 * side, 0)
+	fs2.flip_h = sd[1]
+	fs2.frame = 1 if (tms / 3000) % 4 != 0 else int(tms / 90) % 2
+	fs2.modulate = r.spr.modulate
+
+
+func falcon_dive_to(owner, pos: Vector2) -> void:
+	for k in reps:
+		var r: Dictionary = reps[k]
+		if r.kind == "char" and r.has("falcon") and is_instance_valid(owner) and k == owner.get_instance_id():
+			r.falcon_dive = {"to": pos, "t": 0.0}

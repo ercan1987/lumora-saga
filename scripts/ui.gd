@@ -452,6 +452,9 @@ func _build_cam_buttons() -> void:
 
 
 func on_map_loaded() -> void:
+	if world.quests.tracker == null:
+		world.quests.build_tracker()
+	world.quests.refresh_tracker()
 	mini_tex = ImageTexture.create_from_image(world.gen.minimap_image())
 	minimap.queue_redraw()
 
@@ -740,6 +743,11 @@ func _unhandled_input(ev: InputEvent) -> void:
 			KEY_E, KEY_Q: toggle("equip")
 			KEY_K, KEY_S: toggle("skills")
 			KEY_J: toggle("pet")
+			KEY_L:
+				if wins.has("quests") and wins.quests.visible:
+					wins.quests.visible = false
+				else:
+					world.quests.open_log()
 			KEY_W:
 				if wins.has("cart") and wins.cart.visible:
 					wins.cart.visible = false
@@ -1338,6 +1346,10 @@ func _open_menu() -> void:
 		Game.save_game()
 		Game.msg.emit("Spiel gespeichert.", Color(0.7, 1, 0.7)), 240))
 	w.body.add_child(_btn("Steuerung & Hilfe", func(): _help(), 240))
+	if bool(Game.P.get("has_peco", false)) and Game.skill_lv("kn_riding") > 0:
+		w.body.add_child(_btn("Absitzen" if Game.riding() else "Auf den Peco steigen", func():
+			world.dialogs.set_riding(not Game.riding())
+			_open_menu(), 240))
 	if str(Game.P.get("net_id", "")) != "":
 		w.body.add_child(_btn("Konto-Code kopieren", func():
 			Net.copy_text(account_code())
@@ -1377,7 +1389,7 @@ func _open_menu() -> void:
 
 
 func _help() -> void:
-	dialog("Steuerung", "Tippen/Klicken: laufen, Monster angreifen, NPCs ansprechen, Items aufheben.\n1–9: Hotbar (Skills & Tränke)\nC: Status · I: Inventar · E: Ausrüstung · K: Skills\nX: Sitzen (doppelte Regeneration)\nZielskills: Skill wählen, dann Monster antippen. Rechtsklick/Esc bricht ab.\nHotbar-Feld gedrückt halten oder Rechtsklick: Feld leeren. Skills aus dem Skillbaum auf die Leiste ziehen.\nKamera: rechte Maustaste halten und ziehen (Shift: Neigung), Mausrad: Zoom, Doppelklick rechts: zurücksetzen.\nEmotes: Alt+1–0 oder /! /? /lv /ho /swt /an /heh /thx /gg /zzz /... /$\nLager: bei Reiseführerin Lia (Kafra-Dienst).\nJ: Haustier (Köder bei Mira, Monster antippen, Ei ausbrüten, füttern)\nAndere Spieler antippen: Handeln, Einladen, Flüstern – oder ihren Verkaufsstand öffnen.\nHändler: W öffnet den Handwagen (bei Lia mieten), »Verkaufsstand« eröffnet einen Laden.\n\nStatuspunkte & Skillpunkte verteilst du in Status (C) und Skills (K).", [], func(_k): close_dialog())
+	dialog("Steuerung", "Tippen/Klicken: laufen, Monster angreifen, NPCs ansprechen, Items aufheben.\n1–9: Hotbar (Skills & Tränke)\nC: Status · I: Inventar · E: Ausrüstung · K: Skills\nX: Sitzen (doppelte Regeneration)\nZielskills: Skill wählen, dann Monster antippen. Rechtsklick/Esc bricht ab.\nHotbar-Feld gedrückt halten oder Rechtsklick: Feld leeren. Skills aus dem Skillbaum auf die Leiste ziehen.\nKamera: rechte Maustaste halten und ziehen (Shift: Neigung), Mausrad: Zoom, Doppelklick rechts: zurücksetzen.\nEmotes: Alt+1–0 oder /! /? /lv /ho /swt /an /heh /thx /gg /zzz /... /$\nLager: bei Reiseführerin Lia (Kafra-Dienst).\nL: Auftragsbuch (Kopfgeld-Aufträge bei Wache Tomas)\nRitter: Peco im Stall bei Wache Tomas mieten, Auf-/Absitzen im Menü.\nJ: Haustier (Köder bei Mira, Monster antippen, Ei ausbrüten, füttern)\nAndere Spieler antippen: Handeln, Einladen, Flüstern – oder ihren Verkaufsstand öffnen.\nHändler: W öffnet den Handwagen (bei Lia mieten), »Verkaufsstand« eröffnet einen Laden.\n\nStatuspunkte & Skillpunkte verteilst du in Status (C) und Skills (K).", [], func(_k): close_dialog())
 
 
 # ---------------------------------------------------------------- Dialog

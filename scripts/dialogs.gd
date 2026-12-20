@@ -270,12 +270,56 @@ const TIPS := [
 
 
 func _tomas() -> void:
-	ui.dialog(_name("tomas"), TIPS[tip_i % TIPS.size()], ["Noch ein Tipp", "Danke"], func(i):
+	ui.dialog(_name("tomas"), TIPS[tip_i % TIPS.size()], ["Noch ein Tipp", "Kopfgeld-Aufträge", "Peco-Stall", "Danke"], func(i):
 		tip_i += 1
 		if i == 0:
 			_tomas()
+		elif i == 1:
+			world.quests.open_board()
+		elif i == 2:
+			_stable()
 		else:
 			ui.close_dialog())
+
+
+func _stable() -> void:
+	## Peco-Stall der Stadtwache: wie der Pecopeco-Züchter in Prontera.
+	if Game.skill_lv("kn_riding") <= 0:
+		ui.dialog(_name("tomas"), "Pecos vermieten wir nur an Ritter, die das Reiten gelernt haben (Fähigkeit »Pecoreiten«).", [], func(_k): _tomas())
+		return
+	if not bool(Game.P.get("has_peco", false)):
+		ui.dialog(_name("tomas"), "Ein prächtiger Peco für einen Ritter! Miete: 2.500 Gold. Auf ihm läufst du schneller und trägst mehr – nur das Zuschlagen dauert etwas länger, bis du die Reitkunst beherrschst.", ["Peco mieten (2.500 Gold)", "Zurück"], func(k):
+			if k == 0:
+				if int(Game.P.gold) < 2500:
+					ui.dialog(_name("tomas"), "Dafür reicht dein Gold nicht.", [], func(_k2): _tomas())
+					return
+				Game.P.gold = int(Game.P.gold) - 2500
+				Game.P.has_peco = true
+				set_riding(true)
+				ui.dialog(_name("tomas"), "Aufgesessen! Absteigen und wieder aufsteigen kannst du im Menü.", [], func(_k2): ui.close_dialog())
+			else:
+				_tomas())
+		return
+	ui.dialog(_name("tomas"), "Dein Peco wartet schon.", ["Aufsitzen" if not Game.riding() else "Absitzen", "Peco zurückgeben", "Zurück"], func(k):
+		if k == 0:
+			set_riding(not Game.riding())
+			ui.close_dialog()
+		elif k == 1:
+			set_riding(false)
+			Game.P.has_peco = false
+			ui.dialog(_name("tomas"), "Danke, wir kümmern uns gut um ihn.", [], func(_k2): ui.close_dialog())
+		else:
+			_tomas())
+
+
+func set_riding(on: bool) -> void:
+	if on and (Game.skill_lv("kn_riding") <= 0 or not bool(Game.P.get("has_peco", false))):
+		return
+	Game.P.riding = on
+	Game.calc()
+	Audio.ui("pet_happy" if on else "pet_return", -2.0)
+	Game.msg.emit("Du sitzt auf deinem Peco." if on else "Du bist abgestiegen.", Color(1, 0.9, 0.55))
+	Game.changed.emit()
 
 
 func get_tree_timer(t: float, cb: Callable) -> void:

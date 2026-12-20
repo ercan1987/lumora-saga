@@ -25,6 +25,8 @@ var warp_cd = 0.0
 var mp: MP
 var pet: Pet = null
 var trade: Trade
+var quests: Quests
+var duel: Duel
 var pet_t := 0.0
 
 
@@ -32,6 +34,12 @@ func _ready() -> void:
 	trade = Trade.new()
 	trade.world = self
 	add_child(trade)
+	quests = Quests.new()
+	quests.world = self
+	add_child(quests)
+	duel = Duel.new()
+	duel.world = self
+	add_child(duel)
 	map_view = MapView.new()
 	add_child(map_view)
 	entities = Node2D.new()
@@ -235,6 +243,7 @@ func _process(delta: float) -> void:
 			n.update(delta)
 	_pet_tick(delta)
 	trade.tick()
+	duel.tick()
 	for m in mobs.duplicate():
 		if not is_instance_valid(m):
 			mobs.erase(m)
@@ -402,6 +411,11 @@ func click_at(mp: Vector2, m, npc_hit, it_hit, on_self: bool, rp = null) -> void
 		targeting = {}
 		ui.set_targeting("")
 		return
+	if targeting.has("id") and rp and duel.is_foe(rp):
+		_queue_skill(targeting.id, targeting.lv, rp, rp.position)
+		targeting = {}
+		ui.set_targeting("")
+		return
 	if not targeting.is_empty():
 		var s: Dictionary = DB.SKILLS[targeting.id]
 		var ground_ok: bool = s.type in ["aoe_target", "magic_aoe"]
@@ -427,7 +441,10 @@ func click_at(mp: Vector2, m, npc_hit, it_hit, on_self: bool, rp = null) -> void
 		player.attack(m)
 		return
 	if rp and is_instance_valid(rp) and not on_self:
-		trade.player_menu(rp)
+		if duel.is_foe(rp):
+			player.attack(rp)
+		else:
+			trade.player_menu(rp)
 		return
 	if npc_hit:
 		player.walk_to(npc_hit.position)
@@ -574,7 +591,7 @@ func use_skill(id: String) -> void:
 		"heal":
 			if s.get("target", "") == "self":
 				_queue_skill(id, lv, null, player.position)
-			elif player.target and is_instance_valid(player.target) and not player.target.dead and player.target.d.el == 9:
+			elif player.target is Monster and is_instance_valid(player.target) and not player.target.dead and player.target.d.el == 9:
 				_queue_skill(id, lv, player.target, player.target.position)
 			else:
 				_queue_skill(id, lv, null, player.position)
@@ -669,6 +686,12 @@ func finish_cast(c: Dictionary) -> void:
 	var pos: Vector2 = c.pos if tgt == null else tgt.position
 	_skill_sound(id, s, pos)
 	mp.send_act("sk", tgt, {"s": id, "px": pos.x, "py": pos.y})
+	if tgt is RemotePlayer:
+		if duel.is_foe(tgt):
+			duel.skill(id, lv, tgt)
+			player.target = tgt
+		Game.changed.emit()
+		return
 	match s.type:
 		"melee", "ranged":
 			_skill_phys_single(id, lv, tgt)
@@ -1057,6 +1080,12 @@ func magic_damage(m, mod: float, elem: int) -> int:
 
 
 func player_auto_attack(m) -> void:
+	if m is RemotePlayer:
+		if duel.is_foe(m):
+			duel.auto_attack(m)
+		else:
+			player.target = null
+		return
 	mp.send_act("atk", m)
 	var r = phys_damage(m)
 	snd(swing_snd(), player.position, -3.0)
@@ -1146,6 +1175,7 @@ func resolve_kill(m, dealers: Dictionary) -> void:
 	var md: Dictionary = m.d
 	var share := mp.exp_share(dealers)
 	if share > 0.0:
+		quests.on_kill(md.id)
 		Game.P.kills = int(Game.P.kills) + 1
 		Game.gain_exp(max(1, int(md.exp * share)), max(1, int(md.jexp * share)))
 	if mp.is_host():
@@ -1534,6 +1564,9 @@ signal falcon_dive(target_pos: Vector2)
 
 func falcon_strike(m) -> void:
 	falcon_dive.emit(m.position)
+	if view3d:
+		view3d.falcon_dive_to(player, m.position)
+	mp.send_act("falcon", m, {})
 	snd("hit_wind", m.position, -2.0)
 
 

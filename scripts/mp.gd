@@ -43,7 +43,7 @@ func _check_look() -> void:
 	var pd: Dictionary = Game.P.get("pet", {})
 	var sig = "%s|%s|%s|%s" % [Game.P.job, str(we.id) if we != null else "", ",".join(Game.visible_equip()),
 		("%s|%s" % [pd.mob, pd.get("name", "")]) if not pd.is_empty() else ""]
-	sig += "|%s|%s" % [Game.P.get("has_cart", false), world.trade.vend.get("title", "") if world and world.trade else ""]
+	sig += "|%s|%s|%s|%s" % [Game.riding(), Game.skill_lv("hu_falcon"), Game.P.get("has_cart", false), world.trade.vend.get("title", "") if world and world.trade else ""]
 	if sig != look_sig:
 		look_sig = sig
 		retrack()
@@ -65,6 +65,8 @@ func my_pres() -> Dictionary:
 		"pet": ("%s|%s" % [P.pet.mob, P.pet.get("name", "")]) if not P.get("pet", {}).is_empty() else "",
 		"shop": str(world.trade.vend.get("title", "")) if world.trade else "",
 		"cart": 1 if bool(P.get("has_cart", false)) else 0,
+		"ride": 1 if Game.riding() else 0,
+		"falcon": 1 if (P.job == "hunter" and Game.skill_lv("hu_falcon") > 0) else 0,
 		"map": world.map_id, "party": str(P.get("party_id", "")), "guild": str(P.get("guild_id", "")),
 		"gname": str(P.get("guild_name", "")), "move": Game.D.get("move", 150.0)}
 
@@ -270,9 +272,12 @@ func _on_msg(ch: String, from: String, e: String, p: Dictionary) -> void:
 		return
 	if ch != map_ch:
 		return
-	if e.begins_with("tr_") or e.begins_with("vd_"):
+	if e.begins_with("tr_") or e.begins_with("vd_") or e.begins_with("du_"):
 		if str(p.get("to", "")) == Net.my_id:
-			world.trade.on_msg(from, e, p)
+			if e.begins_with("du_"):
+				world.duel.on_msg(from, e, p)
+			else:
+				world.trade.on_msg(from, e, p)
 		return
 	var r = remotes.get(from)
 	match e:
@@ -414,6 +419,10 @@ func _remote_act(r, p: Dictionary) -> void:
 	var m = mob_by_id.get(str(p.get("m", "")))
 	if m:
 		r.face_towards(m.position)
+	if k == "falcon":
+		if m and world.view3d:
+			world.view3d.falcon_dive_to(r, m.position)
+		return
 	r.attack_anim = 0.25
 	match k:
 		"atk":
@@ -474,7 +483,7 @@ func send_act(kind: String, m = null, extra: Dictionary = {}) -> void:
 	if not active() or remotes.is_empty():
 		return
 	var p := {"k": kind}
-	if m != null and is_instance_valid(m):
+	if m != null and is_instance_valid(m) and m is Monster:
 		p["m"] = m.mid
 	p.merge(extra)
 	Net.send(map_ch, "act", p)

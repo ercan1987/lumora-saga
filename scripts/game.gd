@@ -46,7 +46,7 @@ func new_character(pname: String, hair: int, stats: Dictionary) -> void:
 		"hp": 1, "sp": 1, "gold": 300, "inv": [], "equip": {},
 		"hotbar": [null, null, null, null, null, null, null, null, null],
 		"map": "stadt", "x": 23, "y": 24, "save_map": "stadt", "save_x": 23, "save_y": 24,
-		"seen_maps": ["stadt"], "kills": 0, "mvp": 0, "tut": 0, "storage": [], "pet": {}, "cart": [], "has_cart": false, "riding": false,
+		"seen_maps": ["stadt"], "kills": 0, "mvp": 0, "tut": 0, "storage": [], "pet": {}, "cart": [], "has_cart": false, "riding": false, "has_peco": false, "quests": {"active": [], "board": [], "done": 0},
 		"net_id": "", "net_secret": "", "party_id": "", "guild_id": "", "guild_name": "", "saved_at": 0,
 	}
 	for s in DB.EQUIP_SLOTS:
