@@ -2,7 +2,7 @@ shader_type canvas_item;
 // HD-2D-Look: Tilt-Shift-Unschärfe oben/unten, leichte Vignette und warme Farbabstimmung.
 uniform sampler2D scr : hint_screen_texture, filter_linear;
 uniform float focus_y = 0.56;
-uniform float band = 0.24;
+uniform float band = 0.3;
 uniform float strength = 2.2;
 uniform float vignette = 0.5;
 uniform vec3 grade = vec3(1.035, 1.0, 0.95);

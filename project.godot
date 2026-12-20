@@ -24,6 +24,7 @@ DB="*res://scripts/data.gd"
 Game="*res://scripts/game.gd"
 Audio="*res://scripts/audio.gd"
 Net="*res://scripts/net.gd"
+Chars="*res://scripts/char_sprites.gd"
 
 [display]
 

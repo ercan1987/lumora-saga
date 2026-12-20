@@ -22,7 +22,24 @@ mit eigenen Namen, eigener Welt und eigener Pixelgrafik.
 
 - 3D-Umgebung mit Pixel-Sprites (HD-2D-Stil): Gelände mit Texturen, Gras, Wasser, Licht, Schatten, Nebel, Tilt-Shift
 - Kamera: rechte/mittlere Maustaste ziehen = drehen und neigen, Mausrad = Zoom, Tasten `,` `.` drehen, `Bild↑/↓` neigen, `Pos1` zurücksetzen; Handy: zwei Finger zum Zoomen, Knöpfe unter der Minikarte
-- Sprites: `tools/gen_chars2.py` (Figuren), `tools/gen_mobs2.py` (Monster), Texturen `tools/gen_tex.py`, Titelbild `--shot_title`
+- Figuren: Sprites schauen wie in Ragnarok immer zur Kamera und sind unbeleuchtet (keine „Pappfiguren“)
+- Monster `tools/gen_mobs2.py`, Texturen `tools/gen_tex.py`, Titelbild `--shot_title`
+
+### Eigene Charakter-Sheets
+
+`python3 tools/import_sheet.py <sheet.jpg> build` liest ein Sheet im Layout von
+`tools/import/novice_sheet.jpg` (Idle 8, Laufen vorne/Seite/hinten je 6, Angriff 6), entfernt den
+Hintergrund, löst die Waffe heraus und speichert ihre Griffposition als Hand-Anker
+(`assets/chars_hd/base*.png`, `base.json`). Haare und Kleidung werden als eigene Ebenen getrennt,
+damit Haarfarbe und Berufsfarben frei wählbar sind. Ein eigenes Sheet je Beruf kann als
+`assets/chars_hd/<beruf>.png` (+ `_hair`, `_cloth`) abgelegt werden.
+
+### Eigene Waffen-Sprites
+
+Jede Waffe hat ihr eigenes Bild `assets/weapons/<item_id>.png` (Spitze nach oben, 1 Kunstpixel =
+2 Bildpixel). In `assets/weapons/weapons.json` stehen Griffpunkt (`px`, `py`) und Halteart
+(`blade`, `pole`, `bow`, `katar`). Die Spiel-Logik setzt die Waffe in jedem Animationsframe an die
+Hand. Vorlagen erzeugt `tools/gen_weapons.py`.
 
 ## Bauen
 ```

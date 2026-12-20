@@ -60,7 +60,9 @@ func _ready() -> void:
 
 
 func refresh_look() -> void:
-	view.setup(Game.P.job, Game.HAIR_COLORS[int(Game.P.hair) % Game.HAIR_COLORS.size()])
+	var we = Game.weapon_entry()
+	var wid: String = str(we.id) if we != null else ""
+	view.setup(Game.P.job, Game.HAIR_COLORS[int(Game.P.hair) % Game.HAIR_COLORS.size()], true, wid)
 
 
 func _draw() -> void:
@@ -139,6 +141,7 @@ func say(text: String) -> void:
 
 
 func update(delta: float) -> void:
+	refresh_look()
 	if bubble_t > 0:
 		bubble_t -= delta
 		if bubble_t <= 0:
@@ -245,7 +248,9 @@ func _pose() -> void:
 	var fr = 0
 	if sitting:
 		fr = 4
-	elif attack_anim > 0.0 or not casting.is_empty():
+	elif not casting.is_empty():
+		fr = 5
+	elif attack_anim > 0.0:
 		fr = 3
 	elif moving:
 		anim_t += get_process_delta_time()

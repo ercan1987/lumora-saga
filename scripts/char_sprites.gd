@@ -1,0 +1,172 @@
+extends Node
+## Setzt Charakter-Spritesheets zusammen: Körper + eingefärbte Kleidung + eingefärbte Haare
+## + die individuelle Waffe in jedem Frame an der Hand (Anker aus base.json).
+## Gerendert wird einmal auf der Grafikkarte (SubViewport), danach als ImageTexture gecacht.
+
+const FW := 184
+const FH := 132
+const FOOT := 112
+const CX := 92
+const COLS := 16
+const ROWS := 3
+const COL_NAMES := ["idle0", "idle1", "w0", "w1", "w2", "w3", "w4", "w5", "a0", "a1", "a2", "a3", "a4", "a5", "sit", "hurt"]
+const ROW_NAMES := ["down", "left", "up"]
+
+## Kleidungsfarbe je Beruf / NPC (Novize behält die Originalfarben)
+const CLOTH := {
+	"novice": null,
+	"swordman": Color(0.42, 0.55, 0.85), "mage": Color(0.62, 0.42, 0.85), "archer": Color(0.5, 0.78, 0.45),
+	"acolyte": Color(0.95, 0.95, 1.0), "thief": Color(0.45, 0.42, 0.55), "merchant": Color(0.95, 0.66, 0.36),
+	"knight": Color(0.75, 0.8, 0.92), "wizard": Color(0.32, 0.38, 0.85), "hunter": Color(0.42, 0.7, 0.4),
+	"priest": Color(1.0, 0.98, 0.95), "assassin": Color(0.5, 0.34, 0.6), "blacksmith": Color(0.8, 0.52, 0.36),
+	"npc_elder": Color(0.7, 0.36, 0.3), "npc_shop": Color(0.38, 0.75, 0.75), "npc_smith": Color(0.6, 0.45, 0.34),
+	"npc_guide": Color(0.95, 0.45, 0.62), "npc_guard": Color(0.72, 0.75, 0.85), "npc_healer": Color(0.95, 0.97, 1.0),
+}
+## Standardwaffen für NPCs
+const NPC_WEAPON := {"npc_guard": "wp_spear", "npc_smith": "wp_hatchet", "npc_healer": "wp_wand", "npc_elder": "wp_arcane"}
+
+var meta: Dictionary = {}
+var wmeta: Dictionary = {}
+var cache: Dictionary = {}
+var queue: Array = []
+var busy := false
+
+
+func _ready() -> void:
+	meta = _json("res://assets/chars_hd/base.json")
+	wmeta = _json("res://assets/weapons/weapons.json")
+
+
+func _json(p: String) -> Dictionary:
+	var f = FileAccess.open(p, FileAccess.READ)
+	if f == null:
+		return {}
+	var d = JSON.parse_string(f.get_as_text())
+	return d if d is Dictionary else {}
+
+
+func weapon_for(job_or_sheet: String) -> String:
+	return NPC_WEAPON.get(job_or_sheet, "")
+
+
+func sheet(job: String, hair: Color, weapon: String = "") -> ImageTexture:
+	## Liefert sofort eine Textur; ihr Inhalt wird gefüllt, sobald das Rendern fertig ist.
+	var key = "%s|%s|%s" % [job, hair.to_html(), weapon]
+	if cache.has(key):
+		return cache[key]
+	var img = Image.create(FW * COLS, FH * ROWS, false, Image.FORMAT_RGBA8)
+	var t = ImageTexture.create_from_image(img)
+	cache[key] = t
+	queue.append([key, job, hair, weapon])
+	if not busy:
+		_work()
+	return t
+
+
+func _layer_path(job: String, layer: String) -> String:
+	## Eigenes Sheet je Beruf möglich: assets/chars_hd/<job>.png (+ _hair/_cloth)
+	var own = "res://assets/chars_hd/%s%s.png" % [job, layer]
+	if ResourceLoader.exists(own):
+		return own
+	return "res://assets/chars_hd/base%s.png" % layer
+
+
+func _work() -> void:
+	busy = true
+	while not queue.is_empty():
+		var q = queue.pop_front()
+		await _render(q[0], q[1], q[2], q[3])
+	busy = false
+
+
+func _render(key: String, job: String, hair: Color, weapon: String) -> void:
+	var vp = SubViewport.new()
+	vp.size = Vector2i(FW * COLS, FH * ROWS)
+	vp.transparent_bg = true
+	vp.disable_3d = true
+	vp.canvas_item_default_texture_filter = Viewport.DEFAULT_CANVAS_ITEM_TEXTURE_FILTER_NEAREST
+	vp.render_target_update_mode = SubViewport.UPDATE_ONCE
+	add_child(vp)
+	var bw: int = int(meta.get("frame_w", 124))
+	var bh: int = int(meta.get("frame_h", 102))
+	var bfoot: int = int(meta.get("foot_y", 97))
+	var ox = CX - bw / 2
+	var oy = FOOT - bfoot
+	var layers = [[_layer_path(job, ""), Color.WHITE]]
+	var cc = CLOTH.get(job)
+	if cc != null:
+		layers.append([_layer_path(job, "_cloth"), cc])
+	else:
+		layers.append([_layer_path(job, "_cloth"), Color(0.7, 0.6, 0.44)])
+	layers.append([_layer_path(job, "_hair"), hair])
+	var wtex: Texture2D = null
+	var wm: Dictionary = {}
+	if weapon != "" and ResourceLoader.exists("res://assets/weapons/%s.png" % weapon):
+		wtex = load("res://assets/weapons/%s.png" % weapon)
+		wm = wmeta.get(weapon, {})
+	var anchors: Dictionary = meta.get("anchors", {})
+	# Körperbewegung beim Angriff nach vorne/hinten (dort gibt es keine eigenen Angriffsbilder)
+	var lunge = [Vector2(0, 1), Vector2(0, -3), Vector2(0, -4), Vector2(0, 2), Vector2(0, 3), Vector2(0, 1)]
+	for r in ROWS:
+		for c in COLS:
+			var base = Vector2(c * FW + ox, r * FH + oy)
+			if r != 1 and c >= 8 and c <= 13:
+				base += lunge[c - 8]
+			var an: Dictionary = anchors.get("%s_%s" % [ROW_NAMES[r], COL_NAMES[c]], {})
+			var ws: Sprite2D = null
+			if wtex:
+				ws = _weapon_sprite(wtex, wm, an, r, c, Vector2(c * FW + CX, r * FH + FOOT))
+			if ws and an.get("back", false) or (ws and r == 2 and c < 8):
+				vp.add_child(ws)
+				ws = null
+			for L in layers:
+				var s = Sprite2D.new()
+				s.texture = load(L[0])
+				s.centered = false
+				s.region_enabled = true
+				s.region_rect = Rect2(c * bw, r * bh, bw, bh)
+				s.position = base
+				s.modulate = L[1]
+				vp.add_child(s)
+			if ws:
+				vp.add_child(ws)
+	await RenderingServer.frame_post_draw
+	var img: Image = vp.get_texture().get_image()
+	img.convert(Image.FORMAT_RGBA8)
+	# Halbtransparente Kanten (aus gedrehten Waffen) hart machen
+	cache[key].set_image(img)
+	vp.queue_free()
+
+
+func _weapon_sprite(tex: Texture2D, wm: Dictionary, an: Dictionary, r: int, c: int, hand_origin: Vector2) -> Sprite2D:
+	if an.is_empty():
+		return null
+	var s = Sprite2D.new()
+	s.texture = tex
+	s.centered = false
+	var piv = Vector2(float(wm.get("px", tex.get_width() / 2.0)), float(wm.get("py", tex.get_height() - 6)))
+	s.offset = -piv
+	var hold: String = str(wm.get("hold", "blade"))
+	var a: float = float(an.get("a", 0.0))
+	var attack = c >= 8 and c <= 13
+	var left = r == 1
+	var L: float = piv.y
+	if hold == "bow":
+		a = 0.0 if not attack else (-12.0 if left else 12.0)
+	elif hold == "pole" and not attack:
+		a = -10.0 if left else 10.0
+		if r == 0:
+			a = -14.0
+		elif r == 2:
+			a = 14.0
+	elif hold == "pole" and attack and r != 1:
+		a = clamp(a, -60.0, 60.0) if abs(a) <= 90 else (a - 180.0 if a > 0 else a + 180.0) * 0.5
+	if hold != "bow":
+		# Spitze darf nicht in den Boden ragen: sonst nach oben spiegeln
+		var dir = Vector2(sin(deg_to_rad(a)), -cos(deg_to_rad(a)))
+		var tip_y = float(an.get("y", 0.0)) + dir.y * L
+		if tip_y > -3.0:
+			a = 180.0 - a
+	s.rotation = deg_to_rad(a)
+	s.position = hand_origin + Vector2(float(an.get("x", 0.0)), float(an.get("y", 0.0)))
+	return s

@@ -176,10 +176,11 @@ func _build_creation() -> void:
 		pv.draw_circle(Vector2.ZERO, 22, Color(0, 0, 0, 0.25)))
 	left.add_child(pv)
 	preview = CharacterView.new()
-	preview.position = Vector2(75, 100)
-	preview.scale = Vector2(1.75, 1.75)
+	preview.position = Vector2(75, 104)
+	preview.scale = Vector2(1.2, 1.2)
+	pv.clip_contents = true
 	pv.add_child(preview)
-	preview.setup("novice", Game.HAIR_COLORS[hair])
+	preview.setup("novice", Game.HAIR_COLORS[hair], true, "wp_knife")
 	name_edit = LineEdit.new()
 	name_edit.placeholder_text = "Name eingeben"
 	name_edit.max_length = 16
@@ -207,7 +208,7 @@ func _build_creation() -> void:
 		var ii = i
 		b.pressed.connect(func():
 			hair = ii
-			preview.setup("novice", Game.HAIR_COLORS[hair]))
+			preview.setup("novice", Game.HAIR_COLORS[hair], true, "wp_knife"))
 		hg.add_child(b)
 	# Mitte: Stat-Paare
 	var mid = VBoxContainer.new()

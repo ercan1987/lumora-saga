@@ -6,7 +6,7 @@ extends Node3D
 const S := 1.0 / 32.0
 const PIX := 0.032  # Spiel-Pixel -> Welteinheiten
 const SPR_PIX := 0.016  # Monster-Textur-Pixel (doppelte Auflösung) -> Welteinheiten
-const CHAR_PIX := 0.018  # Figuren etwas größer, wie in RO
+const CHAR_PIX := 0.028  # Figuren etwas größer, wie in RO
 var world: World
 var props = Props3D.new()
 var env: Environment
@@ -27,6 +27,7 @@ var drag_moved = 0.0
 var press_pos = Vector2.ZERO
 var overlay: Control
 var post: ColorRect
+var sprite_light := Color.WHITE
 var char_tex = {}
 var mob_tex = {}
 var torch: OmniLight3D
@@ -167,6 +168,9 @@ func _setup_env(kind: String) -> void:
 	env.fog_sky_affect = 0.0
 	var sky = ProceduralSkyMaterial.new()
 	var day = kind in ["town", "field", "forest", "desert"]
+	# Unbeleuchtete Sprites gleichen den Tonemapper aus; Höhlen etwas kühler und dunkler
+	sprite_light = {"town": Color(1.28, 1.26, 1.22), "field": Color(1.28, 1.26, 1.22), "forest": Color(1.15, 1.18, 1.12),
+		"desert": Color(1.3, 1.24, 1.14), "cave": Color(1.0, 0.98, 1.05), "crystal": Color(0.98, 1.02, 1.15)}.get(kind, Color(1.2, 1.2, 1.2))
 	if day:
 		env.background_mode = Environment.BG_SKY
 		env.sky = Sky.new()
@@ -622,12 +626,14 @@ func _sprite(tex: Texture2D, hf: int, vf: int, foot_px: float) -> Sprite3D:
 	s.hframes = hf
 	s.vframes = vf
 	s.pixel_size = SPR_PIX
-	s.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
+	# Wie in Ragnarok: Sprites schauen immer voll zur Kamera und werden nicht von der
+	# 3D-Beleuchtung schattiert (sonst wirken sie wie aufgestellte Pappfiguren).
+	s.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	s.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
 	s.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
-	s.shaded = true
+	s.shaded = false
 	s.double_sided = true
-	s.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	s.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var fh: float = tex.get_height() / float(vf)
 	s.offset = Vector2(0, fh / 2.0 - foot_px)
 	return s
@@ -656,9 +662,7 @@ func _make_rep(n: Node) -> Dictionary:
 	var r = {"n": root, "kind": ""}
 	if n is Player or n is RemotePlayer or n is NPC:
 		r.kind = "char"
-		var look = _look(n)
-		r.look = look
-		var spr = _sprite(_char_texture(look[0], look[1]), 5, 3, 6.0)
+		var spr = _sprite(n.view.body.texture, Chars.COLS, Chars.ROWS, float(Chars.FH - Chars.FOOT))
 		root.add_child(spr)
 		spr.pixel_size = CHAR_PIX
 		r.spr = spr
@@ -775,24 +779,20 @@ func _sync_entities() -> void:
 		root.position = to3(n.position)
 		match r.kind:
 			"char":
-				var look = _look(n)
-				if look[0] != r.look[0] or look[1] != r.look[1]:
-					r.look = look
-					r.spr.texture = _char_texture(look[0], look[1])
 				var v: CharacterView = n.view
-				var col = 0
 				if v and v.body:
-					col = v.body.frame % 5
-				var sd = _screen_dir(n.facing)
-				r.spr.frame = sd[0] * 5 + col
-				r.spr.flip_h = sd[1]
-				r.spr.modulate = v.modulate if v else Color.WHITE
+					if r.spr.texture != v.body.texture:
+						r.spr.texture = v.body.texture
+					var sd = _screen_dir(n.facing)
+					r.spr.frame = sd[0] * Chars.COLS + v.col
+					r.spr.flip_h = sd[1]
+				r.spr.modulate = (v.modulate if v else Color.WHITE) * sprite_light
 			"mob":
 				var m: Monster = n
 				r.spr.frame = m.sprite.frame
 				var sd2 = _screen_dir(m.facing)
 				r.spr.flip_h = sd2[1] and sd2[0] == 1
-				var mc: Color = m.sprite.modulate
+				var mc: Color = m.sprite.modulate * sprite_light
 				mc.a = m.modulate.a
 				r.spr.modulate = mc
 				root.position += Vector3(m.sprite.position.x, 0, m.sprite.position.y) * S
@@ -1231,7 +1231,7 @@ func _draw_overlay() -> void:
 			_text(f, sp, "» " + DB.MAPS[p.to].name, 12, Color(1, 0.92, 0.7))
 	# NPCs
 	for n in world.npcs:
-		var sp2 = _proj(n.position, 2.05)
+		var sp2 = _proj(n.position, 2.3)
 		if sp2:
 			_text(f, sp2, n.display_name(), 12, Color(0.6, 1, 0.7))
 	# Monster
@@ -1272,12 +1272,12 @@ func _draw_overlay() -> void:
 			_bar(base + Vector2(0, 28), 40, float(Game.P.sp) / max(1, Game.D.maxsp), Color(0.35, 0.55, 0.95))
 		elif c.in_party:
 			_bar(base + Vector2(0, 22), 40, float(c.hp) / max(1, c.maxhp), Color(0.3, 0.85, 0.35))
-		var head = _proj(c.position, 1.95)
+		var head = _proj(c.position, 2.1)
 		if head and c.bubble.visible:
 			_bubble(f, head, c.bubble_lbl.text)
 	# Zauberleiste
 	if not pl.casting.is_empty():
-		var hp2 = _proj(pl.position, 2.1)
+		var hp2 = _proj(pl.position, 2.25)
 		if hp2:
 			var pct: float = clamp(pl.casting.t / max(0.01, pl.casting.total), 0, 1)
 			overlay.draw_rect(Rect2(hp2 + Vector2(-30, -4), Vector2(60, 8)), Color(0.08, 0.08, 0.12, 0.9))

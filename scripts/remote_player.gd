@@ -56,13 +56,13 @@ func setup(id: String, inf: Dictionary) -> void:
 
 func apply_info(inf: Dictionary) -> void:
 	info = inf
-	var lk := "%s|%s" % [inf.get("job", "novice"), inf.get("hair", 0)]
+	var lk := "%s|%s|%s" % [inf.get("job", "novice"), inf.get("hair", 0), inf.get("wpn", "")]
 	if lk != look:
 		look = lk
 		var job: String = str(inf.get("job", "novice"))
 		if not DB.JOBS.has(job):
 			job = "novice"
-		view.setup(job, Game.HAIR_COLORS[int(inf.get("hair", 0)) % Game.HAIR_COLORS.size()])
+		view.setup(job, Game.HAIR_COLORS[int(inf.get("hair", 0)) % Game.HAIR_COLORS.size()], true, str(inf.get("wpn", "")))
 	var g := str(inf.get("gname", ""))
 	name_label.text = str(inf.get("name", "?")) + (("\n[" + g + "]") if g != "" else "")
 	in_party = str(inf.get("party", "")) != "" and str(inf.get("party", "")) == str(Game.P.get("party_id", ""))
