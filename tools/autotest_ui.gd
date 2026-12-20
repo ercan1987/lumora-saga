@@ -62,5 +62,57 @@ func _process(d: float) -> void:
 			w.ui._open_skills()
 		7:
 			_shot("win3")
+			Game.add_item("wp_knife", 1)
+			Game.add_item("card_gelblob", 1)
+			Game.add_item("card_waldwolf", 1)
+			Game.add_item("pot_green", 3)
+			Game.P.inv[0]["cards"] = ["card_waldwolf"]
+			Game.P.equip.weapon = {"id": "wp_knife", "n": 1, "ref": 5, "cards": ["card_waldwolf", "card_pilzling"]}
+			Game.calc()
+			w.ui.inv_tab = "all"
+			w.ui.inv_sel = -1
+			w.ui._open_inv()
+		8:
+			_shot("inv")
+			for i in Game.P.inv.size():
+				if Game.P.inv[i].id == "wp_knife":
+					w.ui.inv_sel = i
+			w.ui._open_inv()
+		9:
+			_shot("inv_sel")
+			w.ui._open_equip()
+		10:
+			_shot("equip")
+			w.ui._open_status()
+		11:
+			_shot("status")
+			w.ui._open_menu()
+		12:
+			_shot("menu")
+			w.ui.menu_tab = "help"
+			w.ui._open_menu()
+		13:
+			_shot("help")
+			w.ui._open_cheats()
+		14:
+			_shot("cheats")
+			w.ui.cheat_tab = "items"
+			w.ui._open_cheats()
+		15:
+			_shot("cheats2")
+			w.ui.cheat_tab = "fight"
+			w.ui._open_cheats()
+		16:
+			_shot("cheats3")
+			w.ui.wins.cheats.visible = false
+			Game.status["blind"] = Game.now() + 30.0
+			Game.status["poison"] = Game.now() + 30.0
+			Game.add_buff("ac_blessing", 60.0, {"str": 1})
+			w.ui._update_status_row()
+		17:
+			_shot("hud")
+			w.ui.open_refine()
+		18:
+			_shot("refine")
 			get_tree().quit()
 	step += 1

@@ -468,7 +468,7 @@ var ITEMS = {
 	"pot_blue": {"name": "Blauer Trank", "type": "use", "icon": "pot_blue", "price": 1500, "weight": 15,
 		"sp": [40, 60], "desc": "Stellt 40–60 SP wieder her."},
 	"pot_green": {"name": "Grüner Trank", "type": "use", "icon": "pot_green", "price": 40, "weight": 7,
-		"cure": true, "desc": "Heilt Vergiftung, Betäubung und Erstarrung."},
+		"cure": true, "desc": "Heilt Gift, Blindheit, Stille, Fluch, Betäubung und Erstarrung."},
 	"wing_return": {"name": "Heimkehrflügel", "type": "use", "icon": "m_wing", "price": 300, "weight": 5,
 		"warp": "save", "desc": "Bringt dich zu deinem Speicherpunkt."},
 	"feather_tp": {"name": "Sprungfeder", "type": "use", "icon": "m_feather", "price": 60, "weight": 5,
@@ -641,25 +641,76 @@ func intimacy_name(v: int) -> String:
 
 # Karten: slot (weapon, armor, shield, head, garment, shoes, acc) + Effekte
 var CARDS = {
-	"gelblob": {"slot": "armor", "fx": {"hp": 100, "luk": 1}, "text": "Max. HP +100, LUK +1"},
-	"wiesenhase": {"slot": "shoes", "fx": {"agi": 1, "flee": 5}, "text": "AGI +1, FLEE +5"},
-	"pilzling": {"slot": "weapon", "fx": {"atk": 5, "crit": 2}, "text": "ATK +5, Krit +2"},
-	"panzerkaefer": {"slot": "armor", "fx": {"vit": 1, "def": 2}, "text": "VIT +1, DEF +2"},
-	"dornling": {"slot": "head", "fx": {"int": 1, "sp": 50}, "text": "INT +1, Max. SP +50"},
-	"waldwolf": {"slot": "weapon", "fx": {"atk": 20}, "text": "ATK +20"},
-	"stachelbiene": {"slot": "weapon", "fx": {"crit": 5, "hit": 5}, "text": "Krit +5, HIT +5"},
-	"holzkobold": {"slot": "weapon", "fx": {"race_tier": 20}, "text": "+20% Schaden gegen Tiere"},
-	"moosgolem": {"slot": "armor", "fx": {"vit": 2, "def": 3}, "text": "VIT +2, DEF +3"},
-	"sandskorpion": {"slot": "weapon", "fx": {"str": 1, "atk": 5}, "text": "STR +1, ATK +5"},
-	"skelettkrieger": {"slot": "weapon", "fx": {"atk": 10, "hit": 10}, "text": "ATK +10, HIT +10"},
-	"feuerimp": {"slot": "garment", "fx": {"mdef": 5, "int": 1}, "text": "MDEF +5, INT +1"},
-	"wuestenechse": {"slot": "garment", "fx": {"flee": 10}, "text": "FLEE +10"},
-	"hoehlenfledermaus": {"slot": "weapon", "fx": {"lifesteal": 3}, "text": "3% des Schadens als HP"},
-	"irrlicht": {"slot": "head", "fx": {"sp_pct": 10}, "text": "Max. SP +10%"},
-	"schattenkobold": {"slot": "acc", "fx": {"agi": 2, "dex": 2}, "text": "AGI +2, DEX +2"},
-	"kristallgolem": {"slot": "shield", "fx": {"def": 4, "hp_pct": 10}, "text": "DEF +4, Max. HP +10%"},
-	"kristallwyrm": {"slot": "armor", "fx": {"dmg": 15, "hp_pct": 15}, "text": "Schaden +15%, Max. HP +15%"},
+	# Waffenkarten: Rasse / Größe / Element des Ziels, Statuseffekte beim Angriff
+	"pilzling": {"slot": "weapon", "fx": {"sa_poison": 5, "atk": 5}},
+	"waldwolf": {"slot": "weapon", "fx": {"race_tier": 20}},
+	"stachelbiene": {"slot": "weapon", "fx": {"size_0": 15, "atk": 5}},
+	"holzkobold": {"slot": "weapon", "fx": {"size_1": 15, "atk": 5}},
+	"skelettkrieger": {"slot": "weapon", "fx": {"size_2": 15, "atk": 5}},
+	"sandskorpion": {"slot": "weapon", "fx": {"ele_2": 20, "str": 1}},
+	"hoehlenfledermaus": {"slot": "weapon", "fx": {"sa_blind": 5, "hit": 3}},
+	# Rüstungskarten: Status, Rüstungselement
+	"gelblob": {"slot": "armor", "fx": {"luk": 2, "pdodge": 1}},
+	"moosgolem": {"slot": "armor", "fx": {"armor_el": 2, "def": 1}},
+	"kristallwyrm": {"slot": "armor", "fx": {"armor_el": 1, "hp_pct": 20, "imm_freeze": 1}, "mvp": true},
+	# Schilde: weniger Schaden von einer Rasse
+	"panzerkaefer": {"slot": "shield", "fx": {"rres_tier": 25, "def": 1}},
+	"kristallgolem": {"slot": "shield", "fx": {"rres_drache": 30, "def": 2}},
+	# Umhänge: weniger Schaden von einem Element
+	"wuestenechse": {"slot": "garment", "fx": {"eres_0": 20}},
+	"feuerimp": {"slot": "garment", "fx": {"eres_3": 30, "mdef": 2}},
+	# Kopf: Immunität gegen Zustände
+	"dornling": {"slot": "head", "fx": {"imm_sleep": 1, "agi": 1}},
+	"irrlicht": {"slot": "head", "fx": {"imm_silence": 1, "sp_pct": 10}},
+	# Schuhe und Accessoires
+	"wiesenhase": {"slot": "shoes", "fx": {"agi": 1, "flee": 5}},
+	"schattenkobold": {"slot": "acc", "fx": {"agi": 2, "dex": 2, "imm_blind": 1}},
 }
+
+const STATUS_NAMES := {"poison": "Gift", "stun": "Betäubung", "freeze": "Frost", "blind": "Blindheit",
+	"silence": "Stille", "sleep": "Schlaf", "curse": "Fluch"}
+const FX_NAMES := {"str": "STR", "agi": "AGI", "vit": "VIT", "int": "INT", "dex": "DEX", "luk": "LUK",
+	"hp": "Max. HP", "sp": "Max. SP", "atk": "ATK", "matk": "MATK", "def": "DEF", "mdef": "MDEF",
+	"flee": "FLEE", "hit": "HIT", "crit": "Krit", "pdodge": "Perfektes Ausweichen", "aspd": "ASPD"}
+
+
+func fx_text(fx: Dictionary) -> String:
+	## Klartext für Karten-/Haustier-/Ausrüstungseffekte wie in RO-Kartenbeschreibungen
+	var out: Array[String] = []
+	for k in fx:
+		var v = fx[k]
+		var ks: String = str(k)
+		if FX_NAMES.has(ks):
+			out.append("%s %+d" % [FX_NAMES[ks], int(v)])
+		elif ks == "hp_pct":
+			out.append("Max. HP %+d%%" % int(v))
+		elif ks == "sp_pct":
+			out.append("Max. SP %+d%%" % int(v))
+		elif ks == "dmg":
+			out.append("Schaden %+d%%" % int(v))
+		elif ks == "lifesteal":
+			out.append("%d%% des Schadens als HP" % int(v))
+		elif ks == "armor_el":
+			out.append("Rüstungselement: " + ELEMENTS[int(v)])
+		elif ks == "welem":
+			out.append("Waffenelement: " + ELEMENTS[int(v)])
+		elif ks.begins_with("race_"):
+			out.append("+%d%% Schaden gegen %s" % [int(v), RACES.get(ks.substr(5), ks.substr(5))])
+		elif ks.begins_with("size_"):
+			out.append("+%d%% Schaden gegen %s" % [int(v), ["kleine", "mittelgroße", "große"][int(ks.substr(5))] + " Monster"])
+		elif ks.begins_with("ele_"):
+			out.append("+%d%% Schaden gegen Element %s" % [int(v), ELEMENTS[int(ks.substr(4))]])
+		elif ks.begins_with("rres_"):
+			out.append("−%d%% Schaden von %s" % [int(v), RACES.get(ks.substr(5), ks.substr(5))])
+		elif ks.begins_with("eres_"):
+			out.append("−%d%% Schaden vom Element %s" % [int(v), ELEMENTS[int(ks.substr(5))]])
+		elif ks.begins_with("sa_"):
+			out.append("%d%% Chance auf %s beim Angriff" % [int(v), STATUS_NAMES.get(ks.substr(3), ks.substr(3))])
+		elif ks.begins_with("imm_"):
+			out.append("Immun gegen " + STATUS_NAMES.get(ks.substr(4), ks.substr(4)))
+		elif ks == "boss":
+			out.append("+%d%% Schaden gegen MVPs" % int(v))
+	return "\n".join(out)
 
 # ---------------------------------------------------------------- Monster
 # Werte, die fehlen, werden in mob() aus dem Level berechnet.
@@ -668,11 +719,11 @@ var MOBS = {
 		"drops": [["m_jelly", 70], ["pot_red", 8], ["wp_knife", 1]]},
 	"wiesenhase": {"snd": "beast", "name": "Wiesenhase", "lv": 3, "el_lv": 1, "prof": "swift", "el": 0, "race": "tier", "size": 0, "speed": 80,
 		"drops": [["m_fur", 60], ["pot_red", 10], ["feather_tp", 4]]},
-	"pilzling": {"snd": "plant", "name": "Pilzling", "lv": 5, "el_lv": 1, "prof": "balanced", "el": 2, "race": "pflanze", "size": 0, "speed": 50,
+	"pilzling": {"snd": "plant", "inflict": ["poison", 5, 10.0], "name": "Pilzling", "lv": 5, "el_lv": 1, "prof": "balanced", "el": 2, "race": "pflanze", "size": 0, "speed": 50,
 		"drops": [["m_spore", 60], ["pot_red", 10], ["pot_green", 10], ["hd_band", 1]]},
 	"panzerkaefer": {"snd": "insect", "name": "Panzerkäfer", "lv": 7, "el_lv": 1, "prof": "tank", "el": 2, "race": "insekt", "size": 0, "speed": 60, "def": 15,
 		"drops": [["m_shell", 55], ["pot_orange", 4], ["sh_sandals", 2]]},
-	"dornling": {"snd": "plant", "name": "Dornling", "lv": 9, "el_lv": 1, "prof": "archer", "el": 2, "race": "pflanze", "size": 1, "speed": 0, "range": 3,
+	"dornling": {"snd": "plant", "inflict": ["sleep", 4, 5.0], "name": "Dornling", "lv": 9, "el_lv": 1, "prof": "archer", "el": 2, "race": "pflanze", "size": 1, "speed": 0, "range": 3,
 		"drops": [["m_petal", 60], ["pot_blue", 2], ["wp_rod", 3]], "ranged": true},
 	"waldwolf": {"snd": "beast", "name": "Waldwolf", "lv": 13, "el_lv": 1, "prof": "swift", "el": 2, "race": "tier", "size": 1, "speed": 110, "aggro": true,
 		"drops": [["m_wolffur", 55], ["pot_orange", 6], ["wp_stiletto", 1], ["gm_hood", 2]]},
@@ -680,25 +731,25 @@ var MOBS = {
 		"drops": [["m_stinger", 55], ["pot_orange", 6], ["wp_compbow", 1]]},
 	"holzkobold": {"snd": "humanoid", "name": "Holzkobold", "lv": 19, "el_lv": 1, "prof": "brute", "el": 0, "race": "mensch", "size": 1, "speed": 85,
 		"drops": [["m_club", 50], ["pot_orange", 8], ["ore", 3], ["wp_hatchet", 2], ["ar_leather", 1]]},
-	"moosgolem": {"snd": "golem", "name": "Moosgolem", "lv": 23, "el_lv": 3, "prof": "tank", "el": 2, "race": "formlos", "size": 2, "speed": 45, "def": 30, "hpm": 1.6,
+	"moosgolem": {"snd": "golem", "inflict": ["stun", 6, 1.5], "name": "Moosgolem", "lv": 23, "el_lv": 3, "prof": "tank", "el": 2, "race": "formlos", "size": 2, "speed": 45, "def": 30, "hpm": 1.6,
 		"drops": [["m_moss", 55], ["pot_yellow", 4], ["ore", 5], ["sh_guard", 2]]},
 	"sandskorpion": {"snd": "insect", "name": "Sandskorpion", "lv": 26, "el_lv": 1, "prof": "brute", "el": 3, "race": "insekt", "size": 0, "speed": 95, "aggro": true,
 		"drops": [["m_claw", 55], ["pot_yellow", 5], ["wp_kris", 1]]},
 	"skelettkrieger": {"snd": "undead", "name": "Skelettkrieger", "lv": 30, "el_lv": 1, "prof": "brute", "el": 9, "race": "untot", "size": 1, "speed": 80, "aggro": true,
 		"drops": [["m_bone", 55], ["pot_yellow", 6], ["ore", 6], ["wp_broadsword", 1], ["hd_cap", 1]]},
-	"feuerimp": {"snd": "demon", "name": "Feuerimp", "lv": 33, "el_lv": 2, "prof": "caster", "el": 3, "race": "daemon", "size": 0, "speed": 105, "ranged": true, "range": 4,
+	"feuerimp": {"snd": "demon", "atk_el": 3, "name": "Feuerimp", "lv": 33, "el_lv": 2, "prof": "caster", "el": 3, "race": "daemon", "size": 0, "speed": 105, "ranged": true, "range": 4,
 		"drops": [["m_ember", 55], ["pot_blue", 4], ["wp_wand", 1], ["ar_silkrobe", 1]]},
 	"wuestenechse": {"snd": "beast", "name": "Wüstenechse", "lv": 36, "el_lv": 2, "prof": "balanced", "el": 2, "race": "tier", "size": 1, "speed": 90, "hpm": 1.2,
 		"drops": [["m_scale", 55], ["pot_yellow", 6], ["ore", 6], ["wp_glaive", 1], ["gm_muffler", 2]]},
-	"hoehlenfledermaus": {"snd": "bat", "name": "Höhlenfledermaus", "lv": 39, "el_lv": 1, "prof": "swift", "el": 7, "race": "tier", "size": 0, "speed": 130, "aggro": true,
+	"hoehlenfledermaus": {"snd": "bat", "inflict": ["blind", 6, 8.0], "name": "Höhlenfledermaus", "lv": 39, "el_lv": 1, "prof": "swift", "el": 7, "race": "tier", "size": 0, "speed": 130, "aggro": true,
 		"drops": [["m_batwing", 55], ["pot_white", 3], ["wp_longbow", 1]]},
-	"irrlicht": {"snd": "ghost", "name": "Irrlicht", "lv": 43, "el_lv": 2, "prof": "caster", "el": 8, "race": "daemon", "size": 0, "speed": 70, "ranged": true, "range": 4,
+	"irrlicht": {"snd": "ghost", "atk_el": 8, "inflict": ["silence", 8, 6.0], "name": "Irrlicht", "lv": 43, "el_lv": 2, "prof": "caster", "el": 8, "race": "daemon", "size": 0, "speed": 70, "ranged": true, "range": 4,
 		"drops": [["m_ecto", 55], ["pot_blue", 6], ["wp_arcane", 1], ["ac_clip", 1]]},
-	"schattenkobold": {"snd": "humanoid", "name": "Schattenkobold", "lv": 47, "el_lv": 2, "prof": "swift", "el": 7, "race": "mensch", "size": 1, "speed": 100, "aggro": true,
+	"schattenkobold": {"snd": "humanoid", "atk_el": 7, "inflict": ["curse", 5, 8.0], "name": "Schattenkobold", "lv": 47, "el_lv": 2, "prof": "swift", "el": 7, "race": "mensch", "size": 1, "speed": 100, "aggro": true,
 		"drops": [["m_shadow", 50], ["pot_white", 5], ["ore", 8], ["wp_jur", 1], ["ar_shadowcoat", 1], ["ac_strring", 1]]},
 	"kristallgolem": {"snd": "golem", "name": "Kristallgolem", "lv": 53, "el_lv": 3, "prof": "tank", "el": 1, "race": "formlos", "size": 2, "speed": 50, "def": 35, "hpm": 2.0,
 		"drops": [["m_crystal", 55], ["pot_white", 6], ["ore", 12], ["hd_helm", 1], ["sh_tower", 1], ["ac_intring", 1]]},
-	"kristallwyrm": {"snd": "dragon", "name": "Kristallwyrm", "lv": 70, "el_lv": 4, "prof": "caster", "el": 1, "race": "drache", "size": 2, "speed": 70, "def": 40, "mdef": 40,
+	"kristallwyrm": {"snd": "dragon", "atk_el": 1, "inflict": ["stun", 6, 1.5], "name": "Kristallwyrm", "lv": 70, "el_lv": 4, "prof": "caster", "el": 1, "race": "drache", "size": 2, "speed": 70, "def": 40, "mdef": 40,
 		"hpm": 10.0, "atkm": 1.8, "mvp": true, "aggro": true, "range": 2, "expm": 25.0,
 		"drops": [["m_wyrmscale", 100], ["wp_crystalstaff", 15], ["wp_stormkatar", 10], ["wp_flamberge", 12],
 			["sh_featherboots", 15], ["ac_luckbrooch", 20], ["gm_riding", 20], ["pot_white", 100]], "card_rate": 5.0},
@@ -820,6 +871,25 @@ func weapon_level(id: String) -> int:
 
 
 const REFINE_ATK := [0, 2, 3, 5, 7]
+const REFINE_SAFE := [4, 7, 6, 5, 4]   # sichere Verfeinerung je Waffenstufe (Rüstung: 4)
+const REFINE_OVER := [0, 3, 5, 8, 13]  # Überverfeinerungs-Bonus je Stufe über der sicheren Grenze
+# Erfolgschance (%) für +1 → +10 wie in RO (Pre-Renewal, rAthena refine.yml); Index 0 = Rüstung
+const REFINE_RATE := [
+	[100, 100, 100, 100, 60, 40, 40, 20, 20, 10],
+	[100, 100, 100, 100, 100, 100, 100, 60, 40, 20],
+	[100, 100, 100, 100, 100, 100, 60, 40, 20, 20],
+	[100, 100, 100, 100, 100, 60, 50, 20, 20, 20],
+	[100, 100, 100, 100, 60, 40, 40, 20, 20, 10],
+]
+
+
+func refine_group(id: String) -> int:
+	## 0 = Rüstung, 1–4 = Waffenstufe
+	return weapon_level(id) if item(id).type == "weapon" else 0
+
+
+func refine_rate(id: String, cur: int) -> int:
+	return int(REFINE_RATE[refine_group(id)][clamp(cur, 0, 9)])
 
 
 func item(id: String) -> Dictionary:
@@ -829,7 +899,7 @@ func item(id: String) -> Dictionary:
 		var mid = id.substr(5)
 		var c: Dictionary = CARDS[mid]
 		return {"name": MOBS[mid].name + "-Karte", "type": "card", "icon": "card", "price": 10,
-			"weight": 1, "slot": c.slot, "fx": c.fx, "desc": c.text}
+			"weight": 1, "slot": c.slot, "fx": c.fx, "desc": fx_text(c.fx)}
 	return {"name": id, "type": "etc", "icon": "card", "price": 0, "weight": 0}
 
 

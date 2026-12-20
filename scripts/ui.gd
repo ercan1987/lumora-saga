@@ -1,7 +1,6 @@
 extends CanvasLayer
 ## Komplette Oberfläche im Stil klassischer MMORPG-Fenster.
 
-const REFINE_CHANCE := [100, 100, 100, 100, 60, 45, 30, 20, 12, 6]
 var world: World
 var root: Control
 var theme: Theme
@@ -46,6 +45,7 @@ func _ready() -> void:
 	_build_log()
 	_build_hotbar()
 	_build_menu()
+	_build_status_row()
 	_build_banner()
 	_build_cam_buttons()
 	_rotate_hint = PanelContainer.new()
@@ -266,6 +266,7 @@ func _preload_icons() -> void:
 class Win extends PanelContainer:
 	var body: VBoxContainer
 	var title_lbl: Label
+	var header: Callable
 	var dragging = false
 	var ui
 
@@ -321,9 +322,13 @@ class Win extends PanelContainer:
 		for c in body.get_children():
 			body.remove_child(c)
 			c.queue_free()
+		if header.is_valid():
+			header.call(self)
 
 
 func _win(key: String, title: String, pos: Vector2, closable: bool = true) -> Win:
+	if _is_char(key):
+		return _char_win(key)
 	if wins.has(key):
 		return wins[key]
 	var w = Win.new(title, self, closable)
@@ -336,6 +341,14 @@ func _win(key: String, title: String, pos: Vector2, closable: bool = true) -> Wi
 
 func toggle(key: String) -> void:
 	var builders = {"status": _open_status, "inv": _open_inv, "equip": _open_equip, "skills": _open_skills, "menu": _open_menu, "social": _open_social, "pet": _open_pet}
+	if _is_char(key):
+		if tab_open(key):
+			wins.char.visible = false
+			Audio.ui("ui_close", -6.0)
+		else:
+			Audio.ui("ui_open", -6.0)
+			builders[key].call()
+		return
 	if wins.has(key) and wins[key].visible:
 		wins[key].visible = false
 		Audio.ui("ui_close", -6.0)
@@ -544,6 +557,10 @@ func _process(_d: float) -> void:
 	if _hot_t > 0.25:
 		_hot_t = 0.0
 		_redraw_hot()
+	_status_t += _d
+	if _status_t > 0.5:
+		_status_t = 0.0
+		_update_status_row()
 
 
 # ---------------------------------------------------------------- Chat-Log
@@ -717,20 +734,95 @@ func _redraw_hot() -> void:
 # ---------------------------------------------------------------- Menüleiste
 func _build_menu() -> void:
 	var v = VBoxContainer.new()
-	_anchor(v, Control.PRESET_BOTTOM_RIGHT, Vector2(-96, -310), Vector2(90, 304))
+	_anchor(v, Control.PRESET_BOTTOM_RIGHT, Vector2(-112, -318), Vector2(106, 312))
 	v.add_theme_constant_override("separation", 3)
 	root.add_child(v)
-	for e in [["Status (C)", "status"], ["Items (I)", "inv"], ["Ausrüst. (E)", "equip"], ["Skills (K)", "skills"], ["Sozial (G)", "social"], ["Haustier (J)", "pet"]]:
-		var key: String = e[1]
-		var b = _btn(e[0], func(): toggle(key), 90)
-		b.custom_minimum_size.y = 34
+	for e in [["Status", "C", "status"], ["Ausrüstung", "E", "equip"], ["Inventar", "I", "inv"], ["Skills", "K", "skills"],
+			["Sozial", "G", "social"], ["Haustier", "J", "pet"], ["Sitzen", "X", "sit"], ["Menü", "Esc", "menu"]]:
+		var key: String = e[2]
+		var b = _btn(str(e[0]), func():
+			if key == "sit":
+				world.player.toggle_sit()
+			else:
+				toggle(key), 106)
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		b.custom_minimum_size.y = 35
+		var kl = _lbl(str(e[1]), 10, Color(0.55, 0.6, 0.78))
+		kl.set_anchors_preset(Control.PRESET_CENTER_RIGHT)
+		kl.position = Vector2(-8 - 7 * str(e[1]).length(), -8)
+		kl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		b.add_child(kl)
 		v.add_child(b)
-	var sit = _btn("Sitzen (X)", func(): world.player.toggle_sit(), 90)
-	sit.custom_minimum_size.y = 34
-	v.add_child(sit)
-	var m = _btn("Menü", func(): toggle("menu"), 90)
-	m.custom_minimum_size.y = 34
-	v.add_child(m)
+
+
+# ---------------------------------------------------------------- Zustände & Buffs (unter dem Info-Fenster)
+var status_row: HFlowContainer
+var blind_fx: TextureRect
+var _status_t := 0.0
+const STATUS_COL := {"poison": Color(0.75, 0.45, 1), "stun": Color(1, 0.9, 0.4), "freeze": Color(0.55, 0.85, 1), "blind": Color(0.6, 0.6, 0.7),
+	"silence": Color(0.5, 0.85, 1), "sleep": Color(0.7, 0.75, 1), "curse": Color(1, 0.45, 0.65)}
+
+
+func _build_status_row() -> void:
+	status_row = HFlowContainer.new()
+	status_row.position = Vector2(6, 122)
+	status_row.size = Vector2(236, 20)
+	status_row.add_theme_constant_override("h_separation", 3)
+	status_row.add_theme_constant_override("v_separation", 3)
+	status_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(status_row)
+	# Blindheit: Bildschirm wird zum Rand hin dunkel (wie in RO)
+	blind_fx = TextureRect.new()
+	var gt = GradientTexture2D.new()
+	gt.fill = GradientTexture2D.FILL_RADIAL
+	gt.fill_from = Vector2(0.5, 0.5)
+	gt.fill_to = Vector2(1.0, 0.5)
+	gt.width = 256
+	gt.height = 256
+	var gr = Gradient.new()
+	gr.set_color(0, Color(0, 0, 0, 0))
+	gr.set_color(1, Color(0, 0, 0, 0.97))
+	gr.add_point(0.35, Color(0, 0, 0, 0.0))
+	gt.gradient = gr
+	blind_fx.texture = gt
+	blind_fx.stretch_mode = TextureRect.STRETCH_SCALE
+	blind_fx.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	blind_fx.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	blind_fx.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	blind_fx.visible = false
+	root.add_child(blind_fx)
+	root.move_child(blind_fx, 0)
+
+
+func _chip(text: String, col: Color, tip: String) -> Control:
+	var p = PanelContainer.new()
+	p.add_theme_stylebox_override("panel", _sb(Color(0.04, 0.05, 0.11, 0.88), col, 4, 1, 4))
+	p.tooltip_text = tip
+	p.mouse_filter = Control.MOUSE_FILTER_STOP
+	var l = _lbl(text, 10, col)
+	p.add_child(l)
+	return p
+
+
+func _update_status_row() -> void:
+	if status_row == null or Game.P.is_empty():
+		return
+	for c in status_row.get_children():
+		status_row.remove_child(c)
+		c.queue_free()
+	var now: float = Game.now()
+	for st in Game.status:
+		var left: float = float(Game.status[st]) - now
+		if left > 0:
+			status_row.add_child(_chip("%s %ds" % [DB.STATUS_NAMES.get(st, st), int(ceil(left))], STATUS_COL.get(st, Color(1, 0.7, 0.7)), "Zustand – Grüner Trank hilft"))
+	for id in Game.buffs:
+		var left2: float = float(Game.buffs[id].until) - now
+		if left2 > 0:
+			var t := "%ds" % int(ceil(left2)) if left2 < 120 else "%dm" % int(ceil(left2 / 60.0))
+			status_row.add_child(_chip("%s %s" % [Game.buffs_name(id), t], Color(0.55, 1, 0.65), "Stärkungseffekt"))
+	if Game.exp_boost() > 1.0:
+		status_row.add_child(_chip("EXP x%d" % int(Game.exp_boost()), Color(0.85, 0.7, 1), "EXP-Boost (Cheat)"))
+	blind_fx.visible = Game.has_status("blind")
 
 
 func _build_banner() -> void:
@@ -757,16 +849,9 @@ func set_targeting(name: String) -> void:
 func _on_changed() -> void:
 	info.queue_redraw()
 	_redraw_hot()
-	if wins.has("status") and wins.status.visible:
-		_open_status()
-	if wins.has("inv") and wins.inv.visible:
-		_open_inv()
-	if wins.has("equip") and wins.equip.visible:
-		_open_equip()
-	if wins.has("skills") and wins.skills.visible:
-		_open_skills()
-	if wins.has("pet") and wins.pet.visible:
-		_open_pet()
+	if wins.has("char") and wins.char.visible:
+		_open_tab(char_tab)
+	_update_status_row()
 
 
 var _refresh_lock = false
@@ -797,85 +882,357 @@ func _unhandled_input(ev: InputEvent) -> void:
 					wins.cart.visible = false
 				else:
 					world.trade.open_cart()
+			KEY_TAB:
+				if wins.has("char") and wins.char.visible:
+					cycle_tab(-1 if ev.shift_pressed else 1)
+					get_viewport().set_input_as_handled()
 			KEY_ESCAPE:
+				var closed := false
 				for k in wins:
 					if wins[k].visible and k != "death":
 						wins[k].visible = false
+						closed = true
+				if not closed and world.targeting.is_empty():
+					toggle("menu")
+
+
+# ---------------------------------------------------------------- Charakterfenster mit Reitern
+const CHAR_TABS := [["status", "Status", "C"], ["equip", "Ausrüstung", "E"], ["inv", "Inventar", "I"], ["skills", "Skills", "K"], ["pet", "Haustier", "J"]]
+const CHAR_W := 720.0
+var char_tab := "status"
+
+
+func _is_char(key: String) -> bool:
+	for t in CHAR_TABS:
+		if t[0] == key:
+			return true
+	return false
+
+
+func tab_open(key: String) -> bool:
+	return wins.has("char") and wins.char.visible and char_tab == key
+
+
+func _char_win(key: String) -> Win:
+	char_tab = key
+	if not wins.has("char"):
+		var w = Win.new("Charakter", self, true)
+		w.visible = false
+		w.custom_minimum_size = Vector2(CHAR_W, 470)
+		root.add_child(w)
+		wins["char"] = w
+		w.header = _char_header
+		var vs = root.get_viewport_rect().size
+		w.position = Vector2(max(0.0, (vs.x - CHAR_W) / 2.0 - 30.0), 48)
+	var cw: Win = wins.char
+	cw.title_lbl.text = "%s  ·  %s" % [str(Game.P.get("name", "")), Game.job().name]
+	return cw
+
+
+func _char_header(w) -> void:
+	var h = HBoxContainer.new()
+	h.add_theme_constant_override("separation", 3)
+	w.body.add_child(h)
+	for t in CHAR_TABS:
+		var key: String = t[0]
+		var b = _btn(str(t[1]), func():
+			Audio.ui("ui_open", -9.0)
+			_open_tab(key))
+		b.custom_minimum_size = Vector2(0, 30)
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.tooltip_text = "Taste %s" % t[2]
+		if key == char_tab:
+			b.add_theme_stylebox_override("normal", _sb(Color(0.3, 0.24, 0.08), Color(1, 0.85, 0.45), 4, 2, 6))
+			b.add_theme_stylebox_override("hover", _sb(Color(0.34, 0.27, 0.1), Color(1, 0.85, 0.45), 4, 2, 6))
+			b.add_theme_color_override("font_color", Color(1, 0.92, 0.65))
+		var kl = _lbl(str(t[2]), 10, Color(0.6, 0.65, 0.8))
+		kl.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+		kl.position = Vector2(-14, 2)
+		kl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		b.add_child(kl)
+		h.add_child(b)
+	var sep = ColorRect.new()
+	sep.color = Color(0.88, 0.74, 0.44, 0.35)
+	sep.custom_minimum_size = Vector2(0, 1)
+	w.body.add_child(sep)
+
+
+func _open_tab(key: String) -> void:
+	match key:
+		"status": _open_status()
+		"equip": _open_equip()
+		"inv": _open_inv()
+		"skills": _open_skills()
+		"pet": _open_pet()
+
+
+func cycle_tab(d: int) -> void:
+	var i := 0
+	for k in CHAR_TABS.size():
+		if CHAR_TABS[k][0] == char_tab:
+			i = k
+	Audio.ui("ui_open", -9.0)
+	_open_tab(CHAR_TABS[(i + d + CHAR_TABS.size()) % CHAR_TABS.size()][0])
+
+
+func _panel(min_size: Vector2 = Vector2.ZERO) -> PanelContainer:
+	var p = PanelContainer.new()
+	p.add_theme_stylebox_override("panel", _sb(Color(0.035, 0.045, 0.1, 0.75), Color(0.35, 0.4, 0.6, 0.5), 5, 1, 8))
+	p.custom_minimum_size = min_size
+	return p
+
+
+func _head(text: String) -> Label:
+	return _lbl(text, 13, Color(1, 0.86, 0.55))
+
+
+func _preview(sz: Vector2, sc: float) -> Control:
+	## Kleine Figurenvorschau mit aktueller Ausrüstung (wie im RO-Ausrüstungsfenster)
+	var pv = Control.new()
+	pv.custom_minimum_size = sz
+	pv.clip_contents = true
+	pv.draw.connect(func():
+		pv.draw_style_box(_sb(Color(0.08, 0.11, 0.22, 0.9), Color(0.35, 0.42, 0.65, 0.6), 6, 1, 0), Rect2(Vector2.ZERO, pv.size))
+		pv.draw_set_transform(Vector2(sz.x / 2, sz.y - 14), 0, Vector2(1, 0.38))
+		pv.draw_circle(Vector2.ZERO, 26 * sc / 1.6, Color(0, 0, 0, 0.3)))
+	var cv = CharacterView.new()
+	cv.position = Vector2(sz.x / 2, sz.y - 14)
+	cv.scale = Vector2(sc, sc)
+	pv.add_child(cv)
+	var we = Game.weapon_entry()
+	cv.setup(Game.P.job, Game.HAIR_COLORS[int(Game.P.hair) % Game.HAIR_COLORS.size()], true, str(we.id) if we != null else "", Game.visible_equip())
+	cv.set_pose(0, 0)
+	return pv
+
+
+func _xp_bar(text: String, pct: float, col: Color, w: float = 180.0) -> Control:
+	var box = VBoxContainer.new()
+	box.add_theme_constant_override("separation", 1)
+	var top = HBoxContainer.new()
+	box.add_child(top)
+	var l = _lbl(text, 11, Color(0.8, 0.84, 1))
+	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top.add_child(l)
+	top.add_child(_lbl("%.1f%%" % (pct * 100.0), 10, Color(0.65, 0.68, 0.8)))
+	var bg = ColorRect.new()
+	bg.color = Color(0.02, 0.03, 0.07, 0.9)
+	bg.custom_minimum_size = Vector2(w, 6)
+	var fill = ColorRect.new()
+	fill.color = col
+	fill.size = Vector2(w * clamp(pct, 0.0, 1.0), 6)
+	bg.add_child(fill)
+	box.add_child(bg)
+	return box
 
 
 # ---------------------------------------------------------------- Status
+const STAT_TIPS := {
+	"str": "STR – Stärke\nNahkampf-ATK +1 pro Punkt (Bonus alle 10 Punkte)\nTragkraft +30",
+	"agi": "AGI – Beweglichkeit\nFLEE +1 pro Punkt, Angriffstempo (ASPD) steigt",
+	"vit": "VIT – Vitalität\nMax. HP +1%, weiche DEF, HP-Regeneration\nWiderstand gegen Gift, Betäubung und Fluch",
+	"int": "INT – Intelligenz\nMATK, Max. SP +1%, SP-Regeneration, weiche MDEF\nWiderstand gegen Schlaf, Blindheit und Stille",
+	"dex": "DEX – Geschick\nHIT +1, Fernkampf-ATK, weniger Streuung beim Schaden\nZauberzeit kürzer, leichtes ASPD-Plus",
+	"luk": "LUK – Glück\nKrit +0,3, perfektes Ausweichen +0,1\nkleiner ATK/HIT-Bonus, Widerstand gegen Fluch",
+}
+
+
 func _open_status() -> void:
 	var w = _win("status", "Status", Vector2(250, 60))
 	w.clear()
+	var D = Game.D
+	var P = Game.P
 	var h = HBoxContainer.new()
-	h.add_theme_constant_override("separation", 16)
+	h.add_theme_constant_override("separation", 10)
 	w.body.add_child(h)
+	# Links: Figur und Fortschritt
+	var lp = _panel(Vector2(200, 0))
+	h.add_child(lp)
+	var lv = VBoxContainer.new()
+	lv.add_theme_constant_override("separation", 5)
+	lp.add_child(lv)
+	lv.add_child(_preview(Vector2(184, 132), 1.5))
+	lv.add_child(_lbl(str(P.name), 16, Color(1, 0.92, 0.65)))
+	lv.add_child(_lbl("%s%s" % [Game.job().name, "  (wiedergeboren)" if bool(P.get("reborn", false)) else ""], 12, Color(0.7, 0.8, 1)))
+	var bn = Game.base_need()
+	lv.add_child(_xp_bar("Base Lv %d" % P.blv, 1.0 if bn == 0 else float(P.bexp) / bn, Color(0.95, 0.75, 0.25)))
+	var jn = Game.job_need()
+	lv.add_child(_xp_bar("Job Lv %d" % P.jlv, 1.0 if int(P.jlv) >= int(Game.job().job_max) else float(P.jexp) / max(1, jn), Color(0.95, 0.55, 0.3)))
+	lv.add_child(_lbl("HP %d / %d   ·   SP %d / %d" % [int(P.hp), D.maxhp, int(P.sp), D.maxsp], 11, Color(0.8, 0.85, 0.95)))
+	# Mitte: Grundwerte
+	var mp_ = _panel(Vector2(222, 0))
+	h.add_child(mp_)
+	var mv = VBoxContainer.new()
+	mv.add_theme_constant_override("separation", 4)
+	mp_.add_child(mv)
+	mv.add_child(_head("Grundwerte"))
 	var g = GridContainer.new()
 	g.columns = 4
-	g.add_theme_constant_override("h_separation", 6)
-	h.add_child(g)
-	var D = Game.D
-	var tips := {
-		"str": "STR – Stärke\nNahkampf-ATK +1 pro Punkt (Bonus alle 10 Punkte)\nTragkraft +30",
-		"agi": "AGI – Beweglichkeit\nFLEE +1 pro Punkt, Angriffstempo (ASPD) steigt",
-		"vit": "VIT – Vitalität\nMax. HP +1%, weiche DEF, HP-Regeneration\nWiderstand gegen Gift und Betäubung",
-		"int": "INT – Intelligenz\nMATK (Bonus alle 5/7 Punkte), Max. SP +1%\nSP-Regeneration, weiche MDEF",
-		"dex": "DEX – Geschick\nHIT +1, Fernkampf-ATK, weniger Streuung beim Schaden\nZauberzeit −1/150 pro Punkt, leichtes ASPD-Plus",
-		"luk": "LUK – Glück\nKrit +0,3, perfektes Ausweichen +0,1\nkleiner ATK/HIT-Bonus und Statuswiderstand",
-	}
+	g.add_theme_constant_override("h_separation", 8)
+	g.add_theme_constant_override("v_separation", 3)
+	mv.add_child(g)
 	for k in ["str", "agi", "vit", "int", "dex", "luk"]:
-		var kl = _lbl(k.to_upper(), 13, Color(0.2, 0.25, 0.5))
-		kl.tooltip_text = tips[k]
+		var kl = _lbl(k.to_upper(), 14, Color(0.75, 0.82, 1))
+		kl.tooltip_text = STAT_TIPS[k]
 		kl.mouse_filter = Control.MOUSE_FILTER_STOP
+		kl.custom_minimum_size.x = 38
 		g.add_child(kl)
 		var bonus = int(D.bonus.get(k, 0))
-		g.add_child(_lbl("%d%s" % [Game.P.stats[k], (" + %d" % bonus) if bonus != 0 else ""]))
-		var cost = Game.stat_cost(int(Game.P.stats[k]))
+		var vl = _lbl("%d%s" % [P.stats[k], (" +%d" % bonus) if bonus != 0 else ""], 14, Color(1, 1, 1))
+		vl.custom_minimum_size.x = 62
+		g.add_child(vl)
+		var cost = Game.stat_cost(int(P.stats[k]))
 		var kk: String = k
 		var b = _btn("+", func():
 			if Game.raise_stat(kk):
 				Audio.ui("ui_learn", -4.0, 0.9 + randf() * 0.2))
-		b.disabled = int(Game.P.spoints) < cost or int(Game.P.stats[k]) >= 99
+		b.disabled = int(P.spoints) < cost or int(P.stats[k]) >= 99
 		b.custom_minimum_size = Vector2(30, 28)
+		b.tooltip_text = "Kostet %d Statuspunkte" % cost
 		g.add_child(b)
-		g.add_child(_lbl(str(cost), 11, Color(0.45, 0.45, 0.55)))
+		g.add_child(_lbl(str(cost), 11, Color(0.55, 0.58, 0.7)))
+	var spl = _lbl("Statuspunkte: %d" % P.spoints, 14, Color(1, 0.8, 0.35) if int(P.spoints) > 0 else Color(0.6, 0.62, 0.72))
+	mv.add_child(spl)
+	if int(P.skpoints) > 0:
+		mv.add_child(_lbl("Skillpunkte: %d  (Reiter Skills)" % P.skpoints, 12, Color(0.6, 0.85, 1)))
+	# Rechts: abgeleitete Werte
+	var rp = _panel()
+	rp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	h.add_child(rp)
+	var rv = VBoxContainer.new()
+	rv.add_theme_constant_override("separation", 4)
+	rp.add_child(rv)
+	rv.add_child(_head("Kampfwerte"))
 	var g2 = GridContainer.new()
 	g2.columns = 2
-	g2.add_theme_constant_override("h_separation", 10)
-	h.add_child(g2)
+	g2.add_theme_constant_override("h_separation", 12)
+	g2.add_theme_constant_override("v_separation", 2)
+	rv.add_child(g2)
+	var we = Game.weapon_entry()
 	var rows = [
-		["ATK", "%d + %d" % [D.satk, D.watk + D.mastery + int(D.bonus_atk_buff)]],
-		["MATK", "%d ~ %d" % [D.matk_min, D.matk_max]],
-		["HIT", str(D.hit)],
-		["FLEE", "%d + %d" % [D.flee, D.pdodge]],
-		["KRIT", "%.1f" % D.crit],
-		["DEF", "%d + %d" % [D.def, D.vdef]],
-		["MDEF", "%d + %d" % [D.mdef, D.smdef]],
-		["ASPD", "%d" % int(D.aspd)],
-		["Waffe", DB.WEAPON_NAMES[D.wtype]],
+		["ATK", "%d + %d" % [D.satk, D.watk + D.mastery + int(D.bonus_atk_buff)], "Status-ATK + Waffen-ATK (inkl. Verfeinerung und Meisterschaft)"],
+		["MATK", "%d ~ %d" % [D.matk_min, D.matk_max], "Magieschaden-Spanne aus INT und Ausrüstung"],
+		["HIT", str(D.hit), "Trefferwert: Basis-Level + DEX. Trefferchance = 80% + HIT − Gegner-FLEE"],
+		["FLEE", "%d + %d" % [D.flee, D.pdodge], "Ausweichen: Basis-Level + AGI, dahinter perfektes Ausweichen (LUK). Ab 3 Angreifern sinkt FLEE um 10% je weiterem Gegner"],
+		["KRIT", "%.1f" % D.crit, "Krit-Chance in %. Kritische Treffer machen maximalen Waffenschaden und ignorieren DEF und FLEE. Gegner-LUK senkt sie"],
+		["DEF", "%d + %d" % [D.def, D.vdef], "harte DEF (Ausrüstung + 0,7 je Verfeinerung, % Reduktion) + weiche DEF (VIT, feste Reduktion)"],
+		["MDEF", "%d + %d" % [D.mdef, D.smdef], "harte MDEF (Ausrüstung) + weiche MDEF (INT)"],
+		["ASPD", "%d" % int(D.aspd), "Angriffsgeschwindigkeit (max. 190) – abhängig von Beruf, Waffe, AGI und DEX"],
+		["Waffe", DB.WEAPON_NAMES[D.wtype] + (" (Stufe %d)" % int(D.wlv) if we != null else ""), "Waffentyp bestimmt den Größenmodifikator"],
+		["Angriff", DB.ELEMENTS[int(D.welem)], "Element deiner Angriffe (Waffe, Pfeil oder Verzauberung)"],
+		["Rüstung", DB.ELEMENTS[int(D.get("armor_el", 0))], "Element deiner Rüstung – bestimmt, wie viel Elementschaden du nimmst"],
 	]
-	var tips2 := {"ATK": "Status-ATK + Waffen-ATK (inkl. Verfeinerung und Meisterschaft)", "MATK": "Magieschaden-Spanne aus INT und Ausrüstung",
-		"HIT": "Trefferwert: Basis-Level + DEX. Trefferchance = 80% + HIT − Gegner-FLEE",
-		"FLEE": "Ausweichen: Basis-Level + AGI, dahinter perfektes Ausweichen (LUK). Ab 3 Angreifern sinkt FLEE um 10% je weiterem Gegner",
-		"KRIT": "Krit-Chance in %. Kritische Treffer ignorieren DEF und FLEE (+40% Schaden). Gegner-LUK senkt sie",
-		"DEF": "harte DEF (Ausrüstung, % Reduktion) + weiche DEF (VIT, feste Reduktion)", "MDEF": "harte MDEF (Ausrüstung) + weiche MDEF (INT)",
-		"ASPD": "Angriffsgeschwindigkeit (max. 190) – abhängig von Beruf, Waffe, AGI und DEX"}
 	for r in rows:
-		var rl = _lbl(r[0], 13, Color(0.2, 0.25, 0.5))
-		if tips2.has(r[0]):
-			rl.tooltip_text = tips2[r[0]]
-			rl.mouse_filter = Control.MOUSE_FILTER_STOP
+		var rl = _lbl(r[0], 13, Color(0.75, 0.82, 1))
+		rl.tooltip_text = r[2]
+		rl.mouse_filter = Control.MOUSE_FILTER_STOP
 		g2.add_child(rl)
-		g2.add_child(_lbl(r[1]))
-	w.body.add_child(_lbl("Statuspunkte: %d" % Game.P.spoints, 14, Color(0.6, 0.3, 0.05)))
+		g2.add_child(_lbl(r[1], 13))
+	# Unten: aktive Sondereffekte aus Karten, Ausrüstung und Haustier
+	var fx_lines := _active_effects()
+	var bp = _panel()
+	w.body.add_child(bp)
+	var bv = VBoxContainer.new()
+	bp.add_child(bv)
+	bv.add_child(_head("Karten- und Ausrüstungseffekte"))
+	var fl = _lbl("Keine besonderen Effekte. Setze Karten in Ausrüstung mit Slots ein." if fx_lines.is_empty() else " · ".join(fx_lines), 12, Color(0.8, 0.85, 0.95))
+	fl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	fl.custom_minimum_size.x = CHAR_W - 40
+	bv.add_child(fl)
 	if not w.visible:
 		_show(w)
+
+
+func _active_effects() -> Array:
+	var D = Game.D
+	var out: Array = []
+	for r in D.get("race_dmg", {}):
+		out.append("+%d%% gegen %s" % [D.race_dmg[r], DB.RACES.get(r, r)])
+	for s in D.get("size_dmg", {}):
+		out.append("+%d%% gegen %s" % [D.size_dmg[s], DB.SIZES[int(s)]])
+	for e in D.get("ele_dmg", {}):
+		out.append("+%d%% gegen %s" % [D.ele_dmg[e], DB.ELEMENTS[int(e)]])
+	if int(D.get("boss_dmg", 0)) > 0:
+		out.append("+%d%% gegen MVPs" % D.boss_dmg)
+	for r in D.get("race_res", {}):
+		out.append("−%d%% von %s" % [D.race_res[r], DB.RACES.get(r, r)])
+	for e in D.get("ele_res", {}):
+		out.append("−%d%% von %s" % [D.ele_res[e], DB.ELEMENTS[int(e)]])
+	for st in D.get("status_atk", {}):
+		out.append("%d%% %s beim Angriff" % [D.status_atk[st], DB.STATUS_NAMES.get(st, st)])
+	for st in D.get("immune", {}):
+		out.append("immun: %s" % DB.STATUS_NAMES.get(st, st))
+	if int(D.get("over_max", 0)) > 0:
+		out.append("Überverfeinerung +1~%d" % D.over_max)
+	if int(D.get("lifesteal", 0)) > 0:
+		out.append("%d%% Lebensraub" % D.lifesteal)
+	if int(D.get("dmg_pct", 0)) != 0:
+		out.append("Schaden %+d%%" % D.dmg_pct)
+	return out
+
+
+# ---------------------------------------------------------------- Items: gemeinsame Bausteine
+func item_tip(e: Dictionary) -> String:
+	var t: String = Game.item_label(e) + "\n" + DB.item_desc(e.id)
+	var cs: Array = e.get("cards", [])
+	if not cs.is_empty():
+		for c in cs:
+			t += "\n◆ %s: %s" % [DB.item(c).name, DB.fx_text(DB.CARDS[str(c).substr(5)].fx).replace("\n", ", ")]
+	return t
+
+
+func _item_cell(e, sz: float, selected: bool, cb: Callable) -> Button:
+	var b = Button.new()
+	b.focus_mode = Control.FOCUS_NONE
+	b.custom_minimum_size = Vector2(sz, sz)
+	b.add_theme_stylebox_override("normal", _sb(Color(0.06, 0.08, 0.16, 0.9) if not selected else Color(0.3, 0.24, 0.08), Color(0.3, 0.36, 0.55, 0.7) if not selected else Color(1, 0.85, 0.45), 4, 2 if selected else 1, 2))
+	b.add_theme_stylebox_override("hover", _sb(Color(0.12, 0.16, 0.3, 0.95), Color(0.88, 0.74, 0.44), 4, 1, 2))
+	if e == null:
+		b.disabled = true
+		b.add_theme_stylebox_override("disabled", _sb(Color(0.04, 0.05, 0.1, 0.6), Color(0.22, 0.26, 0.4, 0.4), 4, 1, 2))
+		return b
+	b.icon = _icon(e.id)
+	b.expand_icon = true
+	b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	b.tooltip_text = item_tip(e)
+	if int(e.get("n", 1)) > 1:
+		var l = _lbl(str(e.n), 10, Color(1, 1, 1))
+		l.position = Vector2(sz - 6 - 6 * str(e.n).length(), sz - 15)
+		b.add_child(l)
+	if int(e.get("ref", 0)) > 0:
+		var rl = _lbl("+%d" % e.ref, 10, Color(1, 0.85, 0.4))
+		rl.position = Vector2(3, 1)
+		b.add_child(rl)
+	var it: Dictionary = DB.item(e.id)
+	var slots := int(it.get("slots", 0))
+	if it.type in ["weapon", "armor"] and slots > 0:
+		var cs: Array = e.get("cards", [])
+		for k in slots:
+			var dot = ColorRect.new()
+			dot.color = Color(0.75, 0.55, 1) if k < cs.size() else Color(0.3, 0.32, 0.45)
+			dot.size = Vector2(4, 4)
+			dot.position = Vector2(3 + k * 6, sz - 8)
+			dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			b.add_child(dot)
+	b.pressed.connect(cb)
+	return b
+
+
+func _type_line(it: Dictionary) -> String:
+	match it.type:
+		"weapon": return "Waffe · %s" % DB.WEAPON_NAMES[it.wtype]
+		"armor": return "Ausrüstung · %s" % ("Accessoire" if it.slot == "acc" else DB.SLOT_NAMES[it.slot])
+		"card": return "Karte · für %s" % ("Accessoire" if it.slot == "acc" else DB.SLOT_NAMES[it.slot])
+		"use": return "Verbrauchsgegenstand"
+		"ammo": return "Munition"
+		"egg": return "Haustier-Ei"
+	return "Sonstiges"
 
 
 # ---------------------------------------------------------------- Inventar
 func _inv_filter(e: Dictionary) -> bool:
 	var t: String = DB.item(e.id).type
 	match inv_tab:
+		"all": return true
 		"use": return t in ["use", "egg"]
 		"equip": return t in ["weapon", "armor", "ammo"]
 		_: return t in ["etc", "card"]
@@ -884,95 +1241,159 @@ func _inv_filter(e: Dictionary) -> bool:
 func _open_inv() -> void:
 	var w = _win("inv", "Inventar", Vector2(500, 50))
 	w.clear()
+	var inv: Array = Game.P.inv
+	if inv_sel >= inv.size():
+		inv_sel = -1
+	var h = HBoxContainer.new()
+	h.add_theme_constant_override("separation", 10)
+	w.body.add_child(h)
+	var left = VBoxContainer.new()
+	left.add_theme_constant_override("separation", 6)
+	h.add_child(left)
 	var tabs = HBoxContainer.new()
-	w.body.add_child(tabs)
-	for t in [["Verbrauch", "use"], ["Ausrüstung", "equip"], ["Sonstiges", "etc"]]:
+	tabs.add_theme_constant_override("separation", 3)
+	left.add_child(tabs)
+	for t in [["Alle", "all"], ["Verbrauch", "use"], ["Ausrüstung", "equip"], ["Sonstiges", "etc"]]:
 		var tt: String = t[1]
-		var b = _btn(t[0], func():
+		var n := 0
+		var keep = inv_tab
+		inv_tab = tt
+		for e in inv:
+			if _inv_filter(e):
+				n += 1
+		inv_tab = keep
+		var b = _btn("%s (%d)" % [t[0], n], func():
 			inv_tab = tt
 			inv_sel = -1
 			card_mode = -1
 			_open_inv())
 		if inv_tab == tt:
-			b.add_theme_stylebox_override("normal", _sb(Color(0.65, 0.75, 0.95), Color(0.3, 0.4, 0.75), 4, 1, 6))
+			b.add_theme_stylebox_override("normal", _sb(Color(0.3, 0.24, 0.08), Color(1, 0.85, 0.45), 4, 1, 6))
 		tabs.add_child(b)
 	var sc = ScrollContainer.new()
-	sc.custom_minimum_size = Vector2(312, 190)
+	sc.custom_minimum_size = Vector2(9 * 46 + 6, 5 * 46 + 4)
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	w.body.add_child(sc)
+	left.add_child(sc)
 	var g = GridContainer.new()
-	g.columns = 7
+	g.columns = 9
+	g.add_theme_constant_override("h_separation", 4)
+	g.add_theme_constant_override("v_separation", 4)
 	sc.add_child(g)
-	var inv: Array = Game.P.inv
-	if inv_sel >= inv.size():
-		inv_sel = -1
+	var shown := 0
 	for i in inv.size():
 		var e: Dictionary = inv[i]
 		if not _inv_filter(e):
 			continue
-		var b = Button.new()
-		b.focus_mode = Control.FOCUS_NONE
-		b.icon = _icon(e.id)
-		b.custom_minimum_size = Vector2(42, 42)
-		b.expand_icon = true
-		b.tooltip_text = Game.item_label(e) + "\n" + DB.item_desc(e.id)
-		if int(e.n) > 1:
-			var l = _lbl(str(e.n), 11, Color(1, 1, 1))
-			l.position = Vector2(2, 28)
-			b.add_child(l)
-		if i == inv_sel:
-			b.add_theme_stylebox_override("normal", _sb(Color(1, 0.92, 0.65), Color(0.85, 0.6, 0.2), 4, 2, 2))
 		var ii = i
-		b.pressed.connect(func(): _inv_click(ii))
-		g.add_child(b)
-	# Details
-	if inv_sel >= 0:
-		var e: Dictionary = inv[inv_sel]
-		var it = DB.item(e.id)
-		w.body.add_child(_lbl(Game.item_label(e), 14, Color(0.15, 0.2, 0.5)))
-		var dl = _lbl(DB.item_desc(e.id), 12)
-		dl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		dl.custom_minimum_size.x = 300
-		w.body.add_child(dl)
-		if e.has("cards") and e.cards.size() > 0:
-			var cn: Array = []
-			for c in e.cards:
-				cn.append(DB.item(c).name)
-			w.body.add_child(_lbl("Karten: " + ", ".join(cn), 12, Color(0.45, 0.3, 0.7)))
-		var act = HBoxContainer.new()
-		w.body.add_child(act)
-		if it.type == "ammo":
-			act.add_child(_btn("Als Munition", func():
-				world.use_item(inv_sel)
-				_open_inv()))
-		if it.type == "egg":
-			act.add_child(_btn("Ausbrüten", func():
-				world.use_item(inv_sel)
-				inv_sel = -1
-				_open_inv()))
-		if it.type == "use":
-			act.add_child(_btn("Benutzen", func(): world.use_item(inv_sel)))
-			act.add_child(_btn("Auf Leiste", func(): assign_hotbar({"t": "item", "id": e.id})))
-		elif it.type in ["weapon", "armor"]:
-			act.add_child(_btn("Ausrüsten", func():
-				world.use_item(inv_sel)
-				inv_sel = -1
-				_open_inv()))
-		elif it.type == "card":
-			act.add_child(_btn("Einsetzen", func():
-				card_mode = inv_sel
-				_card_targets()))
-		act.add_child(_btn("Wegwerfen", func():
-			var n: int = int(e.n)
-			Game.remove_index(inv_sel, n)
-			Game.msg.emit("%s x%d weggeworfen." % [it.name, n], Color(0.7, 0.7, 0.75))
-			inv_sel = -1
-			_open_inv()))
-	w.body.add_child(_lbl("Gewicht %d / %d   ·   %s Gold" % [Game.D.weight, Game.D.maxweight, _fmt(int(Game.P.gold))], 12, Color(0.35, 0.35, 0.45)))
+		g.add_child(_item_cell(e, 42, i == inv_sel, func(): _inv_click(ii)))
+		shown += 1
+	for k in max(0, 45 - shown) + (9 - (max(45, shown) % 9)) % 9:
+		g.add_child(_item_cell(null, 42, false, Callable()))
+	# Gewicht
+	var wr: float = Game.weight_ratio()
+	var wl = _xp_bar("Gewicht %d / %d%s" % [Game.D.weight, Game.D.maxweight, "  – überladen!" if wr >= 0.9 else ("  – schwer (keine Regeneration)" if wr >= 0.5 else "")], wr,
+		Color(0.45, 0.7, 1) if wr < 0.5 else (Color(1, 0.7, 0.3) if wr < 0.9 else Color(1, 0.35, 0.3)), 9 * 46.0)
+	left.add_child(wl)
+	left.add_child(_lbl("%s Gold" % _fmt(int(Game.P.gold)), 13, Color(1, 0.85, 0.4)))
+	# Rechts: Details
+	var dp = _panel(Vector2(250, 0))
+	dp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	h.add_child(dp)
+	var dv = VBoxContainer.new()
+	dv.add_theme_constant_override("separation", 6)
+	dp.add_child(dv)
+	if inv_sel < 0:
+		dv.add_child(_head("Details"))
+		var hl = _lbl("Item antippen für Details.\nDoppeltipp: benutzen bzw. ausrüsten.\n\nKarten setzt du in Ausrüstung mit freien Slots ein (violette Punkte = belegt).", 12, Color(0.7, 0.75, 0.9))
+		hl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		hl.custom_minimum_size.x = 230
+		dv.add_child(hl)
+	else:
+		_item_details(dv, inv[inv_sel], inv_sel)
 	if not w.visible:
 		_show(w)
-	else:
-		w.reset_size()
+
+
+func _item_details(dv: VBoxContainer, e: Dictionary, idx: int) -> void:
+	var it: Dictionary = DB.item(e.id)
+	var top = HBoxContainer.new()
+	top.add_theme_constant_override("separation", 8)
+	dv.add_child(top)
+	var ic = TextureRect.new()
+	ic.texture = _icon(e.id)
+	ic.custom_minimum_size = Vector2(48, 48)
+	ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	ic.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	top.add_child(ic)
+	var tv = VBoxContainer.new()
+	top.add_child(tv)
+	var ncol := Color(0.85, 0.7, 1) if it.type == "card" else (Color(1, 0.9, 0.6) if it.type in ["weapon", "armor"] else Color(1, 1, 1))
+	var nl = _lbl(Game.item_label(e) + ("  ×%d" % int(e.n) if int(e.n) > 1 else ""), 14, ncol)
+	nl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	nl.custom_minimum_size.x = 170
+	tv.add_child(nl)
+	var tl: String = _type_line(it)
+	if it.type == "weapon":
+		tl = "Waffe · %s · Stufe %d" % [DB.WEAPON_NAMES[it.wtype], DB.weapon_level(e.id)]
+	tv.add_child(_lbl(tl, 11, Color(0.65, 0.7, 0.85)))
+	var dl = _lbl(DB.item_desc(e.id), 12, Color(0.88, 0.9, 1))
+	dl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	dl.custom_minimum_size.x = 230
+	dv.add_child(dl)
+	if it.type in ["weapon", "armor"]:
+		var slots := int(it.get("slots", 0))
+		var err := Game.can_equip(e.id)
+		if err != "":
+			dv.add_child(_lbl(err, 11, Color(1, 0.55, 0.45)))
+		if slots > 0:
+			var cs: Array = e.get("cards", [])
+			var sl = VBoxContainer.new()
+			dv.add_child(sl)
+			for k in slots:
+				if k < cs.size():
+					var cl = _lbl("◆ %s – %s" % [DB.item(cs[k]).name, DB.fx_text(DB.CARDS[str(cs[k]).substr(5)].fx).replace("\n", ", ")], 11, Color(0.8, 0.65, 1))
+					cl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+					cl.custom_minimum_size.x = 230
+					sl.add_child(cl)
+				else:
+					sl.add_child(_lbl("◇ freier Slot", 11, Color(0.5, 0.52, 0.65)))
+	var act = HFlowContainer.new()
+	act.add_theme_constant_override("h_separation", 4)
+	act.add_theme_constant_override("v_separation", 4)
+	dv.add_child(act)
+	if it.type == "ammo":
+		act.add_child(_btn("Als Munition", func():
+			world.use_item(idx)
+			_open_inv()))
+	if it.type == "egg":
+		act.add_child(_btn("Ausbrüten", func():
+			world.use_item(idx)
+			inv_sel = -1
+			_open_inv()))
+	if it.type == "use":
+		act.add_child(_btn("Benutzen", func(): world.use_item(idx)))
+		act.add_child(_btn("Auf Leiste", func(): assign_hotbar({"t": "item", "id": e.id})))
+	elif it.type in ["weapon", "armor"]:
+		var eb = _btn("Ausrüsten", func():
+			world.use_item(idx)
+			inv_sel = -1
+			_open_inv())
+		eb.disabled = Game.can_equip(e.id) != ""
+		act.add_child(eb)
+	elif it.type == "card":
+		act.add_child(_btn("Einsetzen", func():
+			card_mode = idx
+			_card_targets()))
+	act.add_child(_btn("Wegwerfen", func():
+		var n: int = int(e.n)
+		dialog("Wegwerfen", "%s ×%d wirklich wegwerfen?" % [Game.item_label(e), n], ["Wegwerfen", "Abbrechen"], func(k):
+			close_dialog()
+			if k == 0 and Game.P.inv.has(e):
+				Game.remove_index(Game.P.inv.find(e), n)
+				Game.msg.emit("%s x%d weggeworfen." % [it.name, n], Color(0.7, 0.7, 0.75))
+				inv_sel = -1
+				_open_inv())))
 
 
 func _inv_click(i: int) -> void:
@@ -983,11 +1404,17 @@ func _inv_click(i: int) -> void:
 			world.use_item(i)
 			inv_sel = -1
 			last_click.i = -1
-			_open_inv()
+			if tab_open("equip"):
+				_open_equip()
+			else:
+				_open_inv()
 			return
 	last_click = {"i": i, "t": t}
 	inv_sel = i
-	_open_inv()
+	if tab_open("equip"):
+		_open_equip()
+	else:
+		_open_inv()
 
 
 func _card_targets() -> void:
@@ -1017,40 +1444,151 @@ func _card_targets() -> void:
 		_open_inv())
 
 
-# ---------------------------------------------------------------- Ausrüstung
+
+# ---------------------------------------------------------------- Ausrüstung (wie das RO-Ausrüstungsfenster)
+func _equip_slot_box(slot: String) -> Control:
+	var e = Game.P.equip.get(slot)
+	var b = Button.new()
+	b.focus_mode = Control.FOCUS_NONE
+	b.custom_minimum_size = Vector2(232, 50)
+	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	b.add_theme_stylebox_override("normal", _sb(Color(0.05, 0.07, 0.15, 0.9), Color(0.3, 0.36, 0.55, 0.7), 5, 1, 6))
+	b.add_theme_stylebox_override("hover", _sb(Color(0.12, 0.16, 0.3, 0.95), Color(0.88, 0.74, 0.44), 5, 1, 6))
+	b.add_theme_stylebox_override("disabled", _sb(Color(0.04, 0.05, 0.1, 0.6), Color(0.22, 0.26, 0.4, 0.4), 5, 1, 6))
+	var hb = HBoxContainer.new()
+	hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hb.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	hb.offset_left = 6
+	hb.add_theme_constant_override("separation", 8)
+	b.add_child(hb)
+	var ic = TextureRect.new()
+	ic.custom_minimum_size = Vector2(36, 36)
+	ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hb.add_child(ic)
+	var tv = VBoxContainer.new()
+	tv.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tv.alignment = BoxContainer.ALIGNMENT_CENTER
+	tv.add_theme_constant_override("separation", 0)
+	hb.add_child(tv)
+	var cap = _lbl(DB.SLOT_NAMES[slot], 10, Color(0.6, 0.65, 0.82))
+	cap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tv.add_child(cap)
+	if e == null:
+		b.disabled = true
+		var nl = _lbl("—", 13, Color(0.45, 0.48, 0.6))
+		nl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		tv.add_child(nl)
+		return b
+	ic.texture = _icon(e.id)
+	var nm = _lbl(Game.item_label(e), 13, Color(1, 0.92, 0.7))
+	nm.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	nm.clip_text = true
+	nm.custom_minimum_size.x = 170
+	tv.add_child(nm)
+	var cs: Array = e.get("cards", [])
+	if not cs.is_empty():
+		var cn: Array = []
+		for c in cs:
+			cn.append(DB.MOBS[str(c).substr(5)].name)
+		var cl = _lbl("◆ " + ", ".join(cn), 10, Color(0.8, 0.65, 1))
+		cl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		cl.clip_text = true
+		cl.custom_minimum_size.x = 170
+		tv.add_child(cl)
+	b.tooltip_text = item_tip(e) + "\n\n(Antippen zum Ablegen)"
+	var sl: String = slot
+	b.pressed.connect(func():
+		Audio.ui("ui_click", -6.0)
+		Game.unequip(sl)
+		world.player.refresh_look())
+	return b
+
+
 func _open_equip() -> void:
 	var w = _win("equip", "Ausrüstung", Vector2(250, 260))
 	w.clear()
-	var g = GridContainer.new()
-	g.columns = 2
-	w.body.add_child(g)
-	for slot in DB.EQUIP_SLOTS:
-		g.add_child(_lbl(DB.SLOT_NAMES[slot], 12, _tc(Color(0.3, 0.35, 0.6))))
-		var e = Game.P.equip.get(slot)
-		var sl: String = slot
-		var b = _btn(Game.item_label(e) if e != null else "—", func(): Game.unequip(sl), 200)
-		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		if e != null:
-			b.icon = _icon(e.id)
-			var tip = DB.item_desc(e.id)
-			if e.get("cards", []).size() > 0:
-				var cn: Array = []
-				for c in e.cards:
-					cn.append(DB.item(c).name)
-				tip += "\nKarten: " + ", ".join(cn)
-			b.tooltip_text = tip + "\n(Antippen zum Ablegen)"
-		else:
-			b.disabled = true
-		g.add_child(b)
+	var D = Game.D
+	var h = HBoxContainer.new()
+	h.add_theme_constant_override("separation", 10)
+	w.body.add_child(h)
+	var lc = VBoxContainer.new()
+	lc.add_theme_constant_override("separation", 4)
+	h.add_child(lc)
+	for sl in ["head", "armor", "garment", "acc1"]:
+		lc.add_child(_equip_slot_box(sl))
+	var mid = VBoxContainer.new()
+	mid.add_theme_constant_override("separation", 4)
+	mid.alignment = BoxContainer.ALIGNMENT_CENTER
+	h.add_child(mid)
+	mid.add_child(_preview(Vector2(190, 168), 1.9))
+	var el = _lbl("Angriff: %s   ·   Rüstung: %s" % [DB.ELEMENTS[int(D.welem)], DB.ELEMENTS[int(D.get("armor_el", 0))]], 11, Color(0.75, 0.8, 0.95))
+	el.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	mid.add_child(el)
+	var rc = VBoxContainer.new()
+	rc.add_theme_constant_override("separation", 4)
+	h.add_child(rc)
+	for sl in ["weapon", "shield", "shoes", "acc2"]:
+		rc.add_child(_equip_slot_box(sl))
+	# Werte-Leiste
+	var sp = _panel()
+	w.body.add_child(sp)
+	var sh = HBoxContainer.new()
+	sh.add_theme_constant_override("separation", 18)
+	sp.add_child(sh)
+	for kv in [["ATK", "%d+%d" % [D.satk, D.watk + D.mastery + int(D.bonus_atk_buff)]], ["MATK", "%d~%d" % [D.matk_min, D.matk_max]],
+			["DEF", "%d+%d" % [D.def, D.vdef]], ["MDEF", "%d+%d" % [D.mdef, D.smdef]], ["HIT", str(D.hit)], ["FLEE", str(D.flee)], ["ASPD", str(int(D.aspd))]]:
+		var kh = HBoxContainer.new()
+		kh.add_theme_constant_override("separation", 4)
+		kh.add_child(_lbl(kv[0], 11, Color(0.65, 0.72, 0.95)))
+		kh.add_child(_lbl(kv[1], 13, Color(1, 1, 1)))
+		sh.add_child(kh)
+	# Munition
 	if Game.weapon_type() == "bow" or str(Game.P.get("ammo", "")) != "":
 		var am := str(Game.P.get("ammo", ""))
-		var ab = _btn(("%s × %d" % [DB.item(am).name, Game.arrow_count()]) if am != "" and Game.arrow_count() > 0 else "— keine Pfeile —", func(): pass, 200)
-		ab.disabled = true
-		if am != "":
-			ab.icon = _icon(am)
-		g.add_child(_lbl("Munition", 12, _tc(Color(0.3, 0.35, 0.6))))
-		g.add_child(ab)
-	w.body.add_child(_lbl("Antippen = ablegen. Ausrüsten im Inventar (Doppeltipp).", 11, Color(0.4, 0.4, 0.5)))
+		var ah = HBoxContainer.new()
+		w.body.add_child(ah)
+		ah.add_child(_lbl("Munition:", 12, Color(0.65, 0.72, 0.95)))
+		if am != "" and Game.arrow_count() > 0:
+			var ai = TextureRect.new()
+			ai.texture = _icon(am)
+			ai.custom_minimum_size = Vector2(20, 20)
+			ai.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			ah.add_child(ai)
+			ah.add_child(_lbl("%s × %d  (%s)" % [DB.item(am).name, Game.arrow_count(), DB.ELEMENTS[int(DB.item(am).get("element", 0))]], 12))
+		else:
+			ah.add_child(_lbl("keine Pfeile – bei Mira kaufen", 12, Color(1, 0.6, 0.45)))
+	# Ausrüstbares aus dem Inventar
+	w.body.add_child(_head("Aus dem Inventar anlegen (antippen)"))
+	var sc = ScrollContainer.new()
+	sc.custom_minimum_size = Vector2(CHAR_W - 24, 98)
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	w.body.add_child(sc)
+	var g = GridContainer.new()
+	g.columns = 14
+	g.add_theme_constant_override("h_separation", 4)
+	g.add_theme_constant_override("v_separation", 4)
+	sc.add_child(g)
+	var n := 0
+	for i in Game.P.inv.size():
+		var e: Dictionary = Game.P.inv[i]
+		var it: Dictionary = DB.item(e.id)
+		if not (it.type in ["weapon", "armor", "ammo"]):
+			continue
+		var ii: int = i
+		var c = _item_cell(e, 44, false, func():
+			Audio.ui("ui_click", -6.0)
+			world.use_item(ii)
+			world.player.refresh_look())
+		if it.type != "ammo" and Game.can_equip(e.id) != "":
+			c.modulate = Color(1, 0.55, 0.55, 0.6)
+			c.tooltip_text += "\n\n" + Game.can_equip(e.id)
+		g.add_child(c)
+		n += 1
+	if n == 0:
+		g.add_child(_lbl("Keine Ausrüstung im Inventar.", 12, Color(0.6, 0.62, 0.75)))
 	if not w.visible:
 		_show(w)
 
@@ -1415,71 +1953,137 @@ func _skill_owner(id: String) -> String:
 
 
 # ---------------------------------------------------------------- Menü
+# ---------------------------------------------------------------- Menü (mit Reitern)
+var menu_tab := "game"
+
+
+func _tab_row(parent: Control, tabs: Array, cur: String, cb: Callable) -> void:
+	var h = HBoxContainer.new()
+	h.add_theme_constant_override("separation", 3)
+	parent.add_child(h)
+	for t in tabs:
+		var key: String = t[1]
+		var b = _btn(str(t[0]), func(): cb.call(key))
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.custom_minimum_size.y = 28
+		if key == cur:
+			b.add_theme_stylebox_override("normal", _sb(Color(0.3, 0.24, 0.08), Color(1, 0.85, 0.45), 4, 2, 6))
+			b.add_theme_color_override("font_color", Color(1, 0.92, 0.65))
+		h.add_child(b)
+	var sep = ColorRect.new()
+	sep.color = Color(0.88, 0.74, 0.44, 0.35)
+	sep.custom_minimum_size = Vector2(0, 1)
+	parent.add_child(sep)
+
+
 func _open_menu() -> void:
-	var w = _win("menu", "Menü", Vector2(360, 120))
+	var w = _win("menu", "Menü", Vector2(380, 90))
 	w.clear()
-	w.body.add_child(_btn("Spiel speichern", func():
-		world._store_pos()
-		Game.save_game()
-		Game.msg.emit("Spiel gespeichert.", Color(0.7, 1, 0.7)), 240))
-	w.body.add_child(_btn("Steuerung & Hilfe", func(): _help(), 240))
-	if bool(Game.P.get("has_peco", false)) and Game.skill_lv("kn_riding") > 0:
-		w.body.add_child(_btn("Absitzen" if Game.riding() else "Auf den Peco steigen", func():
-			world.dialogs.set_riding(not Game.riding())
-			_open_menu(), 240))
-	if str(Game.P.get("net_id", "")) != "":
-		w.body.add_child(_btn("Konto-Code kopieren", func():
-			Net.copy_text(account_code())
-			dialog("Konto-Code", "Dein Konto-Code wurde kopiert:\n\n%s\n\nDamit lädst du deinen Charakter auf einem anderen Gerät (Titelbildschirm › Mit Konto-Code laden). Gib ihn niemandem weiter!" % account_code(), [], func(_k): close_dialog()), 240))
-	w.body.add_child(_lbl("Klang", 14, Color(0.2, 0.25, 0.55)))
-	for e in [["Gesamt", "master"], ["Musik", "music"], ["Effekte", "sfx"], ["Umgebung", "amb"]]:
-		var row = HBoxContainer.new()
-		var l = _lbl(e[0], 12)
-		l.custom_minimum_size.x = 72
-		row.add_child(l)
-		var sl = HSlider.new()
-		sl.min_value = 0.0
-		sl.max_value = 1.0
-		sl.step = 0.05
-		sl.value = Audio.vol[e[1]]
-		sl.custom_minimum_size = Vector2(160, 24)
-		var key: String = e[1]
-		sl.value_changed.connect(func(v):
-			Audio.set_volume(key, v)
-			if key == "sfx":
-				Audio.ui("ui_click", -4.0))
-		row.add_child(sl)
-		w.body.add_child(row)
-	var mute = CheckBox.new()
-	mute.text = "Ton aus"
-	mute.button_pressed = Audio.muted
-	mute.toggled.connect(func(_on): Audio.toggle_mute())
-	w.body.add_child(mute)
-	w.body.add_child(_lbl("Grafik", 14, Color(0.2, 0.25, 0.55)))
-	for opt in [["Vollbild (F11)", "fullscreen"], ["VSync", "vsync"], ["FPS anzeigen", "show_fps"], ["Bildschirmwackeln", "screen_shake"]]:
-		var cb = CheckBox.new()
-		cb.text = opt[0]
-		var key2: String = opt[1]
-		cb.button_pressed = bool(Settings.get(key2))
-		cb.disabled = key2 in ["fullscreen", "vsync"] and not Settings.desktop()
-		cb.toggled.connect(func(on): Settings.set_value(key2, on))
-		w.body.add_child(cb)
-	if not Settings.is_release():
-		w.body.add_child(_btn("Cheats (Testmodus)", func(): _open_cheats(), 240))
-	w.body.add_child(_btn("Zum Titelbildschirm", func():
-		world._store_pos()
-		Game.save_game()
-		get_tree().reload_current_scene(), 240))
-	w.body.add_child(_lbl("Besiegte Monster: %d   ·   MVPs: %d" % [Game.P.kills, Game.P.mvp], 11, Color(0.4, 0.4, 0.5)))
+	w.custom_minimum_size = Vector2(400, 0)
+	_tab_row(w.body, [["Spiel", "game"], ["Klang", "sound"], ["Grafik", "gfx"], ["Steuerung", "help"]], menu_tab, func(k):
+		menu_tab = k
+		_open_menu())
+	match menu_tab:
+		"game":
+			w.body.add_child(_btn("Spiel speichern", func():
+				world._store_pos()
+				Game.save_game()
+				Game.msg.emit("Spiel gespeichert.", Color(0.7, 1, 0.7))))
+			if bool(Game.P.get("has_peco", false)) and Game.skill_lv("kn_riding") > 0:
+				w.body.add_child(_btn("Absitzen" if Game.riding() else "Auf den Peco steigen", func():
+					world.dialogs.set_riding(not Game.riding())
+					_open_menu()))
+			w.body.add_child(_btn("Auftragsbuch (L)", func():
+				w.visible = false
+				world.quests.open_log()))
+			if str(Game.P.get("net_id", "")) != "":
+				w.body.add_child(_btn("Konto-Code kopieren", func():
+					Net.copy_text(account_code())
+					dialog("Konto-Code", "Dein Konto-Code wurde kopiert:\n\n%s\n\nDamit lädst du deinen Charakter auf einem anderen Gerät (Titelbildschirm › Mit Konto-Code laden). Gib ihn niemandem weiter!" % account_code(), [], func(_k): close_dialog())))
+			if not Settings.is_release():
+				var cb = _btn("Cheats (Testmodus)", func(): _open_cheats())
+				cb.add_theme_color_override("font_color", Color(0.85, 0.7, 1))
+				w.body.add_child(cb)
+			w.body.add_child(_btn("Zum Titelbildschirm", func():
+				world._store_pos()
+				Game.save_game()
+				get_tree().reload_current_scene()))
+			var stp = _panel()
+			w.body.add_child(stp)
+			var sg = GridContainer.new()
+			sg.columns = 2
+			sg.add_theme_constant_override("h_separation", 16)
+			stp.add_child(sg)
+			for kv in [["Besiegte Monster", _fmt(int(Game.P.kills))], ["Besiegte MVPs", str(Game.P.mvp)], ["Gold", _fmt(int(Game.P.gold))]]:
+				sg.add_child(_lbl(kv[0], 12, Color(0.65, 0.72, 0.95)))
+				sg.add_child(_lbl(kv[1], 12))
+		"sound":
+			for e in [["Gesamt", "master"], ["Musik", "music"], ["Effekte", "sfx"], ["Umgebung", "amb"]]:
+				var row = HBoxContainer.new()
+				var l = _lbl(e[0], 13)
+				l.custom_minimum_size.x = 90
+				row.add_child(l)
+				var sl = HSlider.new()
+				sl.min_value = 0.0
+				sl.max_value = 1.0
+				sl.step = 0.05
+				sl.value = Audio.vol[e[1]]
+				sl.custom_minimum_size = Vector2(250, 28)
+				var key: String = e[1]
+				var pl = _lbl("%d%%" % int(Audio.vol[e[1]] * 100), 12, Color(0.7, 0.75, 0.9))
+				pl.custom_minimum_size.x = 40
+				sl.value_changed.connect(func(v):
+					Audio.set_volume(key, v)
+					pl.text = "%d%%" % int(v * 100)
+					if key == "sfx":
+						Audio.ui("ui_click", -4.0))
+				row.add_child(sl)
+				row.add_child(pl)
+				w.body.add_child(row)
+			var mute = CheckBox.new()
+			mute.text = "Ton aus"
+			mute.button_pressed = Audio.muted
+			mute.toggled.connect(func(_on): Audio.toggle_mute())
+			w.body.add_child(mute)
+		"gfx":
+			for opt in [["Vollbild (F11)", "fullscreen"], ["VSync", "vsync"], ["FPS anzeigen", "show_fps"], ["Bildschirmwackeln", "screen_shake"]]:
+				var cb = CheckBox.new()
+				cb.text = opt[0]
+				var key2: String = opt[1]
+				cb.button_pressed = bool(Settings.get(key2))
+				cb.disabled = key2 in ["fullscreen", "vsync"] and not Settings.desktop()
+				cb.toggled.connect(func(on): Settings.set_value(key2, on))
+				w.body.add_child(cb)
+			if not Settings.desktop():
+				w.body.add_child(_lbl("Vollbild und VSync steuert im Browser der Browser selbst.", 11, Color(0.6, 0.62, 0.75)))
+		"help":
+			var sc = ScrollContainer.new()
+			sc.custom_minimum_size = Vector2(390, 300)
+			sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+			w.body.add_child(sc)
+			var rt = RichTextLabel.new()
+			rt.bbcode_enabled = true
+			rt.fit_content = true
+			rt.custom_minimum_size.x = 376
+			rt.add_theme_font_size_override("normal_font_size", 12)
+			rt.add_theme_font_size_override("bold_font_size", 13)
+			rt.text = HELP_TEXT
+			sc.add_child(rt)
 	if not w.visible:
 		_show(w)
+	else:
+		w.reset_size()
+
+
+const HELP_TEXT := "[b][color=#ffd98a]Bewegen & Kämpfen[/color][/b]\nTippen/Klicken: laufen, Monster angreifen, NPCs ansprechen, Items aufheben.\nZielskills: Skill wählen, dann Monster antippen. Rechtsklick/Esc bricht ab.\n\n[b][color=#ffd98a]Tasten[/color][/b]\n1–9 Schnellleiste · X Sitzen (doppelte Regeneration)\nC Status · E Ausrüstung · I Inventar · K Skills · J Haustier (Tab wechselt den Reiter)\nG Sozial · L Auftragsbuch · W Handwagen · Esc Fenster schließen / Menü\nEmotes: Alt+1–0 oder /! /? /lv /ho /swt /an /heh /thx /gg /zzz /... /$\n\n[b][color=#ffd98a]Kamera[/color][/b]\nRechte Maustaste halten und ziehen (Shift: Neigung), Mausrad: Zoom, Doppelklick rechts: zurücksetzen.\n\n[b][color=#ffd98a]Controller[/color][/b]\nLinker Stick laufen · A angreifen/sprechen · B abbrechen · X sitzen · Y Menü\nSteuerkreuz, LB/RB, LT/RT: Schnellleiste · Im Charakterfenster: LB/RB wechselt den Reiter\n\n[b][color=#ffd98a]Wie in Ragnarok[/color][/b]\nZiel antippen: oben stehen Element (Stufe 1–4), Rasse und Größe – wähle passende Elemente, Pfeile und Karten!\nKarten: Waffe = mehr Schaden gegen Rasse/Größe/Element oder Zustand beim Angriff · Schild = weniger Schaden von einer Rasse · Umhang = weniger Elementschaden · Kopf = Immunität · Rüstung = Rüstungselement.\nZustände: Gift, Blindheit (HIT/FLEE −25%), Stille (keine Skills), Schlaf, Fluch (ATK −25%, langsam), Betäubung, Frost. Grüner Trank heilt die meisten.\nBogen braucht Pfeile (bei Mira). Verfeinern bei Schmied Borin – sicher bis +4 (Rüstung) bzw. +7/+6/+5/+4 je Waffenstufe.\n\n[b][color=#ffd98a]Dienste[/color][/b]\nLager & Handwagen: Reiseführerin Lia · Aufträge & Peco-Stall: Wache Tomas · Haustiere: Köder bei Mira."
 
 
 func _help() -> void:
-	dialog("Steuerung", "Tippen/Klicken: laufen, Monster angreifen, NPCs ansprechen, Items aufheben.\n1–9: Hotbar (Skills & Tränke)\nC: Status · I: Inventar · E: Ausrüstung · K: Skills\nX: Sitzen (doppelte Regeneration)\nZielskills: Skill wählen, dann Monster antippen. Rechtsklick/Esc bricht ab.\nHotbar-Feld gedrückt halten oder Rechtsklick: Feld leeren. Skills aus dem Skillbaum auf die Leiste ziehen.\nKamera: rechte Maustaste halten und ziehen (Shift: Neigung), Mausrad: Zoom, Doppelklick rechts: zurücksetzen.\nEmotes: Alt+1–0 oder /! /? /lv /ho /swt /an /heh /thx /gg /zzz /... /$\nLager: bei Reiseführerin Lia (Kafra-Dienst).\nZiel antippen: oben stehen Element (mit Stufe 1–4), Rasse und Größe – wähle passende Elemente und Pfeile!\nBogen braucht Pfeile (bei Mira): Feuer, Wasser, Wind, Erde, Silber (Heilig), Schatten.\nL: Auftragsbuch (Kopfgeld-Aufträge bei Wache Tomas)\nRitter: Peco im Stall bei Wache Tomas mieten, Auf-/Absitzen im Menü.\nJ: Haustier (Köder bei Mira, Monster antippen, Ei ausbrüten, füttern)\nAndere Spieler antippen: Handeln, Einladen, Flüstern – oder ihren Verkaufsstand öffnen.\nHändler: W öffnet den Handwagen (bei Lia mieten), »Verkaufsstand« eröffnet einen Laden.\n\nStatuspunkte & Skillpunkte verteilst du in Status (C) und Skills (K).", [], func(_k): close_dialog())
+	menu_tab = "help"
+	_open_menu()
 
 
-# ---------------------------------------------------------------- Dialog
+
 func dialog(title: String, text: String, options: Array, cb: Callable) -> void:
 	var w = _win("dialog", title, Vector2(0, 0), false)
 	w.title_lbl.text = title
@@ -1629,7 +2233,7 @@ func open_refine() -> void:
 	close_dialog()
 	var w = _win("refine", "Verfeinern – Schmied Borin", Vector2(260, 60))
 	w.clear()
-	w.body.add_child(_lbl("Kosten: 1 Lumenerz + Gold. Bis +4 sicher, danach kann das Item zerbrechen!", 12, Color(0.5, 0.25, 0.1)))
+	w.body.add_child(_lbl("Kosten: 1 Lumenerz + Gold. Sicher bis: Rüstung +4 · Waffe Stufe 1 +7 · Stufe 2 +6 · Stufe 3 +5 · Stufe 4 +4.\nDarüber kann das Item zerbrechen – Waffen erhalten dafür Zusatzschaden (Überverfeinerung).", 12, Color(0.5, 0.25, 0.1)))
 	w.body.add_child(_lbl("Lumenerz im Inventar: %d" % Game.count_item("ore"), 12))
 	var sc = ScrollContainer.new()
 	sc.custom_minimum_size = Vector2(440, 240)
@@ -1661,8 +2265,10 @@ func open_refine() -> void:
 		if r >= 10:
 			row.add_child(_lbl("Maximum", 12))
 			continue
-		var gold = 500 * (r + 1)
-		row.add_child(_lbl("%d%% · %s G" % [REFINE_CHANCE[r], _fmt(gold)], 12, Color(0.4, 0.35, 0.2)))
+		var grp: int = DB.refine_group(e.id)
+		var gold = (500 if grp <= 1 else 500 * grp) * (r + 1)
+		var rate: int = DB.refine_rate(e.id, r)
+		row.add_child(_lbl("%s%d%% · %s G" % ["" if rate >= 100 else "⚠ ", rate, _fmt(gold)], 12, Color(0.55, 1, 0.6) if rate >= 100 else Color(1, 0.75, 0.4)))
 		var enn: Dictionary = en
 		row.add_child(_btn("+%d" % (r + 1), func(): _refine(enn, gold)))
 	w.body.add_child(_btn("Schließen", func(): w.visible = false))
@@ -1683,7 +2289,7 @@ func _refine(en: Dictionary, gold: int) -> void:
 	var r = int(e.get("ref", 0))
 	Audio.ui("refine_hammer", -2.0)
 	await get_tree().create_timer(0.7).timeout
-	if randi() % 100 < REFINE_CHANCE[r]:
+	if randi() % 100 < DB.refine_rate(e.id, r):
 		Audio.ui("refine_ok", 0.0)
 		e.ref = r + 1
 		if int(e.ref) >= 7:
@@ -2024,88 +2630,221 @@ func _cheat_msg(t: String) -> void:
 	Audio.ui("ui_learn", -4.0)
 
 
+var cheat_tab := "char"
+var cheat_card_rate := 1.0
+var one_hit := false
+
+
 func _open_cheats() -> void:
-	var w := _win("cheats", "Cheats (Testmodus)", Vector2(300, 30))
+	var w = _win("cheats", "Cheats (Testmodus)", Vector2(260, 30))
 	w.clear()
-	var boost := Game.exp_boost()
-	var left: int = max(0, int(Game.exp_until - Game.now()))
-	w.body.add_child(_lbl("EXP-Boost aktiv: x%d (noch %d:%02d min)" % [int(boost), left / 60, left % 60] if boost > 1.0 else "Kein EXP-Boost aktiv", 12, Color(0.5, 0.2, 0.6)))
-	var sections := [
-		["EXP-Boost-Packs (30 Min.)", [
-			["x2", func(): _boost(2.0)], ["x5", func(): _boost(5.0)], ["x10", func(): _boost(10.0)],
-			["x50", func(): _boost(50.0)], ["x100", func(): _boost(100.0)], ["Aus", func(): _boost(1.0)]]],
-		["Level", [
-			["+1 Base", func(): _lv(1, 0)], ["+10 Base", func(): _lv(10, 0)], ["Base 99", func(): _lv(98, 0)],
-			["+1 Job", func(): _lv(0, 1)], ["+10 Job", func(): _lv(0, 10)], ["Job max", func(): _lv(0, 49)]]],
-		["Punkte & Gold", [
-			["+50 Status", func():
-				Game.P.spoints = int(Game.P.spoints) + 50
-				Game.calc()
-				_cheat_msg("+50 Statuspunkte")],
-			["+10 Skill", func():
-				Game.P.skpoints = int(Game.P.skpoints) + 10
-				Game.calc()
-				_cheat_msg("+10 Skillpunkte")],
-			["+100.000 Gold", func():
-				Game.P.gold = int(Game.P.gold) + 100000
-				Game.changed.emit()
-				Audio.ui("ui_coin", -3.0)
-				_cheat_msg("+100.000 Gold")],
-			["Tragkraft +10.000", func():
-				Game.weight_bonus += 10000
-				Game.calc()
-				_cheat_msg("Tragkraft +10.000")],
-			["Grundausb. 9", func():
-				Game.P.skills["nv_basic"] = 9
-				Game.calc()
-				_cheat_msg("Grundausbildung auf Lv 9")]]],
-		["Items", [
-			["Tränke-Paket", func(): _items([["pot_white", 30], ["pot_yellow", 30], ["pot_blue", 20], ["pot_green", 10], ["wing_return", 10], ["feather_tp", 20]], "Tränke-Paket")],
-			["Erz x20", func(): _items([["ore", 20]], "20 Lumenerz")],
-			["Alle Waffen", func(): _items(_all_of("weapon"), "Alle Waffen")],
-			["Alle Rüstungen", func(): _items(_all_of("armor"), "Alle Rüstungen")],
-			["Alle Karten", func():
+	w.custom_minimum_size = Vector2(470, 0)
+	_tab_row(w.body, [["Charakter", "char"], ["Items", "items"], ["Kampf", "fight"], ["Welt", "world"]], cheat_tab, func(k):
+		cheat_tab = k
+		_open_cheats())
+	var sections: Array = []
+	match cheat_tab:
+		"char":
+			sections = [
+				["Level", [
+					["+1 Base", func(): _lv(1, 0)], ["+10 Base", func(): _lv(10, 0)], ["Base 99", func(): _lv(98, 0)],
+					["+1 Job", func(): _lv(0, 1)], ["+10 Job", func(): _lv(0, 10)], ["Job max", func(): _lv(0, 69)]]],
+				["Punkte", [
+					["+50 Status", func():
+						Game.P.spoints = int(Game.P.spoints) + 50
+						Game.calc()
+						_cheat_msg("+50 Statuspunkte")],
+					["+10 Skill", func():
+						Game.P.skpoints = int(Game.P.skpoints) + 10
+						Game.calc()
+						_cheat_msg("+10 Skillpunkte")],
+					["Status zurücksetzen", func():
+						var back := 0
+						for k in Game.P.stats:
+							for v in range(1, int(Game.P.stats[k])):
+								back += Game.stat_cost(v)
+							Game.P.stats[k] = 1
+						Game.P.spoints = int(Game.P.spoints) + back
+						Game.calc()
+						_cheat_msg("Status zurückgesetzt (+%d Punkte)" % back)],
+					["Skills zurücksetzen", func():
+						var back := 0
+						for sk in Game.P.skills.keys():
+							var sd: Dictionary = DB.SKILLS.get(sk, {})
+							if sd.get("granted", false) or sk == "nv_firstaid":
+								continue
+							back += int(Game.P.skills[sk])
+							Game.P.skills.erase(sk)
+						Game.P.skpoints = int(Game.P.skpoints) + back
+						Game.calc()
+						_cheat_msg("Skills zurückgesetzt (+%d Punkte)" % back)],
+					["Alle Skills max", func():
+						for sk in Game.skill_list():
+							var sd: Dictionary = DB.SKILLS.get(sk, {})
+							if not sd.get("granted", false):
+								Game.P.skills[sk] = int(sd.get("max", 1))
+						Game.calc()
+						_cheat_msg("Alle Skills auf Maximum")],
+					["Tragkraft +10.000", func():
+						Game.weight_bonus += 10000
+						Game.calc()
+						_cheat_msg("Tragkraft +10.000")]]],
+			]
+			var jl: Array = []
+			for tier in [0, 1, 2, 3]:
+				for j in DB.JOBS:
+					if int(DB.JOBS[j].tier) == tier:
+						var jj: String = j
+						jl.append([DB.JOBS[j].name, func(): _cheat_job(jj)])
+			sections.append(["Beruf wechseln (aktuell: %s)" % Game.job().name, jl])
+		"items":
+			sections = [
+				["Pakete", [
+					["Tränke", func(): _items([["pot_white", 30], ["pot_yellow", 30], ["pot_blue", 20], ["pot_green", 20], ["wing_return", 10], ["feather_tp", 20]], "Tränke-Paket")],
+					["Pfeile (alle)", func():
+						var l: Array = []
+						for id in DB.ITEMS:
+							if DB.ITEMS[id].type == "ammo":
+								l.append([id, 500])
+						_items(l, "Je 500 Pfeile")],
+					["Erz ×20", func(): _items([["ore", 20]], "20 Lumenerz")],
+					["+100.000 Gold", func():
+						Game.P.gold = int(Game.P.gold) + 100000
+						Game.changed.emit()
+						Audio.ui("ui_coin", -3.0)
+						_cheat_msg("+100.000 Gold")],
+					["Alle Waffen", func(): _items(_all_of("weapon"), "Alle Waffen")],
+					["Alle Rüstungen", func(): _items(_all_of("armor"), "Alle Rüstungen")]]],
+				["Verfeinerung (angelegte Ausrüstung)", [
+					["Alles +4", func(): _cheat_refine(4)], ["Alles +7", func(): _cheat_refine(7)], ["Alles +10", func(): _cheat_refine(10)]]],
+			]
+			var cl: Array = [["Alle Karten", func():
 				var l: Array = []
 				for m in DB.CARDS:
 					l.append(["card_" + m, 1])
-				_items(l, "Alle Karten")]]],
-		["Zustand", [
-			["Voll heilen", func():
-				Game.P.hp = Game.D.maxhp
-				Game.P.sp = Game.D.maxsp
+				_items(l, "Alle Karten")]]
+			for m in DB.CARDS:
+				var mm: String = m
+				cl.append([DB.MOBS[m].name, func(): _items([["card_" + mm, 1]], DB.MOBS[mm].name + "-Karte")])
+			sections.append(["Karten (Tooltip zeigt den Effekt)", cl])
+		"fight":
+			sections = [
+				["Zustand", [
+					["Voll heilen", func():
+						Game.P.hp = Game.D.maxhp
+						Game.P.sp = Game.D.maxsp
+						Game.status.clear()
+						Game.changed.emit()
+						Audio.ui("heal", -3.0)
+						_cheat_msg("Voll geheilt")],
+					["Unverwundbar: " + ("AN" if Game.god else "AUS"), func():
+						Game.god = not Game.god
+						_cheat_msg("Unverwundbar " + ("an" if Game.god else "aus"))
+						_open_cheats()],
+					["Ein Schlag: " + ("AN" if one_hit else "AUS"), func():
+						one_hit = not one_hit
+						_cheat_msg("Ein-Schlag-Sieg " + ("an" if one_hit else "aus"))
+						_open_cheats()],
+					["Rechnung: " + ("AN" if world.dmg_log else "AUS"), func():
+						world.dmg_log = not world.dmg_log
+						_cheat_msg("Schadensrechnung im Chat " + ("an" if world.dmg_log else "aus"))
+						_open_cheats()]]],
+			]
+			var stl: Array = []
+			for st in ["poison", "blind", "silence", "sleep", "curse", "stun"]:
+				var ss: String = st
+				stl.append([DB.STATUS_NAMES[st], func():
+					if Game.D.get("immune", {}).has(ss):
+						_cheat_msg("Immun gegen %s (Karte)" % DB.STATUS_NAMES[ss])
+						return
+					Game.status[ss] = Game.now() + 8.0
+					Game.changed.emit()
+					_cheat_msg("Zustand %s für 8 s" % DB.STATUS_NAMES[ss])])
+			stl.append(["Zustände weg", func():
 				Game.status.clear()
 				Game.changed.emit()
-				Audio.ui("heal", -3.0)
-				_cheat_msg("Voll geheilt")],
-			["Unverwundbar: " + ("AN" if Game.god else "AUS"), func():
-				Game.god = not Game.god
-				_cheat_msg("Unverwundbar " + ("an" if Game.god else "aus"))
-				_open_cheats()]]],
-	]
+				_cheat_msg("Alle Zustände entfernt")])
+			sections.append(["Zustand an mir testen", stl])
+			var ml: Array = [["Alle besiegen", func():
+				var n := 0
+				for m in world.mobs.duplicate():
+					if not m.dead:
+						world.apply_mob_damage(m, m.hp, false, true)
+						n += 1
+				_cheat_msg("%d Monster besiegt" % n)]]
+			for id in DB.MOBS:
+				var mid: String = id
+				ml.append([DB.MOBS[id].name, func():
+					world.spawn_mob_near(mid)
+					_cheat_msg("%s gerufen" % DB.MOBS[mid].name)])
+			sections.append(["Monster rufen (neben dir)", ml])
+		"world":
+			var boost := Game.exp_boost()
+			var left: int = max(0, int(Game.exp_until - Game.now()))
+			w.body.add_child(_lbl("EXP-Boost aktiv: x%d (noch %d:%02d min)" % [int(boost), left / 60, left % 60] if boost > 1.0 else "Kein EXP-Boost aktiv", 12, Color(0.85, 0.7, 1)))
+			sections = [
+				["EXP-Boost (30 Min.)", [
+					["x2", func(): _boost(2.0)], ["x5", func(): _boost(5.0)], ["x10", func(): _boost(10.0)],
+					["x50", func(): _boost(50.0)], ["x100", func(): _boost(100.0)], ["Aus", func(): _boost(1.0)]]],
+				["Kartenchance", [
+					["x1", func(): _card_boost(1.0)], ["x10", func(): _card_boost(10.0)], ["x100", func(): _card_boost(100.0)]]],
+			]
+			var tl: Array = []
+			for mid in DB.MAPS:
+				var m: String = mid
+				tl.append([DB.MAPS[m].name, func():
+					if not Game.P.seen_maps.has(m):
+						Game.P.seen_maps.append(m)
+					Audio.ui("wing", -3.0)
+					world.call_deferred("load_map", m, DB.MAPS[m].exits[0].to)
+					w.visible = false])
+			sections.append(["Teleport", tl])
 	for sec in sections:
-		w.body.add_child(_lbl(sec[0], 13, Color(0.2, 0.25, 0.55)))
-		var g := GridContainer.new()
+		w.body.add_child(_head(sec[0]))
+		var g = GridContainer.new()
 		g.columns = 3
+		g.add_theme_constant_override("h_separation", 4)
+		g.add_theme_constant_override("v_separation", 4)
 		w.body.add_child(g)
 		for b in sec[1]:
-			var bt := _btn(b[0], b[1], 130)
+			var bt := _btn(b[0], b[1], 148)
+			if sec[0].begins_with("Karten") and b[0] != "Alle Karten":
+				for m in DB.CARDS:
+					if DB.MOBS[m].name == b[0]:
+						bt.tooltip_text = "%s-Karte (%s)\n%s" % [b[0], "Accessoire" if DB.CARDS[m].slot == "acc" else DB.SLOT_NAMES[DB.CARDS[m].slot], DB.fx_text(DB.CARDS[m].fx)]
 			g.add_child(bt)
-	w.body.add_child(_lbl("Teleport", 13, Color(0.2, 0.25, 0.55)))
-	var tg := GridContainer.new()
-	tg.columns = 3
-	w.body.add_child(tg)
-	for mid in DB.MAPS:
-		var m: String = mid
-		tg.add_child(_btn(DB.MAPS[m].name, func():
-			if not Game.P.seen_maps.has(m):
-				Game.P.seen_maps.append(m)
-			Audio.ui("wing", -3.0)
-			world.call_deferred("load_map", m, DB.MAPS[m].exits[0].to)
-			w.visible = false, 130))
 	if not w.visible:
 		_show(w)
 	else:
 		w.reset_size()
+
+
+func _card_boost(m: float) -> void:
+	cheat_card_rate = m
+	_cheat_msg("Kartenchance x%d" % int(m))
+	_open_cheats()
+
+
+func _cheat_job(j: String) -> void:
+	if int(DB.JOBS[j].tier) == 3:
+		Game.P.reborn = true
+	Game.change_job(j)
+	if j in ["archer", "hunter", "sniper"] and Game.arrow_count() <= 0:
+		Game.add_item("am_arrow", 500, false)
+		Game.set_ammo("am_arrow")
+	Game.calc()
+	world.player.refresh_look()
+	_cheat_msg("Beruf: %s" % DB.JOBS[j].name)
+	_open_cheats()
+
+
+func _cheat_refine(lv: int) -> void:
+	for slot in DB.EQUIP_SLOTS:
+		var e = Game.P.equip.get(slot)
+		if e != null:
+			e.ref = lv
+	Game.calc()
+	_cheat_msg("Angelegte Ausrüstung auf +%d" % lv)
 
 
 func _boost(mult: float) -> void:

@@ -115,6 +115,7 @@ func calc() -> void:
 			bonus[e[1]] = bonus.get(e[1], 0) + int(e[2])
 	# Ausrüstung + Karten
 	var eq = {"def": 0, "mdef": 0, "atk": 0, "matk": 0, "flee": 0}
+	var ref_def := 0
 	for slot in DB.EQUIP_SLOTS:
 		var e = P.equip.get(slot)
 		if e == null:
@@ -122,7 +123,8 @@ func calc() -> void:
 		var it = DB.item(e.id)
 		var ref = int(e.get("ref", 0))
 		if it.type == "armor":
-			eq.def += int(it.get("def", 0)) + ref
+			eq.def += int(it.get("def", 0))
+			ref_def += ref
 		eq.mdef += int(it.get("mdef", 0))
 		eq.flee += int(it.get("flee", 0))
 		eq.matk += int(it.get("matk", 0))
@@ -130,7 +132,8 @@ func calc() -> void:
 			if it.has(st):
 				bonus[st] = bonus.get(st, 0) + int(it[st])
 		for c in e.get("cards", []):
-			_add_fx(bonus, DB.CARDS[c.substr(5)].fx)
+			if DB.CARDS.has(str(c).substr(5)):
+				_add_fx(bonus, DB.CARDS[str(c).substr(5)].fx)
 	# Haustier-Bonus ab Treue "Herzlich" (750)
 	var pet: Dictionary = P.get("pet", {})
 	if not pet.is_empty() and int(pet.get("int", 0)) >= 750 and DB.PETS.has(str(pet.get("mob", ""))):
@@ -185,11 +188,16 @@ func calc() -> void:
 	var welem = 0
 	D["wlv"] = 0
 	D["refine_atk"] = 0
+	D["over_max"] = 0
 	if w != null:
 		var wi = DB.item(w.id)
 		var wl := DB.weapon_level(w.id)
 		watk = int(wi.atk)
 		D["refine_atk"] = int(w.get("ref", 0)) * int(DB.REFINE_ATK[wl])
+		# Überverfeinerung (über die sichere Stufe hinaus): zufälliger Zusatzschaden wie in RO
+		var over: int = int(w.get("ref", 0)) - int(DB.REFINE_SAFE[wl])
+		if over > 0:
+			D["over_max"] = over * int(DB.REFINE_OVER[wl])
 		welem = int(wi.get("element", 0))
 		D["wlv"] = wl
 	# Pfeile: ATK addieren, Element des Pfeils übernehmen (wie in RO)
@@ -223,7 +231,8 @@ func calc() -> void:
 	var mpct: float = 1.0 + bonus.get("matk_pct", 0) / 100.0
 	D["matk_min"] = int((s.int + int(pow(s.int / 7, 2)) + eq.matk + int(bonus.get("matk", 0))) * mpct)
 	D["matk_max"] = int((s.int + int(pow(s.int / 5, 2)) + eq.matk + int(bonus.get("matk", 0))) * mpct)
-	D["def"] = eq.def + int(bonus.get("def", 0))
+	# RO (Pre-Renewal): jede Rüstungsverfeinerung gibt 0,7 harte DEF
+	D["def"] = eq.def + int(round(ref_def * 0.7)) + int(bonus.get("def", 0))
 	D["vdef"] = s.vit / 2 + max(0, s.vit - 10) / 4
 	D["mdef"] = eq.mdef + int(bonus.get("mdef", 0))
 	D["smdef"] = s.int
@@ -267,10 +276,22 @@ func calc() -> void:
 	D["weight"] = calc_weight()
 	D["dmg_pct"] = bonus.get("dmg", 0)
 	D["lifesteal"] = bonus.get("lifesteal", 0)
+	# Karteneffekte wie in RO: Rasse/Größe/Element (Angriff), Rasse/Element (Abwehr), Zustände
 	D["race_dmg"] = {}
+	D["size_dmg"] = {}
+	D["ele_dmg"] = {}
+	D["race_res"] = {}
+	D["ele_res"] = {}
+	D["status_atk"] = {}
+	D["immune"] = {}
+	var pref := {"race_": "race_dmg", "size_": "size_dmg", "ele_": "ele_dmg", "rres_": "race_res", "eres_": "ele_res", "sa_": "status_atk", "imm_": "immune"}
 	for k in bonus:
-		if str(k).begins_with("race_"):
-			D.race_dmg[str(k).substr(5)] = bonus[k]
+		var ks := str(k)
+		for p in pref:
+			if ks.begins_with(p):
+				var sub := ks.substr(str(p).length())
+				D[pref[p]][int(sub) if pref[p] in ["size_dmg", "ele_dmg", "ele_res"] else sub] = bonus[k]
+	D["boss_dmg"] = int(bonus.get("boss", 0))
 	D["bonus_atk_buff"] = bonus.get("atk", 0)
 	P.hp = min(int(P.hp), D.maxhp)
 	P.sp = min(int(P.sp), D.maxsp)

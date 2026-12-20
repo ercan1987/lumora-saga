@@ -1685,6 +1685,19 @@ func _draw_overlay() -> void:
 				for i in 3:
 					var a = Time.get_ticks_msec() / 300.0 + i * TAU / 3
 					overlay.draw_circle(sp3 + Vector2(cos(a) * 10, sin(a) * 3), 3, Color(1, 0.95, 0.4))
+		if not m.status.is_empty():
+			var tags: Array = []
+			for st in [["sleep", "Zz", Color(0.75, 0.8, 1)], ["poison", "Gift", Color(0.8, 0.5, 1)], ["blind", "Blind", Color(0.75, 0.75, 0.8)],
+					["curse", "Fluch", Color(1, 0.5, 0.7)], ["silence", "Stille", Color(0.6, 0.9, 1)], ["freeze", "Frost", Color(0.6, 0.9, 1)]]:
+				if m.has_status(st[0]):
+					tags.append(st)
+			if not tags.is_empty():
+				var sp4 = _proj(m.position, top + 0.32)
+				if sp4:
+					var x0: float = sp4.x - tags.size() * 18.0
+					for tg in tags:
+						_text(f, Vector2(x0 + 18.0, sp4.y), tg[1], 11, tg[2])
+						x0 += 36.0
 	# Haustiere: Name, Sprechblase, Emote
 	for n in world.entities.get_children():
 		if not (n is Pet) or n.is_queued_for_deletion():

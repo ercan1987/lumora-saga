@@ -194,6 +194,26 @@ func spawn_mob(id: String, initial: bool = false) -> void:
 		Audio.ui("mob_dragon_spawn", -4.0)
 
 
+func spawn_mob_near(id: String) -> void:
+	## Cheat: Monster direkt neben dem Spieler (wird nach dem Besiegen nicht neu belebt)
+	var m = Monster.new()
+	m.world = self
+	var pt: Vector2i = player.tile()
+	var t := pt
+	for k in 40:
+		var q := pt + Vector2i(randi_range(-4, 4), randi_range(-4, 4))
+		if q != pt and astar.is_in_boundsv(q) and not astar.is_point_solid(q):
+			t = q
+			break
+	m.position = Actor.tile_center(t)
+	m.spawn_tile = t
+	m.no_respawn = true
+	entities.add_child(m)
+	m.setup(id)
+	mobs.append(m)
+	mp.register_mob(m)
+
+
 func find_path(from: Vector2, to: Vector2) -> Array[Vector2]:
 	var out: Array[Vector2] = []
 	var a = Vector2i(int(from.x / T), int(from.y / T))
@@ -525,7 +545,8 @@ func use_item(idx: int) -> void:
 		Game.P.sp = min(Game.D.maxsp, int(Game.P.sp) + v2)
 		float_text(Vector3(player.position.x, player.position.y, -(-56)), "+%d SP" % v2, Color(0.5, 0.7, 1))
 	if it.get("cure", false):
-		Game.status.clear()
+		for st in ["poison", "blind", "silence", "curse", "stun", "freeze"]:
+			Game.status.erase(st)
 		Audio.ui("potion", -2.0)
 		Game.msg.emit("Statusveränderungen geheilt.", Color(0.6, 1, 0.6))
 	Game.remove_index(idx, 1)
@@ -639,6 +660,10 @@ func _queue_skill(id: String, lv: int, tgt, pos: Vector2) -> void:
 func _skill_ok(id: String, lv: int) -> bool:
 	var s: Dictionary = DB.SKILLS[id]
 	if player.skill_delay > 0.0:
+		return false
+	if Game.has_status("silence"):
+		Game.msg.emit("Du bist verstummt und kannst keine Skills einsetzen.", Color(0.8, 0.6, 1))
+		Audio.ui("ui_error", -4.0)
 		return false
 	if int(Game.P.sp) < DB.skill_sp(id, lv):
 		Game.msg.emit("Nicht genug SP.", Color(0.6, 0.7, 1))
@@ -990,22 +1015,11 @@ func _steal(lv: int, m) -> void:
 func _try_status(s: Dictionary, lv: int, m) -> void:
 	if not s.has("status") or m.dead or m.d.get("mvp", false):
 		return
-	var ch = DB.skill_val(s.chance, lv) * status_resist(s.status, m.d.vit, m.d.mdef, m.d.luk, m.d.int)
-	if randf() * 100.0 < ch:
-		var dur = 3.0
-		match s.status:
-			"freeze": dur = 3.0 + lv * 0.5
-			"stun": dur = 2.5
-			"poison": dur = 12.0
-		dur *= status_resist(s.status, m.d.vit, m.d.mdef, m.d.luk, m.d.int)
-		if s.status == "freeze" and m.d.el == 9:
-			return
-		m.status[s.status] = dur
-		snd(s.status, m.position, -2.0, 0.0)
-		mp.mob_status(m, s.status, dur)
-		var names = {"freeze": "Eingefroren!", "stun": "Betäubt!", "poison": "Vergiftet!"}
-		float_text(Vector3(m.position.x, m.position.y, -(-m.size_px.y - 14)), names[s.status], Color(0.7, 0.9, 1), 0.8)
-		m.stop()
+	if randf() * 100.0 < DB.skill_val(s.chance, lv):
+		var dur = _status_dur(s.status)
+		if s.status == "freeze":
+			dur = 3.0 + lv * 0.5
+		inflict_mob(m, s.status, dur)
 
 
 func _knockback(m, tiles: int, from: Vector2 = Vector2.INF) -> void:
@@ -1048,20 +1062,27 @@ func mob_element(m) -> Array:
 
 func phys_damage(m, mod: float = 100.0, elem: int = -1, flat: int = 0, hit_bonus: int = 0, crit_bonus: int = 0, can_crit: bool = true) -> Dictionary:
 	## Physischer Schaden nach RO (Pre-Renewal):
-	## (Status-ATK + Waffen-ATK × Größe) × Skill% × Karten% → harte DEF (%) und weiche DEF (VIT)
-	## → + Verfeinerung + Meisterschaft (ignorieren DEF) → × Element (mit Elementstufe)
+	## (Status-ATK + Waffen-ATK × Größe) × Skill% × Karten% (Rasse × Größe × Element) → harte DEF (%) und weiche DEF (VIT)
+	## → + Verfeinerung + Überverfeinerung + Meisterschaft (ignorieren DEF) → × Element (mit Elementstufe)
 	## Kritische Treffer: maximaler Waffenschaden, ignorieren DEF und FLEE.
 	var D: Dictionary = Game.D
 	var md: Dictionary = m.d
 	var crit = false
 	var crit_ch: float = D.crit + crit_bonus - md.luk * 0.2
+	if m.has_status("sleep"):
+		crit_ch *= 2.0
 	if (can_crit or crit_bonus > 0) and randf() * 100.0 < crit_ch:
 		crit = true
 	if not crit:
-		var hit_ch: float = clamp(80.0 + D.hit + hit_bonus - (md.lv + md.agi), 5.0, 95.0)
-		if m.has_status("freeze") or m.has_status("stun"):
+		# Blindheit senkt HIT bzw. FLEE um 25 %
+		var my_hit: float = D.hit * (0.75 if Game.has_status("blind") else 1.0)
+		var mob_flee: float = (md.lv + md.agi) * (0.75 if m.has_status("blind") else 1.0)
+		var hit_ch: float = clamp(80.0 + my_hit + hit_bonus - mob_flee, 5.0, 95.0)
+		if m.has_status("freeze") or m.has_status("stun") or m.has_status("sleep"):
 			hit_ch = 100.0
 		if randf() * 100.0 >= hit_ch:
+			if dmg_log:
+				Game.msg.emit("[Rechnung] MISS – Trefferchance %d%% (HIT %d vs. FLEE %d)" % [int(hit_ch), int(my_hit + hit_bonus), int(mob_flee)], Color(0.7, 0.75, 0.85))
 			return {"miss": true, "dmg": 0, "crit": false}
 	var watk: int = D.watk_base
 	var wl: int = int(D.get("wlv", 1))
@@ -1071,22 +1092,28 @@ func phys_damage(m, mod: float = 100.0, elem: int = -1, flat: int = 0, hit_bonus
 		wmin = int(watk * min(1.0, D.s.dex / 100.0))
 	var wdmg = watk if crit else randi_range(min(wmin, watk), watk)
 	var size_mod: float = DB.SIZE_MOD[D.wtype][md.size] / 100.0
-	var dmg: float = D.satk + (wdmg + int(D.get("arrow_atk", 0))) * size_mod + int(D.get("bonus_atk_buff", 0)) + flat
-	dmg *= mod / 100.0
-	# Karten-/Ausrüstungs-Boni gegen Rasse
-	dmg *= 1.0 + D.race_dmg.get(md.race, 0) / 100.0
-	if crit:
-		pass
-	else:
-		var vdef: int = md.vit + (randi_range(0, max(0, int(pow(md.vit / 20.0, 2)) - 1)) if md.vit >= 20 else 0)
-		dmg = dmg * (100.0 - min(md.def, 99)) / 100.0 - vdef
-	# Verfeinerung und Meisterschaften werden nach der Verteidigung addiert
-	dmg += int(D.get("refine_atk", 0)) + D.mastery
-	if md.race in ["untot", "daemon"]:
-		dmg += 3 * Game.skill_lv("ac_demonbane")
-	if md.race in ["tier", "insekt"]:
-		dmg += 4 * Game.skill_lv("hu_beast")
 	var ee: Array = mob_element(m)
+	var base: float = D.satk + (wdmg + int(D.get("arrow_atk", 0))) * size_mod + int(D.get("bonus_atk_buff", 0)) + flat
+	var dmg: float = base * mod / 100.0
+	# Karten wie in RO: gleiche Kategorie addiert, verschiedene Kategorien multipliziert
+	var card_mul: float = (1.0 + D.race_dmg.get(md.race, 0) / 100.0) * (1.0 + D.size_dmg.get(int(md.size), 0) / 100.0) \
+		* (1.0 + D.ele_dmg.get(int(ee[0]), 0) / 100.0) * (1.0 + (D.boss_dmg if md.get("mvp", false) else 0) / 100.0)
+	dmg *= card_mul
+	if Game.has_status("curse"):
+		dmg *= 0.75
+	var pre_def: float = dmg
+	var vdef: int = 0
+	if not crit:
+		vdef = md.vit + (randi_range(0, max(0, int(pow(md.vit / 20.0, 2)) - 1)) if md.vit >= 20 else 0)
+		dmg = dmg * (100.0 - min(md.def, 99)) / 100.0 - vdef
+	# Verfeinerung, Überverfeinerung und Meisterschaften werden nach der Verteidigung addiert
+	var over: int = randi_range(1, int(D.over_max)) if int(D.get("over_max", 0)) > 0 else 0
+	var post: int = int(D.get("refine_atk", 0)) + over + D.mastery
+	if md.race in ["untot", "daemon"]:
+		post += 3 * Game.skill_lv("ac_demonbane")
+	if md.race in ["tier", "insekt"]:
+		post += 4 * Game.skill_lv("hu_beast")
+	dmg += post
 	var e: int = clamp(D.welem if elem < 0 else elem, 0, 9)
 	var ef: int = DB.elem(e, ee[0], ee[1])
 	dmg *= ef / 100.0
@@ -1096,7 +1123,73 @@ func phys_damage(m, mod: float = 100.0, elem: int = -1, flat: int = 0, hit_bonus
 		out = max(1, out)
 	else:
 		out = 0
+	if dmg_log:
+		Game.msg.emit("[Rechnung] %s%d = (StatusATK %d + WaffenATK %d × Größe %d%%) × Skill %d%% × Karten %d%%%s → DEF %d%% − VIT %d → + Verf./Meist. %d → × %s gegen %s = %d%%" % [
+			"KRIT " if crit else "", out, int(D.satk), int(wdmg + int(D.get("arrow_atk", 0))), int(size_mod * 100), int(mod), int(round(card_mul * 100)),
+			" × Fluch 75%" if Game.has_status("curse") else "", 0 if crit else int(md.def), vdef, post, DB.ELEMENTS[e], DB.elem_name(ee[0], ee[1]), ef], Color(0.75, 0.85, 1))
+	if out > 0:
+		_card_procs(m)
 	return {"miss": false, "dmg": out, "crit": crit}
+
+
+var dmg_log := false   # Cheat: Schadensrechnung im Chat anzeigen
+
+
+func _card_procs(m) -> void:
+	## Karten mit Statuseffekt beim Angriff (z. B. Gift, Blindheit)
+	for st in Game.D.get("status_atk", {}):
+		if randf() * 100.0 < float(Game.D.status_atk[st]):
+			inflict_mob(m, str(st), _status_dur(str(st)))
+
+
+static func _status_dur(st: String) -> float:
+	match st:
+		"poison": return 12.0
+		"stun": return 2.5
+		"freeze": return 4.0
+		"blind": return 10.0
+		"silence": return 10.0
+		"sleep": return 6.0
+		"curse": return 10.0
+	return 4.0
+
+
+func inflict_mob(m, st: String, dur: float) -> bool:
+	## Zustand auf ein Monster legen (MVPs sind immun, Widerstand über VIT/INT/MDEF/LUK wie in RO)
+	if m.dead or m.d.get("mvp", false):
+		return false
+	if st == "freeze" and int(m.d.el) == 9:
+		return false
+	var res: float = status_resist(st, m.d.vit, m.d.mdef, m.d.luk, m.d.int)
+	if res <= 0.0 or randf() > res:
+		return false
+	m.status[st] = dur * max(0.3, res)
+	snd(st if st in ["freeze", "stun", "poison"] else "poison", m.position, -2.0, 0.0)
+	mp.mob_status(m, st, m.status[st])
+	var names = {"freeze": "Eingefroren!", "stun": "Betäubt!", "poison": "Vergiftet!", "blind": "Geblendet!", "silence": "Verstummt!", "sleep": "Schläft!", "curse": "Verflucht!"}
+	float_text(Vector3(m.position.x, m.position.y, -(-m.size_px.y - 14)), names.get(st, st), Color(0.7, 0.9, 1), 0.8)
+	if st in ["freeze", "stun", "sleep"]:
+		m.stop()
+	return true
+
+
+func inflict_player(st: String, chance: float, dur: float) -> bool:
+	## Zustand auf den Spieler – Karten-Immunität und RO-Widerstand (VIT/INT/MDEF/LUK)
+	if Game.god or bool(Game.D.get("immune", {}).get(st, false)):
+		return false
+	var S: Dictionary = Game.D.s
+	var res: float = status_resist(st, S.vit, Game.D.mdef, S.luk, S.int)
+	if randf() * 100.0 >= chance * res:
+		return false
+	Game.status[st] = Game.now() + dur * max(0.3, res)
+	var names = {"freeze": "Eingefroren!", "stun": "Betäubt!", "poison": "Vergiftet!", "blind": "Geblendet!", "silence": "Verstummt!", "sleep": "Eingeschlafen!", "curse": "Verflucht!"}
+	float_text(Vector3(player.position.x, player.position.y, -(-80)), names.get(st, st), Color(1, 0.85, 0.5))
+	Game.msg.emit("Zustand: %s" % DB.STATUS_NAMES.get(st, st), Color(0.85, 0.6, 1))
+	snd(st if st in ["freeze", "stun", "poison"] else "poison", player.position)
+	if st in ["freeze", "stun", "sleep"]:
+		player.stop()
+	Game.changed.emit()
+	return true
 
 
 func magic_damage(m, mod: float, elem: int) -> int:
@@ -1168,6 +1261,8 @@ func player_auto_attack(m) -> void:
 func apply_mob_damage(m, dmg: int, crit: bool, silent: bool = false, double: bool = false) -> void:
 	if m.dead:
 		return
+	if ui and ui.one_hit and dmg > 0:
+		dmg = max(dmg, m.hp)
 	if not silent:
 		var col = Color(1, 1, 1)
 		var sz = 1.0
@@ -1220,7 +1315,7 @@ func resolve_kill(m, dealers: Dictionary) -> void:
 		SteamApi.unlock("FIRST_KILL")
 		Game.P.kills = int(Game.P.kills) + 1
 		Game.gain_exp(max(1, int(md.exp * share)), max(1, int(md.jexp * share)))
-	if mp.is_host():
+	if mp.is_host() and not m.no_respawn:
 		var delay = 300.0 if md.get("mvp", false) else randf_range(8.0, 16.0)
 		respawns.append({"id": md.id, "t": delay})
 	if not mp.is_top_dealer(dealers):
@@ -1230,7 +1325,7 @@ func resolve_kill(m, dealers: Dictionary) -> void:
 	for dr in md.drops:
 		if randf() * 100.0 < float(dr[1]):
 			drop_item(dr[0], 1, m.position)
-	var card_rate: float = md.get("card_rate", 0.4)
+	var card_rate: float = float(md.get("card_rate", 0.4)) * (ui.cheat_card_rate if ui else 1.0)
 	if randf() * 100.0 < card_rate:
 		drop_item("card_" + md.id, 1, m.position)
 		Game.msg.emit("Eine %s-Karte ist gefallen!" % md.name, Color(0.85, 0.7, 1))
@@ -1276,7 +1371,12 @@ func mob_attack(m) -> void:
 		if not o.dead and o.aggro_on and o.dist_tiles(player) <= 2:
 			attackers += 1
 	var flee: float = Game.D.flee * (1.0 - max(0, attackers - 2) * 0.1)
-	var hit_ch: float = clamp(80.0 + md.lv + md.dex - flee, 5.0, 95.0)
+	if Game.has_status("blind"):
+		flee *= 0.75
+	var mob_hit: float = (md.lv + md.dex) * (0.75 if m.has_status("blind") else 1.0)
+	var hit_ch: float = clamp(80.0 + mob_hit - flee, 5.0, 95.0)
+	if Game.has_status("sleep") or Game.has_status("stun") or Game.has_status("freeze"):
+		hit_ch = 100.0
 	if randf() * 100.0 >= hit_ch:
 		float_text(Vector3(player.position.x, player.position.y, -(-60)), "MISS", Color(0.7, 0.9, 1))
 		snd("miss", player.position, -6.0)
@@ -1287,7 +1387,12 @@ func mob_attack(m) -> void:
 	var lo: int = int(v * 0.3)
 	var vdef: int = v / 2 + randi_range(lo, max(lo, int(v * v / 150.0) - 1))
 	dmg = dmg * (100.0 - min(Game.D.def, 99)) / 100.0 - vdef
-	dmg *= DB.elem(int(md.get("atk_el", 0)), int(Game.D.get("armor_el", 0)), 1) / 100.0
+	var aen: int = int(md.get("atk_el", 0))
+	dmg *= DB.elem(aen, int(Game.D.get("armor_el", 0)), 1) / 100.0
+	# Karten: weniger Schaden von Rasse / Element (Schild- und Umhangkarten)
+	dmg *= (1.0 - min(95, int(Game.D.race_res.get(md.race, 0))) / 100.0) * (1.0 - min(95, int(Game.D.ele_res.get(aen, 0))) / 100.0)
+	if m.has_status("curse"):
+		dmg *= 0.75
 	if md.race in ["untot", "daemon"]:
 		dmg -= 3 * Game.skill_lv("ac_divprot")
 	var out: int = max(1, int(dmg))
@@ -1306,16 +1411,12 @@ func mob_attack(m) -> void:
 	player.view.modulate = Color(1.6, 0.6, 0.6)
 	if player.sitting:
 		player.stand_up()
-	# Monster-Statuseffekte (Widerstand wie in RO: VIT gegen Gift/Betäubung, MDEF gegen Frost)
-	var S: Dictionary = Game.D.s
-	if md.id == "pilzling" and randf() < 0.05 * status_resist("poison", S.vit, Game.D.mdef, S.luk, S.int):
-		Game.status["poison"] = Game.now() + 10.0 * status_resist("poison", S.vit, Game.D.mdef, S.luk, S.int)
-		Game.msg.emit("Du wurdest vergiftet!", Color(0.8, 0.5, 1))
-		snd("poison", player.position)
-	if md.id in ["kristallwyrm", "moosgolem"] and randf() < 0.06 * status_resist("stun", S.vit, Game.D.mdef, S.luk, S.int):
-		Game.status["stun"] = Game.now() + 1.5 * status_resist("stun", S.vit, Game.D.mdef, S.luk, S.int)
-		float_text(Vector3(player.position.x, player.position.y, -(-80)), "Betäubt!", Color(1, 0.95, 0.5))
-		snd("stun", player.position)
+	# Schlaf endet bei Schaden
+	if Game.status.has("sleep") and out > 0:
+		Game.status.erase("sleep")
+	# Monster-Statuseffekte aus den Monsterdaten (Widerstand wie in RO, Karten-Immunität)
+	if md.has("inflict"):
+		inflict_player(str(md.inflict[0]), float(md.inflict[1]), float(md.inflict[2]))
 	if md.id == "kristallwyrm" and randf() < 0.15:
 		_wyrm_breath(m)
 	if int(Game.P.hp) <= 0:
@@ -1329,7 +1430,9 @@ func _wyrm_breath(m) -> void:
 	b.color = Color(0.6, 0.85, 1)
 	b.radius = 90
 	b.life = 0.6
-	var dmg = int(randi_range(m.d.atk1, m.d.atk2) * 1.5 * (100.0 - Game.D.mdef) / 100.0)
+	var dmg = int(randi_range(m.d.atk1, m.d.atk2) * 1.5 * (100.0 - Game.D.mdef) / 100.0 \
+		* DB.elem(1, int(Game.D.get("armor_el", 0)), 1) / 100.0 * (1.0 - min(95, int(Game.D.ele_res.get(1, 0))) / 100.0)
+		* (1.0 - min(95, int(Game.D.race_res.get("drache", 0))) / 100.0))
 	Game.P.hp = int(Game.P.hp) - dmg
 	float_text(Vector3(player.position.x, player.position.y, -(-80)), "Frostatem %d" % dmg, Color(0.6, 0.85, 1), 1.2)
 
@@ -1646,4 +1749,8 @@ static func status_resist(st: String, vit: int, mdef: int, luk: int, int_: int) 
 			r = mdef / 100.0 + luk / 300.0
 		"blind", "silence":
 			r = (int_ + vit) / 200.0 + luk / 300.0
+		"sleep":
+			r = int_ / 100.0 + luk / 300.0
+		"curse":
+			r = luk / 100.0 + vit / 300.0
 	return clamp(1.0 - r, 0.0, 1.0)

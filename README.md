@@ -82,6 +82,17 @@ Lokaler Mehrspieler-Test ohne Supabase: `node tools/relay.js 8790` und das Spiel
 - Monster mit Elementstufe (z. B. Wasser 3 ist immun gegen Feuer) und eigenem Statusprofil (flink, gepanzert, Zauberer …)
 - Pfeile als Munition mit Elementen (Feuer, Wasser, Wind, Erde, Silber, Schatten)
 - Zielanzeige: Element mit Stufe, Rasse, Größe, HP
+- Karten wie in RO: Waffe (Rasse/Größe/Element, Zustand beim Angriff), Schild (Rassen-Abwehr), Umhang (Element-Abwehr),
+  Kopf (Immunität), Rüstung (Rüstungselement); gleiche Kategorie addiert, verschiedene multipliziert
+- Zustände: Gift, Betäubung, Frost, Blindheit, Stille, Schlaf, Fluch – mit RO-Widerständen (VIT/INT/MDEF/LUK)
+- Verfeinern mit RO-Chancen je Waffenstufe, Überverfeinerung, Rüstung +0,7 DEF je Stufe
+
+## Oberfläche
+
+- Charakterfenster mit Reitern (Status · Ausrüstung · Inventar · Skills · Haustier), Tab bzw. LB/RB blättert
+- Inventar mit Detailansicht und Kartenslots, Ausrüstung mit Figurenvorschau, Zustands- und Buffanzeige unter der Info-Box
+- Menü mit Reitern (Spiel · Klang · Grafik · Steuerung); Cheats (Testmodus) mit Reitern Charakter · Items · Kampf · Welt,
+  u. a. Berufswechsel, Skills/Status zurücksetzen, Karten einzeln, Monster rufen, Ein-Schlag, Schadensrechnung im Chat, Kartenchance
 
 ## Balance (Ragnarok Pre-Renewal als Vorbild)
 

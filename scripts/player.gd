@@ -134,7 +134,7 @@ func cancel_cast() -> void:
 func _locked() -> bool:
 	if world and world.trade and not world.trade.vend.is_empty():
 		return true
-	return Game.has_status("freeze") or Game.has_status("stun")
+	return Game.has_status("freeze") or Game.has_status("stun") or Game.has_status("sleep")
 
 
 const EMOTES := {"/!": "ex", "/?": "q", "/lv": "lv", "/ho": "ho", "/swt": "swt", "/an": "an", "/...": "dots",
@@ -213,7 +213,7 @@ func update(delta: float) -> void:
 						attack_anim = min(0.25, Game.D.adelay * 0.6)
 			elif path.is_empty() or randf() < 0.05:
 				go_to(target.position)
-	var spd: float = Game.D.move
+	var spd: float = Game.D.move * (0.6 if Game.has_status("curse") else 1.0)
 	if Game.weight_ratio() >= 0.9:
 		spd *= 0.6
 	step_path(delta, spd)
@@ -265,7 +265,7 @@ func _do_action(delta: float) -> void:
 			elif path.is_empty():
 				if not go_to(tp):
 					action = {}
-	step_path(delta, Game.D.move)
+	step_path(delta, Game.D.move * (0.6 if Game.has_status("curse") else 1.0))
 
 
 func _pose() -> void:

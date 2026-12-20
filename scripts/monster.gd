@@ -4,6 +4,7 @@ extends Actor
 
 var d: Dictionary
 var hp = 1
+var no_respawn := false
 var dead = false
 var sprite: Sprite2D
 var state = "idle"
@@ -94,6 +95,12 @@ func update(delta: float) -> void:
 	var col = Color.WHITE
 	if has_status("freeze"):
 		col = Color(0.55, 0.8, 1.3)
+	elif has_status("sleep"):
+		col = Color(0.6, 0.6, 0.8)
+	elif has_status("curse"):
+		col = Color(0.8, 0.5, 0.7)
+	elif has_status("blind"):
+		col = Color(0.55, 0.55, 0.6)
 	elif has_status("poison"):
 		col = Color(0.85, 0.6, 1.0)
 	if hurt_flash > 0:
@@ -110,7 +117,7 @@ func update(delta: float) -> void:
 				hp -= pd
 				world.float_text(Vector3(position.x, position.y, -(-size_px.y)), str(pd), Color(0.8, 0.5, 1), 0.8)
 				world.mp.mob_hp(self)
-	if has_status("freeze") or has_status("stun"):
+	if has_status("freeze") or has_status("stun") or has_status("sleep"):
 		return
 	# Animation
 	frame_t += delta * (2.5 if not moving else 6.0)
@@ -118,7 +125,7 @@ func update(delta: float) -> void:
 	attack_t = max(0.0, attack_t - delta)
 	if remote:
 		# Ein anderer Spieler steuert dieses Monster – nur Bewegung darstellen
-		step_path(delta, speed)
+		step_path(delta, speed * (0.5 if has_status("curse") else 1.0))
 		_flip()
 		return
 	# Ziel bestimmen (lokaler Spieler oder andere Spieler)
@@ -178,7 +185,7 @@ func update(delta: float) -> void:
 				if Vector2(t - spawn_tile).length() < 12:
 					go_to(tile_center(t))
 					world.mp.mob_moved(self)
-	step_path(delta, speed)
+	step_path(delta, speed * (0.5 if has_status("curse") else 1.0))
 	_flip()
 
 
@@ -210,8 +217,9 @@ func take_hit(dmg: int, from_player: bool = true) -> void:
 		tgt = world.player
 		var me: String = Net.my_id if world.mp.active() else "local"
 		dealers[me] = int(dealers.get(me, 0)) + dmg
-	if has_status("freeze") and dmg > 0:
+	if dmg > 0:
 		status.erase("freeze")
+		status.erase("sleep")
 	if hp <= 0:
 		hp = 0
 		dead = true

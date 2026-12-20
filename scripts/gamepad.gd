@@ -17,12 +17,17 @@ func _input(ev: InputEvent) -> void:
 	if world == null or world.player == null:
 		return
 	if ev is InputEventJoypadButton and ev.pressed:
+		# Im Charakterfenster blättern LB/RB durch die Reiter
+		if ev.button_index in [JOY_BUTTON_LEFT_SHOULDER, JOY_BUTTON_RIGHT_SHOULDER] and world.ui.wins.has("char") and world.ui.wins.char.visible:
+			world.ui.cycle_tab(-1 if ev.button_index == JOY_BUTTON_LEFT_SHOULDER else 1)
+			get_viewport().set_input_as_handled()
+			return
 		match ev.button_index:
 			JOY_BUTTON_A: _primary()
 			JOY_BUTTON_B: _cancel()
 			JOY_BUTTON_X: world.player.toggle_sit()
 			JOY_BUTTON_Y, JOY_BUTTON_START: world.ui.toggle("menu")
-			JOY_BUTTON_BACK: world.ui.toggle("inv")
+			JOY_BUTTON_BACK: world.ui.toggle("status")
 			JOY_BUTTON_DPAD_UP: world.use_hotbar(0)
 			JOY_BUTTON_DPAD_RIGHT: world.use_hotbar(1)
 			JOY_BUTTON_DPAD_DOWN: world.use_hotbar(2)
