@@ -335,7 +335,7 @@ func _win(key: String, title: String, pos: Vector2, closable: bool = true) -> Wi
 
 
 func toggle(key: String) -> void:
-	var builders = {"status": _open_status, "inv": _open_inv, "equip": _open_equip, "skills": _open_skills, "menu": _open_menu, "social": _open_social}
+	var builders = {"status": _open_status, "inv": _open_inv, "equip": _open_equip, "skills": _open_skills, "menu": _open_menu, "social": _open_social, "pet": _open_pet}
 	if wins.has(key) and wins[key].visible:
 		wins[key].visible = false
 		Audio.ui("ui_close", -6.0)
@@ -670,10 +670,10 @@ func _redraw_hot() -> void:
 # ---------------------------------------------------------------- Menüleiste
 func _build_menu() -> void:
 	var v = VBoxContainer.new()
-	_anchor(v, Control.PRESET_BOTTOM_RIGHT, Vector2(-96, -273), Vector2(90, 267))
+	_anchor(v, Control.PRESET_BOTTOM_RIGHT, Vector2(-96, -310), Vector2(90, 304))
 	v.add_theme_constant_override("separation", 3)
 	root.add_child(v)
-	for e in [["Status (C)", "status"], ["Items (I)", "inv"], ["Ausrüst. (E)", "equip"], ["Skills (K)", "skills"], ["Sozial (G)", "social"]]:
+	for e in [["Status (C)", "status"], ["Items (I)", "inv"], ["Ausrüst. (E)", "equip"], ["Skills (K)", "skills"], ["Sozial (G)", "social"], ["Haustier (J)", "pet"]]:
 		var key: String = e[1]
 		var b = _btn(e[0], func(): toggle(key), 90)
 		b.custom_minimum_size.y = 34
@@ -718,6 +718,8 @@ func _on_changed() -> void:
 		_open_equip()
 	if wins.has("skills") and wins.skills.visible:
 		_open_skills()
+	if wins.has("pet") and wins.pet.visible:
+		_open_pet()
 
 
 var _refresh_lock = false
@@ -737,6 +739,7 @@ func _unhandled_input(ev: InputEvent) -> void:
 			KEY_I: toggle("inv")
 			KEY_E, KEY_Q: toggle("equip")
 			KEY_K, KEY_S: toggle("skills")
+			KEY_J: toggle("pet")
 			KEY_ESCAPE:
 				for k in wins:
 					if wins[k].visible and k != "death":
@@ -795,7 +798,7 @@ func _open_status() -> void:
 func _inv_filter(e: Dictionary) -> bool:
 	var t: String = DB.item(e.id).type
 	match inv_tab:
-		"use": return t == "use"
+		"use": return t in ["use", "egg"]
 		"equip": return t in ["weapon", "armor"]
 		_: return t in ["etc", "card"]
 
@@ -860,6 +863,11 @@ func _open_inv() -> void:
 			w.body.add_child(_lbl("Karten: " + ", ".join(cn), 12, Color(0.45, 0.3, 0.7)))
 		var act = HBoxContainer.new()
 		w.body.add_child(act)
+		if it.type == "egg":
+			act.add_child(_btn("Ausbrüten", func():
+				world.use_item(inv_sel)
+				inv_sel = -1
+				_open_inv()))
 		if it.type == "use":
 			act.add_child(_btn("Benutzen", func(): world.use_item(inv_sel)))
 			act.add_child(_btn("Auf Leiste", func(): assign_hotbar({"t": "item", "id": e.id})))
@@ -889,7 +897,7 @@ func _inv_click(i: int) -> void:
 	var t = Time.get_ticks_msec() / 1000.0
 	if last_click.i == i and t - last_click.t < 0.4:
 		var it = DB.item(Game.P.inv[i].id)
-		if it.type in ["use", "weapon", "armor"]:
+		if it.type in ["use", "weapon", "armor", "egg"]:
 			world.use_item(i)
 			inv_sel = -1
 			last_click.i = -1
@@ -2024,3 +2032,108 @@ func _all_of(kind: String) -> Array:
 		if DB.ITEMS[id].type == kind:
 			out.append([id, 1])
 	return out
+
+
+# ---------------------------------------------------------------- Haustier
+func _meter(text: String, v: float, col: Color) -> Control:
+	var box = VBoxContainer.new()
+	box.add_theme_constant_override("separation", 1)
+	box.add_child(_lbl(text, 12, Color(0.85, 0.88, 1)))
+	var pb = ProgressBar.new()
+	pb.custom_minimum_size = Vector2(230, 12)
+	pb.show_percentage = false
+	pb.max_value = 1.0
+	pb.value = clamp(v, 0.0, 1.0)
+	pb.add_theme_stylebox_override("background", _sb(Color(0.08, 0.08, 0.12), Color(0.3, 0.3, 0.4), 3, 1, 0))
+	pb.add_theme_stylebox_override("fill", _sb(col, col.darkened(0.3), 3, 1, 0))
+	box.add_child(pb)
+	return box
+
+
+func _open_pet() -> void:
+	var w = _win("pet", "Haustier", Vector2(380, 90))
+	w.clear()
+	var pd: Dictionary = Game.P.get("pet", {})
+	if pd.is_empty():
+		w.body.add_child(_lbl("Du hast gerade kein Haustier dabei.", 13))
+		var help = _lbl("So bekommst du eins (wie in Ragnarok):\n1. Kaufe bei Mira einen Zähmungsköder.\n2. Benutze ihn und tippe auf das passende Monster –\n    je weniger HP es hat, desto eher klappt es.\n3. Brüte das Ei im Inventar aus.", 12, Color(0.75, 0.8, 0.95))
+		w.body.add_child(help)
+		var eggs: Array = []
+		for e in Game.P.inv:
+			if DB.item(e.id).type == "egg":
+				eggs.append(e)
+		if not eggs.is_empty():
+			w.body.add_child(_lbl("Eier im Inventar:", 12, Color(1, 0.88, 0.55)))
+			for e in eggs:
+				var ee: Dictionary = e
+				var nm: String = ee.get("pet", {}).get("name", DB.item(ee.id).name)
+				var b = _btn("Ausbrüten: " + nm, func(): world.hatch_egg(Game.P.inv.find(ee)))
+				b.icon = _icon(ee.id)
+				w.body.add_child(b)
+		if not w.visible:
+			_show(w)
+		else:
+			w.reset_size()
+		return
+	var pdef: Dictionary = DB.PETS[pd.mob]
+	var top = HBoxContainer.new()
+	top.add_theme_constant_override("separation", 12)
+	w.body.add_child(top)
+	var frame = PanelContainer.new()
+	frame.add_theme_stylebox_override("panel", _sb(Color(0.16, 0.2, 0.17), Color(0.4, 0.5, 0.4), 6, 1, 4))
+	top.add_child(frame)
+	var tr = TextureRect.new()
+	var at = AtlasTexture.new()
+	var tex: Texture2D = load("res://assets/mobs/%s.png" % pd.mob)
+	at.atlas = tex
+	at.region = Rect2(0, 0, tex.get_width() / 2.0, tex.get_height())
+	tr.texture = at
+	tr.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	tr.custom_minimum_size = Vector2(96, 96)
+	frame.add_child(tr)
+	var info_box = VBoxContainer.new()
+	top.add_child(info_box)
+	info_box.add_child(_lbl(str(pd.name), 16, Color(1, 0.9, 0.6)))
+	info_box.add_child(_lbl("%s · Lv %d" % [DB.MOBS[pd.mob].name, DB.MOBS[pd.mob].lv], 12, Color(0.7, 0.75, 0.9)))
+	var iv := int(pd.int)
+	var h := int(pd.hunger)
+	info_box.add_child(_meter("Treue: %s (%d/1000)" % [DB.intimacy_name(iv), iv], iv / 1000.0, Color(1, 0.55, 0.7)))
+	info_box.add_child(_meter("Hunger: %s (%d/100)" % [world.hunger_name(h), h], h / 100.0, Color(0.95, 0.75, 0.3)))
+	var active := iv >= 750
+	w.body.add_child(_lbl(("Bonus aktiv: " if active else "Bonus ab Treue »Herzlich«: ") + pdef.text, 12,
+		Color(0.55, 1, 0.6) if active else Color(0.65, 0.65, 0.75)))
+	var food: String = pdef.food
+	w.body.add_child(_lbl("Lieblingsfutter: %s (du hast %d)" % [DB.item(food).name, Game.count_item(food)], 12, Color(0.8, 0.85, 1)))
+	var act = HBoxContainer.new()
+	act.add_theme_constant_override("separation", 6)
+	w.body.add_child(act)
+	var fb = _btn("Füttern", func(): world.feed_pet())
+	fb.disabled = Game.count_item(food) <= 0
+	fb.icon = _icon(food)
+	act.add_child(fb)
+	act.add_child(_btn("Kunststück", func(): world.pet_perform()))
+	act.add_child(_btn("Ins Ei zurück", func(): world.return_pet()))
+	if not bool(pd.get("renamed", false)):
+		var rn = HBoxContainer.new()
+		w.body.add_child(rn)
+		var le = LineEdit.new()
+		le.placeholder_text = "Neuer Name (einmalig)"
+		le.max_length = 16
+		le.custom_minimum_size = Vector2(200, 0)
+		rn.add_child(le)
+		rn.add_child(_btn("Umbenennen", func():
+			var t: String = le.text.strip_edges()
+			if t.length() < 2:
+				return
+			pd.name = t
+			pd.renamed = true
+			if world.pet:
+				world.pet.pet_name = t
+			Audio.ui("ui_learn", -6.0)
+			Game.changed.emit()))
+	if not w.visible:
+		_show(w)
+	else:
+		w.reset_size()

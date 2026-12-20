@@ -147,11 +147,15 @@ func _reset() -> void:
 
 # ---------------------------------------------------------------- Mira
 func _mira() -> void:
-	ui.dialog(_name("mira"), "Tränke, Flügel, Federn – alles, was ein Abenteurer braucht!", ["Kaufen", "Verkaufen", "Tschüss"], func(i):
+	ui.dialog(_name("mira"), "Tränke, Flügel, Federn – alles, was ein Abenteurer braucht! Und für Tierfreunde: Zähmungsköder und Futter.", ["Kaufen", "Tierbedarf", "Verkaufen", "Wie zähme ich ein Haustier?", "Tschüss"], func(i):
 		if i == 0:
 			ui.open_shop(DB.SHOP_TOOLS, _name("mira"))
 		elif i == 1:
+			ui.open_shop(DB.SHOP_PET, _name("mira"))
+		elif i == 2:
 			ui.open_shop([], _name("mira"))
+		elif i == 3:
+			ui.dialog(_name("mira"), "Jedes zähmbare Monster mag einen bestimmten Köder – Gelblobs lieben unreife Äpfel, Waldwölfe saftige Knochen. Benutze den Köder und tippe auf das Monster. Je erschöpfter es ist, desto eher vertraut es dir. Aus dem Ei schlüpft dann dein Begleiter. Füttere ihn regelmäßig mit seinem Lieblingsfutter, dann wird er treu und hilft dir im Kampf!", [], func(_k): _mira())
 		else:
 			ui.close_dialog())
 

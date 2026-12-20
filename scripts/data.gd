@@ -361,6 +361,68 @@ var ITEMS = {
 	"ac_luckbrooch": {"name": "Glücksbrosche", "type": "armor", "slot": "acc", "icon": "a_ringblue", "luk": 3, "lv": 25, "slots": 0, "price": 18000, "weight": 10},
 }
 
+# ---------------------------------------------------------------- Haustiere (wie in RO)
+# tame: Köder, rate: Grund-Zähmungschance in %, food: Lieblingsfutter, bonus ab Treue "Herzlich"
+var PETS = {
+	"gelblob": {"tame": "tm_apple", "rate": 50, "food": "pf_juice", "bonus": {"luk": 2, "crit": 1}, "text": "LUK +2, Krit +1",
+		"talk": ["Blubb!", "*wabbel*", "Blubb blubb ♥"]},
+	"wiesenhase": {"tame": "tm_carrot", "rate": 45, "food": "pf_feed", "bonus": {"agi": 1, "flee": 3}, "text": "AGI +1, FLEE +3",
+		"talk": ["*mümmel*", "*hoppel*", "*schnupper*"]},
+	"pilzling": {"tame": "tm_spore", "rate": 40, "food": "pf_nectar", "bonus": {"vit": 1, "hp": 60}, "text": "VIT +1, Max. HP +60",
+		"talk": ["Pff!", "*staub*", "Pilz-pilz!"]},
+	"panzerkaefer": {"tame": "tm_leaf", "rate": 35, "food": "pf_nectar", "bonus": {"def": 3}, "text": "DEF +3",
+		"talk": ["*klack*", "*krabbel*", "Zzz..."]},
+	"waldwolf": {"tame": "tm_bone", "rate": 25, "food": "pf_meat", "bonus": {"atk": 10}, "text": "ATK +10",
+		"talk": ["Wuff!", "Auuuuh!", "*hechel*"]},
+	"stachelbiene": {"tame": "tm_honey", "rate": 25, "food": "pf_nectar", "bonus": {"hit": 6, "crit": 2}, "text": "HIT +6, Krit +2",
+		"talk": ["Bzzz!", "Summ summ", "*brumm*"]},
+	"feuerimp": {"tame": "tm_ember", "rate": 15, "food": "pf_ether", "bonus": {"int": 2, "mdef": 3}, "text": "INT +2, MDEF +3",
+		"talk": ["Hehehe!", "*knister*", "Feuer! Feuer!"]},
+	"irrlicht": {"tame": "tm_lantern", "rate": 12, "food": "pf_ether", "bonus": {"int": 1, "sp": 50}, "text": "INT +1, Max. SP +50",
+		"talk": ["...", "*flacker*", "Huuu~"]},
+	"hoehlenfledermaus": {"tame": "tm_fruit", "rate": 15, "food": "pf_meat", "bonus": {"agi": 2, "lifesteal": 1}, "text": "AGI +2, 1% Lebensraub",
+		"talk": ["Kiii!", "*flatter*", "Kikiki!"]},
+}
+const PET_TAME_ITEMS := {
+	"tm_apple": ["Unreifer Apfel", 300], "tm_carrot": ["Zarte Karotte", 300], "tm_spore": ["Leuchtpilz", 400],
+	"tm_leaf": ["Tautropfenblatt", 500], "tm_bone": ["Saftiger Knochen", 1200], "tm_honey": ["Honigwabe", 1200],
+	"tm_ember": ["Glutkohle", 3000], "tm_lantern": ["Seelenlaterne", 3500], "tm_fruit": ["Nachtfrucht", 3000],
+}
+const PET_FOODS := {
+	"pf_juice": ["Apfelsaft", 60], "pf_feed": ["Tierfutter", 80], "pf_nectar": ["Blütennektar", 120],
+	"pf_meat": ["Frisches Fleisch", 150], "pf_ether": ["Ätherelixier", 300],
+}
+const SHOP_PET := ["tm_apple", "tm_carrot", "tm_spore", "tm_leaf", "tm_bone", "tm_honey", "tm_ember", "tm_lantern", "tm_fruit",
+	"pf_juice", "pf_feed", "pf_nectar", "pf_meat", "pf_ether"]
+const PET_INTIMACY := [[0, "Abweisend"], [100, "Scheu"], [250, "Neutral"], [750, "Herzlich"], [910, "Treu"]]
+
+
+func _init() -> void:
+	for mid in PETS:
+		var pd: Dictionary = PETS[mid]
+		var t: Array = PET_TAME_ITEMS[pd.tame]
+		ITEMS[pd.tame] = {"name": t[0], "type": "use", "icon": pd.tame, "price": t[1], "weight": 5, "tame": mid,
+			"desc": "Zähmungsköder für %s. Benutzen und das Monster anklicken – je schwächer es ist, desto eher klappt es." % MOBS[mid].name}
+		ITEMS["egg_" + mid] = {"name": MOBS[mid].name + "-Ei", "type": "egg", "icon": "egg_" + mid, "price": 20, "weight": 10,
+			"egg": mid, "desc": "Ein Haustier-Ei. Benutzen, um dein %s auszubrüten. Treue-Bonus: %s" % [MOBS[mid].name, pd.text]}
+	for fid in PET_FOODS:
+		var f: Array = PET_FOODS[fid]
+		var who: Array = []
+		for mid in PETS:
+			if PETS[mid].food == fid:
+				who.append(MOBS[mid].name)
+		ITEMS[fid] = {"name": f[0], "type": "use", "icon": fid, "price": f[1], "weight": 3, "petfood": true,
+			"desc": "Haustierfutter. Lieblingsfutter von: " + ", ".join(who)}
+
+
+func intimacy_name(v: int) -> String:
+	var n: String = PET_INTIMACY[0][1]
+	for e in PET_INTIMACY:
+		if v >= int(e[0]):
+			n = e[1]
+	return n
+
+
 # Karten: slot (weapon, armor, shield, head, garment, shoes, acc) + Effekte
 var CARDS = {
 	"gelblob": {"slot": "armor", "fx": {"hp": 100, "luk": 1}, "text": "Max. HP +100, LUK +1"},

@@ -17,6 +17,8 @@ var maxhp := 1
 var in_party := false
 var step_t := 0.0
 var look := ""
+var pet: Pet = null
+var pet_key := ""
 
 
 func setup(id: String, inf: Dictionary) -> void:
@@ -63,6 +65,19 @@ func apply_info(inf: Dictionary) -> void:
 		if not DB.JOBS.has(job):
 			job = "novice"
 		view.setup(job, Game.HAIR_COLORS[int(inf.get("hair", 0)) % Game.HAIR_COLORS.size()], true, str(inf.get("wpn", "")), Array(str(inf.get("eq", "")).split(",", false)))
+	var pk := str(inf.get("pet", ""))
+	if pk != pet_key:
+		pet_key = pk
+		if pet and is_instance_valid(pet):
+			pet.queue_free()
+		pet = null
+		var parts := pk.split("|")
+		if pk != "" and DB.PETS.has(parts[0]) and world:
+			pet = Pet.new()
+			pet.world = world
+			pet.position = position + Vector2(-T * 0.8, T * 0.4)
+			world.entities.add_child.call_deferred(pet)
+			pet.setup(parts[0], self, parts[1] if parts.size() > 1 else DB.MOBS[parts[0]].name, false)
 	var g := str(inf.get("gname", ""))
 	name_label.text = str(inf.get("name", "?")) + (("\n[" + g + "]") if g != "" else "")
 	in_party = str(inf.get("party", "")) != "" and str(inf.get("party", "")) == str(Game.P.get("party_id", ""))
@@ -132,3 +147,8 @@ func update(delta: float) -> void:
 			fr = 1 + int(anim_t * 7.0) % 2
 	view.set_pose(facing, fr)
 	queue_redraw()
+
+
+func _exit_tree() -> void:
+	if pet and is_instance_valid(pet):
+		pet.queue_free()

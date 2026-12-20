@@ -787,6 +787,13 @@ func _make_rep(n: Node) -> Dictionary:
 		root.add_child(spr2)
 		r.spr = spr2
 		root.add_child(_shadow_blob(clamp(n.size_px.x * PIX * 0.5, 0.3, 2.0)))
+	elif n is Pet:
+		r.kind = "pet"
+		var spr4 = _sprite(n.sprite.texture, 2, 1, 3.0)
+		spr4.pixel_size = UPP
+		root.add_child(spr4)
+		r.spr = spr4
+		root.add_child(_shadow_blob(clamp(n.size_px.x * PIX * 0.45, 0.25, 1.0)))
 	elif n is GroundItem:
 		r.kind = "item"
 		var spr3 = _sprite(n.spr.texture, 1, 1, -6.0)
@@ -879,7 +886,7 @@ func _screen_dir(facing: int) -> Array:
 func _sync_entities() -> void:
 	var seen = {}
 	for n in world.entities.get_children():
-		if not (n is Player or n is RemotePlayer or n is NPC or n is Monster or n is GroundItem or n is Portal):
+		if not (n is Player or n is RemotePlayer or n is NPC or n is Monster or n is Pet or n is GroundItem or n is Portal):
 			continue
 		if n.is_queued_for_deletion():
 			continue
@@ -910,6 +917,13 @@ func _sync_entities() -> void:
 				r.spr.modulate = mc
 				root.position += Vector3(m.sprite.position.x, 0, m.sprite.position.y) * S
 				r.spr.visible = m.modulate.a > 0.02
+			"pet":
+				var pt: Pet = n
+				r.spr.frame = pt.sprite.frame
+				var sd3 = _screen_dir(pt.facing)
+				r.spr.flip_h = sd3[1] and sd3[0] == 1
+				r.spr.modulate = Color.WHITE * sprite_light
+				r.spr.position.y = -pt.sprite.position.y * UPP
 			"item":
 				r.spr.position.y = 0.25 + sin(Time.get_ticks_msec() / 400.0 + id) * 0.06
 				r.spr.modulate = n.spr.modulate
@@ -1630,6 +1644,22 @@ func _draw_overlay() -> void:
 				for i in 3:
 					var a = Time.get_ticks_msec() / 300.0 + i * TAU / 3
 					overlay.draw_circle(sp3 + Vector2(cos(a) * 10, sin(a) * 3), 3, Color(1, 0.95, 0.4))
+	# Haustiere: Name, Sprechblase, Emote
+	for n in world.entities.get_children():
+		if not (n is Pet) or n.is_queued_for_deletion():
+			continue
+		var pb = _proj(n.position, -0.1)
+		if pb:
+			_text(f, pb + Vector2(0, 14), n.pet_name, 11, Color(1, 0.9, 0.65))
+		var ptop: float = n.size_px.y * PIX + 0.2
+		var ph = _proj(n.position, ptop)
+		if ph and n.talk_t > 0.0:
+			_bubble(f, ph, n.talk_text)
+		elif ph and n.emote_t > 0.0:
+			var et2: Texture2D = _emote_tex(n.emote)
+			if et2:
+				var bob2 = sin(Time.get_ticks_msec() / 150.0) * 2.0
+				overlay.draw_texture_rect(et2, Rect2(ph + Vector2(-20, -40 + bob2), Vector2(40, 37)), false)
 	# Spieler + andere Spieler
 	var chars: Array = [pl]
 	for r in world.mp.remotes.values():

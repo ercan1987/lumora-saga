@@ -46,7 +46,7 @@ func new_character(pname: String, hair: int, stats: Dictionary) -> void:
 		"hp": 1, "sp": 1, "gold": 300, "inv": [], "equip": {},
 		"hotbar": [null, null, null, null, null, null, null, null, null],
 		"map": "stadt", "x": 23, "y": 24, "save_map": "stadt", "save_x": 23, "save_y": 24,
-		"seen_maps": ["stadt"], "kills": 0, "mvp": 0, "tut": 0, "storage": [],
+		"seen_maps": ["stadt"], "kills": 0, "mvp": 0, "tut": 0, "storage": [], "pet": {},
 		"net_id": "", "net_secret": "", "party_id": "", "guild_id": "", "guild_name": "", "saved_at": 0,
 	}
 	for s in DB.EQUIP_SLOTS:
@@ -128,6 +128,10 @@ func calc() -> void:
 				bonus[st] = bonus.get(st, 0) + int(it[st])
 		for c in e.get("cards", []):
 			_add_fx(bonus, DB.CARDS[c.substr(5)].fx)
+	# Haustier-Bonus ab Treue "Herzlich" (750)
+	var pet: Dictionary = P.get("pet", {})
+	if not pet.is_empty() and int(pet.get("int", 0)) >= 750 and DB.PETS.has(str(pet.get("mob", ""))):
+		_add_fx(bonus, DB.PETS[pet.mob].bonus)
 	# Passive Skills
 	bonus["dex"] = bonus.get("dex", 0) + skill_lv("ar_owl")
 	# Buffs
@@ -393,7 +397,7 @@ func count_item(id: String) -> int:
 
 
 func is_stackable(id: String) -> bool:
-	return not (DB.item(id).type in ["weapon", "armor"])
+	return not (DB.item(id).type in ["weapon", "armor", "egg"])
 
 
 func add_item(id: String, n: int = 1, check_weight: bool = true, extra: Dictionary = {}) -> bool:
@@ -414,6 +418,8 @@ func add_item(id: String, n: int = 1, check_weight: bool = true, extra: Dictiona
 	else:
 		for k in n:
 			var e = {"id": id, "n": 1, "ref": int(extra.get("ref", 0)), "cards": extra.get("cards", []).duplicate()}
+			if extra.has("pet"):
+				e["pet"] = extra.pet.duplicate()
 			P.inv.append(e)
 	if not D.is_empty():
 		D.weight = calc_weight()
@@ -590,6 +596,8 @@ func apply_data(data) -> bool:
 		P.hotbar.append(null)
 	if not P.has("storage") or typeof(P.storage) != TYPE_ARRAY:
 		P["storage"] = []
+	if not P.has("pet") or typeof(P.pet) != TYPE_DICTIONARY:
+		P["pet"] = {}
 	for e in P.storage:
 		e.n = int(e.n)
 		if e.has("ref"):

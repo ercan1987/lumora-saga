@@ -542,6 +542,30 @@ def ambience():
     save_amb("crystal", mix(rumble * 0.8, drips(D, 22, 1200, 2800), room(shimmer, 2.0, 0.6)[: int(D * SR)]))
 
 
+# ================================================================== Haustiere
+def pets():
+    # Köder geworfen: kurzes Rascheln + Zauberfunkeln, Erfolg: fröhliches Arpeggio mit Glöckchen
+    toss = sweep_bp(noise(0.25), 600, 3000, 3) * env(0.25, 0.01, 0.15, "bell")
+    sparkle = mix(*[at(bell(f, 0.5, decay=0.25) * 0.35, dl) for f, dl in ((2093, 0.05), (2637, 0.11), (3136, 0.17))])
+    write("pet_tame_try", room(mix(toss * 0.7, sparkle), 0.4, 0.25), 0.5)
+    arp = mix(*[at(bell(f, 0.9, decay=0.5), i * 0.09) for i, f in enumerate((784, 988, 1175, 1568, 1976))])
+    write("pet_tame_ok", room(mix(arp, at(bell(2637, 1.2, decay=0.8) * 0.5, 0.5)), 1.0, 0.35), 0.62)
+    fail = mix(lp(osc(glide(520, 260, 0.35), 0.35, "tri"), 1600) * env(0.35, 0.005, 0.25), at(hp(noise(0.12), 2000) * env(0.12, 0.002, 0.05) * 0.3, 0.02))
+    write("pet_tame_fail", room(fail, 0.3, 0.2), 0.5)
+    # Ei schlüpft: Knacken + Ploppen + Glitzern
+    cracks = mix(*[at(hp(noise(0.03), 2500) * env(0.03, 0.0005, 0.01) * a, dl) for a, dl in ((0.8, 0), (0.6, 0.12), (1.0, 0.22))])
+    plop = osc(glide(300, 900, 0.08), 0.1) * env(0.1, 0.002, 0.05)
+    write("pet_hatch", room(mix(cracks, at(plop, 0.32), at(sparkle, 0.36)), 0.6, 0.3), 0.6)
+    # Fressen: drei Happen (Knuspern) + zufriedenes "Mmh"
+    bites = mix(*[at(bp(noise(0.07), 1200, 5000) * env(0.07, 0.002, 0.03) * 0.8, dl) for dl in (0, 0.16, 0.32)])
+    mmh = formant(osc(glide(330, 400, 0.3), 0.3, "saw"), 400, 900) * env(0.3, 0.03, 0.2, "bell") * 0.5
+    write("pet_eat", room(mix(bites, at(mmh, 0.45)), 0.3, 0.2), 0.55)
+    # Zurück ins Ei: umgekehrtes Ploppen
+    write("pet_return", room(mix(osc(glide(900, 280, 0.12), 0.14) * env(0.14, 0.002, 0.08), at(bell(1318, 0.4, decay=0.25) * 0.3, 0.1)), 0.5, 0.3), 0.5)
+    # Herz/Freude: zwei hohe Töne
+    write("pet_happy", mix(bell(1568, 0.4, decay=0.2), at(bell(2093, 0.5, decay=0.3), 0.08)), 0.45)
+
+
 if __name__ == "__main__":
     parts = sys.argv[1:] or ["ui", "combat", "magic", "monsters", "ambience"]
     for p in parts:

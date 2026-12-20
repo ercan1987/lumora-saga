@@ -40,7 +40,9 @@ func _check_look() -> void:
 	if Game.P.is_empty():
 		return
 	var we = Game.weapon_entry()
-	var sig = "%s|%s|%s" % [Game.P.job, str(we.id) if we != null else "", ",".join(Game.visible_equip())]
+	var pd: Dictionary = Game.P.get("pet", {})
+	var sig = "%s|%s|%s|%s" % [Game.P.job, str(we.id) if we != null else "", ",".join(Game.visible_equip()),
+		("%s|%s" % [pd.mob, pd.get("name", "")]) if not pd.is_empty() else ""]
 	if sig != look_sig:
 		look_sig = sig
 		retrack()
@@ -59,6 +61,7 @@ func my_pres() -> Dictionary:
 	return {"id": Net.my_id, "name": P.name, "job": P.job, "hair": int(P.hair), "blv": int(P.blv),
 		"wpn": str(Game.weapon_entry().id) if Game.weapon_entry() != null else "",
 		"eq": ",".join(Game.visible_equip()),
+		"pet": ("%s|%s" % [P.pet.mob, P.pet.get("name", "")]) if not P.get("pet", {}).is_empty() else "",
 		"map": world.map_id, "party": str(P.get("party_id", "")), "guild": str(P.get("guild_id", "")),
 		"gname": str(P.get("guild_name", "")), "move": Game.D.get("move", 150.0)}
 
@@ -355,6 +358,13 @@ func _on_msg(ch: String, from: String, e: String, p: Dictionary) -> void:
 				m5.attack_visual(remotes.get(str(p.t)) if str(p.t) != Net.my_id else world.player)
 				if str(p.t) == Net.my_id:
 					world.mob_attack(m5)
+		"mt":
+			var m7 = mob_by_id.get(str(p.m))
+			if m7:
+				world.remove_tamed_mob(m7)
+				if r:
+					var ft = FX.make(world.fx_layer, "levelup", m7.position)
+					ft.life = 1.0
 		"md":
 			var m6 = mob_by_id.get(str(p.m))
 			if m6:
@@ -543,6 +553,11 @@ func mob_attack_remote(m, r) -> void:
 func mob_attack_local_notify(m) -> void:
 	if active() and not remotes.is_empty():
 		Net.send(map_ch, "ma", {"m": m.mid, "t": Net.my_id, "v": 1})
+
+
+func mob_tamed(m) -> void:
+	if active() and not remotes.is_empty():
+		Net.send_now(map_ch, "mt", {"m": m.mid})
 
 
 func mob_died(m) -> void:

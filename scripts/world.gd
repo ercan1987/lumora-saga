@@ -23,6 +23,8 @@ var autosave_t = 0.0
 var sec_t = 0.0
 var warp_cd = 0.0
 var mp: MP
+var pet: Pet = null
+var pet_t := 0.0
 
 
 func _ready() -> void:
@@ -115,6 +117,8 @@ func load_map(id: String, from_map: String = "", at: Vector2i = Vector2i(-1, -1)
 		start = _nearest_free(start)
 	player.position = Actor.tile_center(start)
 	entities.add_child(player)
+	pet = null
+	spawn_pet()
 	camera.limit_left = 0
 	camera.limit_top = 0
 	camera.limit_right = gen.w * T
@@ -219,6 +223,10 @@ func _process(delta: float) -> void:
 		return
 	player.update(delta)
 	mp.tick(delta)
+	for n in entities.get_children():
+		if n is Pet and not n.is_queued_for_deletion():
+			n.update(delta)
+	_pet_tick(delta)
 	for m in mobs.duplicate():
 		if not is_instance_valid(m):
 			mobs.erase(m)
@@ -378,6 +386,14 @@ func click_at(mp: Vector2, m, npc_hit, it_hit, on_self: bool) -> void:
 	## Klick/Tipp auf die Welt: Ziel, NPC, Item oder Boden.
 	if player.dead:
 		return
+	if targeting.has("tame"):
+		if m:
+			try_tame(m, str(targeting.tame))
+		else:
+			Game.msg.emit("Tippe auf das Monster, das du zähmen willst.", Color(1, 0.9, 0.6))
+		targeting = {}
+		ui.set_targeting("")
+		return
 	if not targeting.is_empty():
 		var s: Dictionary = DB.SKILLS[targeting.id]
 		var ground_ok: bool = s.type in ["aoe_target", "magic_aoe"]
@@ -443,6 +459,16 @@ func use_item(idx: int) -> void:
 		return
 	var e: Dictionary = Game.P.inv[idx]
 	var it = DB.item(e.id)
+	if it.type == "egg":
+		hatch_egg(idx)
+		return
+	if it.has("tame"):
+		targeting = {"tame": e.id}
+		ui.set_targeting(it.name + " – wähle ein Monster")
+		return
+	if it.get("petfood", false):
+		feed_pet(idx)
+		return
 	if it.type in ["weapon", "armor"]:
 		var heavy: bool = it.type == "weapon" or it.get("icon", "") in ["a_plate", "a_helm", "a_ironshield", "a_shield"]
 		Game.equip_index(idx)
@@ -1259,3 +1285,208 @@ func all_players() -> Array:
 
 func player_say(text: String) -> void:
 	player.say(text)
+
+
+# ---------------------------------------------------------------- Haustiere
+func spawn_pet() -> void:
+	if pet and is_instance_valid(pet):
+		pet.queue_free()
+	pet = null
+	var pd: Dictionary = Game.P.get("pet", {})
+	if pd.is_empty() or not DB.PETS.has(str(pd.get("mob", ""))):
+		return
+	pet = Pet.new()
+	pet.world = self
+	pet.position = player.position + Vector2(-T * 0.8, T * 0.4)
+	entities.add_child(pet)
+	pet.setup(str(pd.mob), player, str(pd.get("name", DB.MOBS[pd.mob].name)), true)
+
+
+func try_tame(m, tame_id: String) -> void:
+	if m.dead or player.dead:
+		return
+	var it: Dictionary = DB.item(tame_id)
+	var want: String = it.get("tame", "")
+	if Game.find_item(tame_id) < 0:
+		return
+	if m.d.id != want:
+		Game.msg.emit("%s wirkt nur auf %s." % [it.name, DB.MOBS[want].name], Color(1, 0.7, 0.5))
+		Audio.ui("ui_error", -4.0)
+		return
+	if player.position.distance_to(m.position) > T * 9:
+		Game.msg.emit("Das Monster ist zu weit weg.", Color(1, 0.7, 0.5))
+		return
+	Game.remove_item(tame_id, 1)
+	player.face_towards(m.position)
+	Audio.sfx("pet_tame_try", m.position, -2.0)
+	var hp_ratio: float = float(m.hp) / max(1.0, float(m.d.hp))
+	# Wie in RO: je weniger HP das Monster hat, desto höher die Chance; Glück hilft ein bisschen
+	var chance: float = float(DB.PETS[want].rate) * (1.5 - hp_ratio) + float(Game.D.s.luk) * 0.1
+	if Game.god:
+		chance = 100.0
+	var f = FX.make(fx_layer, "buff", m.position)
+	f.color = Color(1, 0.75, 0.9)
+	if randf() * 100.0 < chance:
+		_tame_success(m)
+	else:
+		Game.msg.emit("Das Zähmen ist fehlgeschlagen! (Chance %.0f%%)" % clamp(chance, 0, 100), Color(1, 0.6, 0.5))
+		float_text(Vector3(m.position.x, m.position.y, 60), "Fehlgeschlagen", Color(1, 0.6, 0.5))
+		get_tree().create_timer(0.35).timeout.connect(func(): Audio.ui("pet_tame_fail", -3.0))
+		if not m.remote:
+			m.aggro_on = true
+			m.tgt = player
+
+
+func _tame_success(m) -> void:
+	var mid: String = m.d.id
+	remove_tamed_mob(m)
+	mp.mob_tamed(m)
+	var pd = {"mob": mid, "name": DB.MOBS[mid].name, "int": 250, "hunger": 100, "renamed": false}
+	Game.add_item("egg_" + mid, 1, false, {"pet": pd})
+	Game.msg.emit("Gezähmt! Du hast ein %s-Ei erhalten. Benutze es im Inventar, um es auszubrüten." % DB.MOBS[mid].name, Color(1, 0.85, 0.5))
+	float_text(Vector3(m.position.x, m.position.y, 60), "Gezähmt!", Color(1, 0.85, 0.4), 1.6)
+	FX.make(fx_layer, "levelup", m.position)
+	get_tree().create_timer(0.3).timeout.connect(func(): Audio.ui("pet_tame_ok", -2.0))
+
+
+func remove_tamed_mob(m) -> void:
+	## Gezähmtes Monster verschwindet ohne EXP und Beute; der Host plant den Respawn.
+	if m.dead:
+		return
+	m.hp = 0
+	m.dead = true
+	m.label.visible = false
+	if player.target == m:
+		player.target = null
+	if mp.is_host():
+		respawns.append({"id": m.d.id, "t": randf_range(8.0, 16.0)})
+
+
+func hatch_egg(idx: int) -> void:
+	if not Game.P.get("pet", {}).is_empty():
+		Game.msg.emit("Du hast bereits ein Haustier dabei. Schicke es erst ins Ei zurück.", Color(1, 0.7, 0.5))
+		Audio.ui("ui_error", -4.0)
+		return
+	var e: Dictionary = Game.P.inv[idx]
+	var mid: String = DB.item(e.id).egg
+	var pd: Dictionary = e.get("pet", {}).duplicate()
+	if pd.is_empty():
+		pd = {"mob": mid, "name": DB.MOBS[mid].name, "int": 250, "hunger": 100, "renamed": false}
+	Game.remove_index(idx, 1)
+	Game.P.pet = pd
+	spawn_pet()
+	if pet:
+		pet.hop = 0.5
+		pet.show_emote("ex")
+	Audio.ui("pet_hatch", -2.0)
+	FX.make(fx_layer, "heal", player.position)
+	Game.msg.emit("%s ist geschlüpft! (Haustier-Fenster: J)" % pd.name, Color(1, 0.85, 0.5))
+	Game.calc()
+	Game.changed.emit()
+
+
+func return_pet() -> void:
+	var pd: Dictionary = Game.P.get("pet", {})
+	if pd.is_empty():
+		return
+	if not Game.add_item("egg_" + str(pd.mob), 1, true, {"pet": pd}):
+		return
+	Game.P.pet = {}
+	if pet and is_instance_valid(pet):
+		FX.make(fx_layer, "buff", pet.position).color = Color(1, 0.9, 0.7)
+		pet.queue_free()
+	pet = null
+	Audio.ui("pet_return", -3.0)
+	Game.msg.emit("%s ist ins Ei zurückgekehrt." % pd.name, Color(0.8, 0.85, 1))
+	Game.calc()
+	Game.changed.emit()
+
+
+func hunger_name(h: int) -> String:
+	if h <= 10:
+		return "Am Verhungern"
+	if h <= 25:
+		return "Sehr hungrig"
+	if h <= 75:
+		return "Hungrig" if h <= 50 else "Zufrieden"
+	if h <= 90:
+		return "Satt"
+	return "Vollgefressen"
+
+
+func feed_pet(idx: int = -1) -> void:
+	var pd: Dictionary = Game.P.get("pet", {})
+	if pd.is_empty() or pet == null:
+		Game.msg.emit("Du hast kein Haustier dabei.", Color(1, 0.7, 0.5))
+		return
+	var food: String = DB.PETS[pd.mob].food
+	if idx < 0:
+		idx = Game.find_item(food)
+	if idx < 0 or Game.P.inv[idx].id != food:
+		var fname: String = DB.item(food).name
+		Game.msg.emit("%s frisst nur %s." % [pd.name, fname], Color(1, 0.7, 0.5))
+		Audio.ui("ui_error", -4.0)
+		return
+	Game.remove_index(idx, 1)
+	var h := int(pd.hunger)
+	var gain := 0
+	if h > 90:
+		gain = -100   # Überfüttert: Haustier ist genervt
+	elif h > 75:
+		gain = -20
+	elif h > 25:
+		gain = 30
+	else:
+		gain = 60
+	pd.hunger = min(100, h + 20)
+	pd.int = clamp(int(pd.int) + gain, 0, 1000)
+	pet.hop = 0.5
+	Audio.ui("pet_eat", -2.0)
+	if gain > 0:
+		pet.show_emote("lv")
+		get_tree().create_timer(0.7).timeout.connect(func(): Audio.ui("pet_happy", -6.0))
+		pet.say(["Mmmh!", "Lecker!", "*schmatz*"][randi() % 3], 2.0)
+	else:
+		pet.show_emote("dots")
+		pet.say("Zu viel...", 2.0)
+		Game.msg.emit("%s ist überfüttert – die Treue sinkt!" % pd.name, Color(1, 0.6, 0.5))
+	Game.calc()
+	Game.changed.emit()
+
+
+func pet_perform() -> void:
+	if pet == null:
+		return
+	pet.hop = 0.5
+	var lines: Array = DB.PETS[pet.mob_id].talk
+	pet.say(lines[randi() % lines.size()], 2.5)
+	var pd: Dictionary = Game.P.pet
+	pet.show_emote("lv" if int(pd.int) >= 750 else ("heh" if int(pd.int) >= 250 else "dots"))
+	Audio.ui("pet_happy", -6.0)
+
+
+func _pet_tick(delta: float) -> void:
+	var pd: Dictionary = Game.P.get("pet", {})
+	if pd.is_empty():
+		return
+	pet_t += delta
+	if pet_t < 30.0:
+		return
+	pet_t = 0.0
+	pd.hunger = max(0, int(pd.hunger) - 1)
+	if int(pd.hunger) == 25 and pet:
+		pet.say("Hunger...", 3.0)
+		Game.msg.emit("%s hat Hunger! Füttere es mit %s." % [pd.name, DB.item(DB.PETS[pd.mob].food).name], Color(1, 0.85, 0.5))
+	if int(pd.hunger) <= 10:
+		var before := int(pd.int)
+		pd.int = max(0, int(pd.int) - 20)
+		if before >= 750 and int(pd.int) < 750:
+			Game.calc()
+		if int(pd.int) <= 0:
+			Game.msg.emit("%s ist vor Hunger weggelaufen..." % pd.name, Color(1, 0.5, 0.45))
+			Game.P.pet = {}
+			if pet:
+				pet.queue_free()
+			pet = null
+			Game.calc()
+	Game.changed.emit()
