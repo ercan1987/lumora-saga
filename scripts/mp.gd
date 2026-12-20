@@ -26,9 +26,24 @@ var save_t := 0.0
 const GLOBAL := "lumora-global"
 
 
+var look_sig := ""
+
+
 func _ready() -> void:
 	Net.channel_msg.connect(_on_msg)
 	Net.presence.connect(_on_presence)
+	Game.changed.connect(_check_look)
+
+
+func _check_look() -> void:
+	## Neue Waffe/Ausrüstung/Beruf sofort für andere Spieler sichtbar machen
+	if Game.P.is_empty():
+		return
+	var we = Game.weapon_entry()
+	var sig = "%s|%s|%s" % [Game.P.job, str(we.id) if we != null else "", ",".join(Game.visible_equip())]
+	if sig != look_sig:
+		look_sig = sig
+		retrack()
 
 
 func active() -> bool:
@@ -43,6 +58,7 @@ func my_pres() -> Dictionary:
 	var P: Dictionary = Game.P
 	return {"id": Net.my_id, "name": P.name, "job": P.job, "hair": int(P.hair), "blv": int(P.blv),
 		"wpn": str(Game.weapon_entry().id) if Game.weapon_entry() != null else "",
+		"eq": ",".join(Game.visible_equip()),
 		"map": world.map_id, "party": str(P.get("party_id", "")), "guild": str(P.get("guild_id", "")),
 		"gname": str(P.get("guild_name", "")), "move": Game.D.get("move", 150.0)}
 

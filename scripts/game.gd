@@ -73,6 +73,16 @@ func skill_lv(id: String) -> int:
 	return int(P.skills.get(id, 0))
 
 
+func visible_equip() -> Array:
+	## Sichtbare Ausrüstung am Charakter (Kopf, Umhang, Schild)
+	var out: Array = []
+	for slot in ["head", "garment", "shield"]:
+		var e = P.equip.get(slot)
+		if e != null:
+			out.append(str(e.id))
+	return out
+
+
 func weapon_entry():
 	return P.equip.get("weapon")
 

@@ -49,15 +49,16 @@ func weapon_for(job_or_sheet: String) -> String:
 	return NPC_WEAPON.get(job_or_sheet, "")
 
 
-func sheet(job: String, hair: Color, weapon: String = "") -> ImageTexture:
+func sheet(job: String, hair: Color, weapon: String = "", equip: Array = []) -> ImageTexture:
 	## Liefert sofort eine Textur; ihr Inhalt wird gefüllt, sobald das Rendern fertig ist.
-	var key = "%s|%s|%s" % [job, hair.to_html(), weapon]
+	## equip: sichtbare Ausrüstung (Kopf, Umhang, Schild) – wie die Headgears in Ragnarok
+	var key = "%s|%s|%s|%s" % [job, hair.to_html(), weapon, ",".join(equip)]
 	if cache.has(key):
 		return cache[key]
 	var img = Image.create(FW * COLS, FH * ROWS, false, Image.FORMAT_RGBA8)
 	var t = ImageTexture.create_from_image(img)
 	cache[key] = t
-	queue.append([key, job, hair, weapon])
+	queue.append([key, job, hair, weapon, equip.duplicate()])
 	if not busy:
 		_work()
 	return t
@@ -75,11 +76,16 @@ func _work() -> void:
 	busy = true
 	while not queue.is_empty():
 		var q = queue.pop_front()
-		await _render(q[0], q[1], q[2], q[3])
+		await _render(q[0], q[1], q[2], q[3], q[4])
 	busy = false
 
 
-func _render(key: String, job: String, hair: Color, weapon: String) -> void:
+func _eq_path(id: String) -> String:
+	var p = "res://assets/chars_hd/equip_%s.png" % id
+	return p if ResourceLoader.exists(p) else ""
+
+
+func _render(key: String, job: String, hair: Color, weapon: String, equip: Array = []) -> void:
 	var vp = SubViewport.new()
 	vp.size = Vector2i(FW * COLS, FH * ROWS)
 	vp.transparent_bg = true
@@ -102,6 +108,20 @@ func _render(key: String, job: String, hair: Color, weapon: String) -> void:
 	var cos = "res://assets/chars_hd/costume_%s.png" % job
 	if ResourceLoader.exists(cos):
 		layers.append([cos, Color.WHITE])
+	var head = ""
+	for e in equip:
+		if str(e).begins_with("gm_") and _eq_path(e) != "":
+			layers.append([_eq_path(e), Color.WHITE])
+		if str(e).begins_with("hd_") and _eq_path(e) != "":
+			head = _eq_path(e)
+	# Kopfbedeckung ersetzt den Berufshut
+	if head != "":
+		layers.append([head, Color.WHITE])
+	elif ResourceLoader.exists("res://assets/chars_hd/costume_%s_hat.png" % job):
+		layers.append(["res://assets/chars_hd/costume_%s_hat.png" % job, Color.WHITE])
+	for e in equip:
+		if str(e).begins_with("sh_") and _eq_path(e) != "":
+			layers.append([_eq_path(e), Color.WHITE])
 	var wtex: Texture2D = null
 	var wm: Dictionary = {}
 	if weapon != "" and ResourceLoader.exists("res://assets/weapons/%s.png" % weapon):

@@ -14,10 +14,10 @@ var t := 0.0
 var look_key := ""
 
 
-func setup(sheet_name: String, hair_color: Color, show_hair: bool = true, weapon: String = "") -> void:
+func setup(sheet_name: String, hair_color: Color, show_hair: bool = true, weapon: String = "", equip: Array = []) -> void:
 	if weapon == "" and sheet_name.begins_with("npc_"):
 		weapon = Chars.weapon_for(sheet_name)
-	var key = "%s|%s|%s" % [sheet_name, hair_color.to_html(), weapon]
+	var key = "%s|%s|%s|%s" % [sheet_name, hair_color.to_html(), weapon, ",".join(equip)]
 	if key == look_key and body:
 		return
 	look_key = key
@@ -28,7 +28,7 @@ func setup(sheet_name: String, hair_color: Color, show_hair: bool = true, weapon
 		body.centered = true
 		body.offset = Vector2(0, -(Chars.FOOT - Chars.FH / 2.0))
 		add_child(body)
-	body.texture = Chars.sheet(sheet_name, hair_color, weapon)
+	body.texture = Chars.sheet(sheet_name, hair_color, weapon, equip)
 	_apply()
 
 

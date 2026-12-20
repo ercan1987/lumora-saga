@@ -9,7 +9,8 @@ var t := 0.0
 
 func _ready() -> void:
 	for i in looks.size():
-		texs.append(Chars.sheet(looks[i][0], Game.HAIR_COLORS[i % Game.HAIR_COLORS.size()], looks[i][1]))
+		var eq = [["hd_helm", "gm_riding", "sh_tower"], ["hd_wizhat", "gm_muffler"], ["hd_band", "sh_buckler"], ["hd_cap", "gm_hood", "sh_guard"]][i % 4]
+		texs.append(Chars.sheet(looks[i][0], Game.HAIR_COLORS[i % Game.HAIR_COLORS.size()], looks[i][1], eq))
 
 
 func _process(d: float) -> void:

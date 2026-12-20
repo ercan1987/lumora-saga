@@ -337,20 +337,72 @@ COSTUMES = {
 }
 
 
-def build(job):
+HAT_FUNCS = {"pointy", "helmet", "hood", "cap", "band", "mitre", "goggles", "mask", "feather_cap", "flower"}
+
+
+def _is_hat(f):
+    return any(n in HAT_FUNCS for n in f.__code__.co_names)
+
+
+def shield_round(l, L, col, rim, big=False):
+    cx, n, w, r = L["cx"], L["neck"], L["waist"], L["row"]
+    rad = 9 if big else 7
+    if r == 0:
+        x, y = cx + 13, (n + w) / 2 + 3
+    elif r == 1:
+        x, y = cx - 6, (n + w) / 2 + 4
+    else:
+        x, y = cx - 13, (n + w) / 2 + 3
+    if big:
+        l.shape("poly", [(x - rad, y - rad - 2), (x + rad, y - rad - 2), (x + rad, y + rad - 2), (x, y + rad + 4), (x - rad, y + rad - 2)], col)
+    else:
+        l.shape("ellipse", [x - rad, y - rad, x + rad, y + rad], rim)
+        l.shape("ellipse", [x - rad + 2, y - rad + 2, x + rad - 2, y + rad - 2], col)
+    l.shape("ellipse", [x - 2, y - 2, x + 2, y + 2], GOLD)
+
+
+EQUIP = {
+    "hd_band": [lambda l, L: band(l, L, (220, 220, 230), tails=True)],
+    "hd_cap": [lambda l, L: cap(l, L, (150, 100, 62), (120, 80, 50))],
+    "hd_helm": [lambda l, L: helmet(l, L, STEEL, (90, 90, 100))],
+    "hd_wizhat": [lambda l, L: pointy(l, L, (90, 60, 140), GOLD)],
+    "gm_hood": [lambda l, L: cape(l, L, (120, 96, 70))],
+    "gm_muffler": [lambda l, L: scarf(l, L, (200, 60, 60)), lambda l, L: cape(l, L, (170, 50, 50))],
+    "gm_riding": [lambda l, L: cape(l, L, (180, 40, 50))],
+    "sh_guard": [lambda l, L: shield_round(l, L, (150, 110, 70), (90, 70, 50))],
+    "sh_buckler": [lambda l, L: shield_round(l, L, (170, 180, 200), (110, 116, 130))],
+    "sh_tower": [lambda l, L: shield_round(l, L, (90, 110, 170), STEEL, True)],
+}
+
+
+def build_layer(funcs, out):
+    if not funcs:
+        return
     sheet = Image.new("RGBA", (FW * COLS, FH * ROWS), (0, 0, 0, 0))
     for r in range(ROWS):
         for ci in range(COLS):
             L = marks(r, ci)
             l = Layer()
-            for f in COSTUMES[job]:
+            for f in funcs:
                 f(l, L)
             l.outline()
             sheet.paste(l.img, (ci * FW, r * FH))
-    sheet.save(D + "costume_%s.png" % job)
+    sheet.save(D + out)
+
+
+def build(job):
+    fs = COSTUMES[job]
+    build_layer([f for f in fs if not _is_hat(f)], "costume_%s.png" % job)
+    build_layer([f for f in fs if _is_hat(f)], "costume_%s_hat.png" % job)
 
 
 if __name__ == "__main__":
+    import os
+    for f in os.listdir(D):
+        if f.startswith("costume_"):
+            os.remove(D + f)
     for j in COSTUMES:
         build(j)
-    print(len(COSTUMES), "Kostüme erzeugt")
+    for k, fs in EQUIP.items():
+        build_layer(fs, "equip_%s.png" % k)
+    print(len(COSTUMES), "Kostüme,", len(EQUIP), "Ausrüstungsteile erzeugt")
