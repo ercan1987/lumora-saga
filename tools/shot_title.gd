@@ -31,9 +31,16 @@ func _process(d: float) -> void:
 			if t > 1.0:
 				w.ui.close_dialog()
 				w.ui.visible = false
-				w.player.position = Actor.tile_center(Vector2i(23, 22))
+				var tile = Vector2i(23, 22)
+				for a in OS.get_cmdline_user_args():
+					if a.begins_with("--tile="):
+						var pp = a.substr(7).split(",")
+						tile = Vector2i(int(pp[0]), int(pp[1]))
+					if a.begins_with("--map="):
+						w.load_map(a.substr(6))
+				w.player.position = Actor.tile_center(tile)
 				var v = w.view3d
-				v.overlay.visible = false
+				v.overlay.visible = "--overlay" in OS.get_cmdline_user_args()
 				v.pitch = 40.0
 				v.target_yaw = 20.0
 				v.yaw = 20.0

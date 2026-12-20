@@ -24,10 +24,11 @@ func mat(name: String, tint: Color = Color.WHITE, triplanar: bool = true, scale:
 		m.normal_texture = tex(name + "_n")
 		m.normal_scale = 0.8
 	m.roughness = 1.0
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
 	m.diffuse_mode = BaseMaterial3D.DIFFUSE_TOON
 	m.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
 	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS
-	if true:
+	if triplanar:
 		# Einheitliche Pixeldichte wie die Figuren (64 Texel = 64 Bildpunkte)
 		m.uv1_triplanar = true
 		m.uv1_world_triplanar = true
@@ -230,13 +231,13 @@ func gable(w: float, d: float, h: float, over: float) -> ArrayMesh:
 	]
 	for q in quads:
 		var uvs = [Vector2(0, 1), Vector2(w, 1), Vector2(w, 0), Vector2(0, 0)]
-		for idx in [0, 1, 2, 0, 2, 3]:
+		for idx in [0, 2, 1, 0, 3, 2]:
 			st.set_uv(uvs[idx] * 0.8)
 			st.add_vertex(q[idx])
 	for side in [-1.0, 1.0]:
 		var xs: float = w / 2 * side
 		var tri = [Vector3(xs, 0, z1 - over), Vector3(xs, 0, z0 + over), Vector3(xs, h * 0.92, 0)]
-		if side < 0:
+		if side > 0:
 			tri = [tri[1], tri[0], tri[2]]
 		for v in tri:
 			st.set_uv(Vector2(v.z, -v.y) * 0.5)
@@ -446,13 +447,15 @@ func build(name: String, seed: int) -> Node3D:
 					var fp = p + Vector3(rng.randf_range(-0.14, 0.14), rng.randf_range(0.2, 0.27), rng.randf_range(-0.14, 0.14))
 					root.add_child(_mi(ball(), color_mat(fc, 0.6, fc, 0.18), fp, Vector3.ZERO, Vector3(0.11, 0.07, 0.11)))
 		"bench":
-			var wood = mat("planks", Color(0.85, 0.62, 0.42), true, 2.0)
+			var wood = mat("planks", Color(0.95, 0.75, 0.55))
 			var iron = color_mat(Color(0.22, 0.22, 0.26), 0.4)
-			root.rotation.y = PI / 2
-			root.add_child(_mi(box(Vector3(1.1, 0.06, 0.34)), wood, Vector3(0, 0.38, 0)))
-			root.add_child(_mi(box(Vector3(1.1, 0.24, 0.05)), wood, Vector3(0, 0.6, -0.16), Vector3(-0.15, 0, 0)))
-			for x in [-0.45, 0.45]:
-				root.add_child(_mi(box(Vector3(0.06, 0.38, 0.3)), iron, Vector3(x, 0.19, 0)))
+			for k in 3:
+				root.add_child(_mi(box(Vector3(1.2, 0.05, 0.1)), wood, Vector3(0, 0.42, -0.12 + k * 0.12)))
+			for k in 2:
+				root.add_child(_mi(box(Vector3(1.2, 0.08, 0.04)), wood, Vector3(0, 0.62 + k * 0.14, -0.2)))
+			for x in [-0.5, 0.5]:
+				root.add_child(_mi(box(Vector3(0.06, 0.42, 0.06)), iron, Vector3(x, 0.21, 0.1)))
+				root.add_child(_mi(box(Vector3(0.06, 0.82, 0.06)), iron, Vector3(x, 0.41, -0.2)))
 		"crates":
 			root.add_child(_crate(Vector3(-0.15, 0, 0.05), rng))
 			root.add_child(_crate(Vector3(0.24, 0, -0.1), rng))

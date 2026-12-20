@@ -685,9 +685,56 @@ func _char_texture(sheet: String, hair: Color, with_hair: bool = true) -> Textur
 	return t
 
 
+var sprite_shader: Shader
+
+
+func _sprite_mat(tex: Texture2D) -> ShaderMaterial:
+	## Billboard wie in Ragnarok, aber mit der Tiefe des Fußpunkts: Figuren werden nicht mehr
+	## von Wänden, Bäumen oder Häusern HINTER ihnen angeschnitten.
+	if sprite_shader == null:
+		sprite_shader = Shader.new()
+		sprite_shader.code = """
+shader_type spatial;
+render_mode unshaded, cull_disabled, shadows_disabled;
+uniform sampler2D tex : source_color, filter_nearest;
+uniform float depth_bias = 0.7;
+void vertex() {
+	vec3 sc = vec3(length(MODEL_MATRIX[0].xyz), length(MODEL_MATRIX[1].xyz), length(MODEL_MATRIX[2].xyz));
+	MODELVIEW_MATRIX = VIEW_MATRIX * mat4(INV_VIEW_MATRIX[0] * sc.x, INV_VIEW_MATRIX[1] * sc.y, INV_VIEW_MATRIX[2] * sc.z, MODEL_MATRIX[3]);
+	MODELVIEW_NORMAL_MATRIX = mat3(MODELVIEW_MATRIX);
+}
+float bayer4(vec2 p) {
+	ivec2 q = ivec2(mod(p, 4.0));
+	int m[16] = int[](0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5);
+	return (float(m[q.x + q.y * 4]) + 0.5) / 16.0;
+}
+void fragment() {
+	vec4 t = texture(tex, UV);
+	float a = t.a * COLOR.a;
+	if (a < 0.5 || (COLOR.a < 0.99 && COLOR.a < bayer4(FRAGCOORD.xy))) { discard; }
+	ALBEDO = t.rgb * COLOR.rgb;
+	vec4 vp = VIEW_MATRIX * vec4(NODE_POSITION_WORLD, 1.0);
+	vp.z += depth_bias;
+	vec4 cp = PROJECTION_MATRIX * vp;
+	DEPTH = cp.z / cp.w * 0.5 + 0.5;
+}
+"""
+	var m = ShaderMaterial.new()
+	m.shader = sprite_shader
+	m.set_shader_parameter("tex", tex)
+	return m
+
+
+func _set_sprite_tex(s: Sprite3D, tex: Texture2D) -> void:
+	s.texture = tex
+	if s.material_override is ShaderMaterial:
+		s.material_override.set_shader_parameter("tex", tex)
+
+
 func _sprite(tex: Texture2D, hf: int, vf: int, foot_px: float) -> Sprite3D:
 	var s = Sprite3D.new()
 	s.texture = tex
+	s.material_override = _sprite_mat(tex)
 	s.hframes = hf
 	s.vframes = vf
 	s.pixel_size = SPR_PIX
@@ -735,7 +782,8 @@ func _make_rep(n: Node) -> Dictionary:
 	elif n is Monster:
 		r.kind = "mob"
 		var tex: Texture2D = n.sprite.texture
-		var spr2 = _sprite(tex, 2, 1, 9.0)
+		var spr2 = _sprite(tex, 2, 1, 3.0)
+		spr2.pixel_size = UPP
 		root.add_child(spr2)
 		r.spr = spr2
 		root.add_child(_shadow_blob(clamp(n.size_px.x * PIX * 0.5, 0.3, 2.0)))
@@ -847,7 +895,7 @@ func _sync_entities() -> void:
 				var v: CharacterView = n.view
 				if v and v.body:
 					if r.spr.texture != v.body.texture:
-						r.spr.texture = v.body.texture
+						_set_sprite_tex(r.spr, v.body.texture)
 					var sd = _screen_dir(n.facing)
 					r.spr.frame = sd[0] * Chars.COLS + v.col
 					r.spr.flip_h = sd[1]

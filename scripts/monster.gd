@@ -33,10 +33,10 @@ func setup(mob_id: String) -> void:
 	sprite = Sprite2D.new()
 	sprite.texture = load("res://assets/mobs/%s.png" % mob_id)
 	sprite.hframes = 2
-	# Texturen liegen in doppelter Auflösung vor; size_px bleibt in Spiel-Pixeln.
-	size_px = Vector2(sprite.texture.get_width() / 4.0, sprite.texture.get_height() / 2.0)
-	sprite.scale = Vector2(0.5, 0.5)
-	sprite.offset = Vector2(0, -size_px.y + 12)
+	# Monster-Pixelart v3: 1 Texturpixel = 1 Bildpunkt im Spiel (2 Frames nebeneinander)
+	size_px = Vector2(sprite.texture.get_width() / 2.0, sprite.texture.get_height())
+	sprite.scale = Vector2.ONE
+	sprite.offset = Vector2(0, -size_px.y / 2.0 + 3)
 	add_child(sprite)
 	label = Label.new()
 	label.add_theme_font_size_override("font_size", 11)

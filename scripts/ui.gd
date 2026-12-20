@@ -62,7 +62,7 @@ func _ready() -> void:
 # ---------------------------------------------------------------- Theme
 ## Moderne JRPG-Palette: helle Hintergründe werden zu tiefem, halbtransparentem Nachtblau
 ## (bzw. dunkler Variante ihres Farbtons), Ränder werden zu Gold-/Lichtakzenten.
-const UI_BG := Color(0.055, 0.07, 0.15, 0.86)
+const UI_BG := Color(0.055, 0.07, 0.15, 0.97)
 const UI_GOLD := Color(0.88, 0.74, 0.44)
 
 
@@ -345,6 +345,10 @@ func toggle(key: String) -> void:
 
 
 func _show(w: Win) -> void:
+	# Immer nur ein Fenster gleichzeitig: keine überlappenden, unlesbaren Fenster mehr
+	for k in wins:
+		if wins[k] != w and wins[k].visible and k != "death":
+			wins[k].visible = false
 	w.visible = true
 	w.reset_size()
 	w.move_to_front()
