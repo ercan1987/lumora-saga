@@ -194,11 +194,11 @@ func spawn_mob(id: String, initial: bool = false) -> void:
 		Audio.ui("mob_dragon_spawn", -4.0)
 
 
-func spawn_mob_near(id: String) -> void:
-	## Cheat: Monster direkt neben dem Spieler (wird nach dem Besiegen nicht neu belebt)
+func spawn_mob_near(id: String, at: Vector2i = Vector2i(-1, -1)):
+	## Monster direkt neben dem Spieler bzw. einer Stelle (Cheat, Herbeirufen) – kein Respawn
 	var m = Monster.new()
 	m.world = self
-	var pt: Vector2i = player.tile()
+	var pt: Vector2i = player.tile() if at.x < 0 else at
 	var t := pt
 	for k in 40:
 		var q := pt + Vector2i(randi_range(-4, 4), randi_range(-4, 4))
@@ -212,6 +212,7 @@ func spawn_mob_near(id: String) -> void:
 	m.setup(id)
 	mobs.append(m)
 	mp.register_mob(m)
+	return m
 
 
 func find_path(from: Vector2, to: Vector2) -> Array[Vector2]:
@@ -534,7 +535,7 @@ func use_item(idx: int) -> void:
 		return
 	if it.has("heal"):
 		var v = randi_range(it.heal[0], it.heal[1])
-		v = int(v * (1.0 + Game.D.s.vit * 0.02))
+		v = int(v * (1.0 + Game.D.s.vit * 0.02 + float(Game.D.get("pot_bonus", 0)) / 100.0))
 		Game.P.hp = min(Game.D.maxhp, int(Game.P.hp) + v)
 		float_text(Vector3(player.position.x, player.position.y, -(-56)), "+%d" % v, Color(0.5, 1, 0.5))
 		FX.make(fx_layer, "heal", player.position)
@@ -607,10 +608,13 @@ func use_skill(id: String) -> void:
 	if s.type == "vending":
 		trade.start_vending_setup()
 		return
+	if s.type == "craft":
+		ui.open_craft(str(s.craft))
+		return
 	if not _skill_ok(id, lv):
 		return
 	player.stand_up()
-	if s.get("self_center", false) or id == "bs_greed":
+	if s.get("self_center", false) or id == "bs_greed" or s.get("self", false):
 		_queue_skill(id, lv, null, player.position)
 		return
 	match s.type:
@@ -646,7 +650,7 @@ func skill_range(id: String, lv: int) -> int:
 
 func _queue_skill(id: String, lv: int, tgt, pos: Vector2) -> void:
 	var s: Dictionary = DB.SKILLS[id]
-	if s.type in ["buff", "aoe_self"] or (s.type == "heal" and tgt == null) or s.get("self_center", false) or (s.type == "special" and id == "bs_greed"):
+	if s.type in ["buff", "aoe_self"] or (s.type == "heal" and tgt == null) or s.get("self_center", false) or s.get("self", false) or (s.type == "special" and id == "bs_greed"):
 		player.stop()
 		player.target = null
 		begin_cast(id, lv, null, player.position)
@@ -678,6 +682,25 @@ func _skill_ok(id: String, lv: int) -> bool:
 		Game.msg.emit("%s benötigt: %s" % [s.name, DB.WEAPON_NAMES[s.need[0]]], Color(1, 0.6, 0.5))
 		Audio.ui("ui_error", -4.0)
 		return false
+	if s.get("need_shield", false) and not Game.has_shield():
+		Game.msg.emit("%s benötigt einen Schild." % s.name, Color(1, 0.6, 0.5))
+		Audio.ui("ui_error", -4.0)
+		return false
+	if int(s.get("spheres", 0)) > Game.spheres or (s.get("spheres_hits", false) and Game.spheres <= 0):
+		Game.msg.emit("Zu wenige Geistkugeln (%d nötig, %d vorhanden)." % [max(1, int(s.get("spheres", 1))), Game.spheres], Color(1, 0.8, 0.5))
+		Audio.ui("ui_error", -4.0)
+		return false
+	if s.has("item_cost") and Game.count_item(str(s.item_cost)) <= 0:
+		Game.msg.emit("%s braucht: %s" % [s.name, DB.item(str(s.item_cost)).name], Color(1, 0.6, 0.5))
+		Audio.ui("ui_error", -4.0)
+		return false
+	if s.has("hp_cost_pct") and int(Game.P.hp) <= int(Game.D.maxhp * float(s.hp_cost_pct) / 100.0):
+		Game.msg.emit("Zu wenig HP für %s." % s.name, Color(1, 0.6, 0.5))
+		return false
+	if s.has("heal_pot") and Game.count_item(_heal_pot_id(s, lv)) <= 0:
+		Game.msg.emit("%s braucht: %s" % [s.name, DB.item(_heal_pot_id(s, lv)).name], Color(1, 0.6, 0.5))
+		Audio.ui("ui_error", -4.0)
+		return false
 	if s.get("need_cart", false) and not bool(Game.P.get("has_cart", false)):
 		Game.msg.emit("%s braucht einen Handwagen." % s.name, Color(1, 0.6, 0.5))
 		Audio.ui("ui_error", -4.0)
@@ -695,7 +718,7 @@ func begin_cast(id: String, lv: int, tgt, pos: Vector2) -> void:
 	if not _skill_ok(id, lv):
 		return
 	var s: Dictionary = DB.SKILLS[id]
-	var ct = DB.skill_val(s.get("cast"), lv) * (1.0 - min(Game.D.s.dex, 150) / 150.0)
+	var ct = DB.skill_val(s.get("cast"), lv) * (1.0 - min(Game.D.s.dex, 150) / 150.0) * (1.0 - min(90.0, float(Game.D.get("cast_red", 0))) / 100.0)
 	var c = {"id": id, "lv": lv, "target": tgt, "pos": pos, "t": 0.0, "total": ct}
 	if ct > 0.05:
 		player.casting = c
@@ -714,6 +737,22 @@ func finish_cast(c: Dictionary) -> void:
 	if tgt != null and (not is_instance_valid(tgt) or tgt.dead):
 		return
 	Game.P.sp = int(Game.P.sp) - DB.skill_sp(id, lv)
+	# Zusatzkosten: Items, HP, Geistkugeln, beim Asura-Schlag alle SP
+	if s.has("item_cost"):
+		Game.remove_item(str(s.item_cost), 1)
+	if s.has("hp_cost_pct"):
+		Game.P.hp = max(1, int(Game.P.hp) - int(Game.D.maxhp * float(s.hp_cost_pct) / 100.0))
+	last_spheres = 0
+	if s.get("spheres_hits", false):
+		last_spheres = Game.spheres
+	elif s.has("spheres"):
+		last_spheres = int(s.spheres)
+	if last_spheres > 0:
+		Game.spheres = max(0, Game.spheres - last_spheres)
+		Game.calc()
+	if s.get("asura", false):
+		asura_sp = int(Game.P.sp)
+		Game.P.sp = 0
 	if s.has("gold"):
 		Game.P.gold = int(Game.P.gold) - int(DB.skill_val(s.gold, lv))
 	player.skill_delay = max(0.3, DB.skill_val(s.get("delay"), lv) if s.has("delay") else 0.5)
@@ -750,6 +789,22 @@ func finish_cast(c: Dictionary) -> void:
 				_steal(lv, tgt)
 			elif id == "bs_greed":
 				_greed()
+			elif id == "mo_spirits" or id == "ch_zen":
+				Game.spheres = 5 if id == "ch_zen" else min(lv, Game.spheres + 1)
+				Game.calc()
+				float_text(Vector3(player.position.x, player.position.y, -(-70)), "Geistkugeln: %d" % Game.spheres, Color(0.7, 0.9, 1), 0.8)
+			elif s.has("status_skill"):
+				_strip(lv, tgt, str(s.status_skill))
+			elif s.get("tarot", false):
+				_tarot(lv, tgt)
+			elif id == "ct_plant":
+				var herbs := ["m_redherb", "m_yellowherb", "m_whiteherb", "m_blueherb"]
+				var got: Array = []
+				for k in randi_range(1, lv):
+					var hb: String = herbs[min(3, randi() % (1 + lv / 2 + 1))]
+					Game.add_item(hb, 1, false)
+					got.append(DB.item(hb).name)
+				Game.msg.emit("Gezüchtet: " + ", ".join(got), Color(0.6, 1, 0.6))
 	if tgt != null and is_instance_valid(tgt) and not tgt.dead and s.type != "heal":
 		player.target = tgt  # danach weiter automatisch angreifen
 	Game.changed.emit()
@@ -809,11 +864,19 @@ func _skill_phys_single(id: String, lv: int, m) -> void:
 	var mod = DB.skill_val(s.get("mod", [100, 0]), lv)
 	var elem: int = s.get("element", -1)
 	var flat = int(DB.skill_val(s.get("flat"), lv))
+	var hb: int = int(s.get("hit_bonus", 0)) * lv
+	if s.get("asura", false):
+		# Asura-Schlag wie in RO: ATK × (8 + SP/10) + 250 + 150 × Lv, trifft immer
+		mod = (8.0 + asura_sp / 10.0) * 100.0
+		flat = 250 + 150 * lv
+		hb = 999
+	if s.get("spheres_hits", false):
+		hits = max(1, last_spheres)
 	var total = 0
 	var missed = true
 	var r = {}
 	for i in hits:
-		r = phys_damage(m, mod, elem, flat, int(s.get("hit_bonus", 0)) * lv, 0, false)
+		r = phys_damage(m, mod, elem, flat, hb, 0, false, bool(s.get("pierce", false)))
 		if not r.miss:
 			missed = false
 			total += r.dmg
@@ -852,6 +915,15 @@ func _skill_phys_single(id: String, lv: int, m) -> void:
 
 func _skill_magic_single(id: String, lv: int, m) -> void:
 	var s: Dictionary = DB.SKILLS[id]
+	# Doppelzauber (Professor): Bolzen werden mit Chance ein zweites Mal gewirkt
+	var dc := Game.skill_lv("pf_doublecast")
+	if s.type == "bolt" and dc > 0 and not _doublecasting and randf() < 0.2 + 0.1 * dc:
+		_doublecasting = true
+		get_tree().create_timer(0.35).timeout.connect(func():
+			if is_instance_valid(m) and not m.dead:
+				float_text(Vector3(player.position.x, player.position.y, -(-84)), "Doppelzauber!", Color(0.8, 0.8, 1), 0.7)
+				_skill_magic_single(id, lv, m)
+			_doublecasting = false)
 	var hits = _hits_for(s, lv, m)
 	var mod = DB.skill_val(s.get("mod", [100, 0]), lv)
 	var elem: int = s.get("element", 0)
@@ -959,6 +1031,23 @@ func _skill_magic_area(id: String, lv: int, center: Vector2) -> void:
 func _skill_heal(id: String, lv: int, tgt) -> void:
 	var s: Dictionary = DB.SKILLS[id]
 	var amount: int
+	if s.has("heal_pot"):
+		# Tränkewurf: Trank verbrauchen, Wirkung verstärkt durch Skill-Lv und Heilkunde
+		var pid := _heal_pot_id(s, lv)
+		if not Game.remove_item(pid, 1):
+			return
+		var pit: Dictionary = DB.item(pid)
+		var mult: float = (DB.skill_val(s.heal_mult, lv) if s.has("heal_mult") else 1.0 + 0.1 * lv) + float(Game.D.get("pot_bonus", 0)) / 100.0
+		if pit.has("heal"):
+			var hv := int(randi_range(pit.heal[0], pit.heal[1]) * mult)
+			Game.P.hp = min(Game.D.maxhp, int(Game.P.hp) + hv)
+			float_text(Vector3(player.position.x, player.position.y, -(-56)), "+%d" % hv, Color(0.5, 1, 0.5))
+		if pit.has("sp"):
+			var sv := int(randi_range(pit.sp[0], pit.sp[1]) * mult)
+			Game.P.sp = min(Game.D.maxsp, int(Game.P.sp) + sv)
+			float_text(Vector3(player.position.x, player.position.y, -(-66)), "+%d SP" % sv, Color(0.5, 0.7, 1))
+		FX.make(fx_layer, "heal", player.position)
+		return
 	if s.has("heal_fixed"):
 		amount = int(s.heal_fixed)
 	else:
@@ -986,6 +1075,11 @@ func _skill_buff(id: String, lv: int) -> void:
 		Game.barrier = int(Game.D.maxhp * vals.barrier / 100.0)
 		vals.erase("barrier")
 	var dur = DB.skill_val(s.dur, lv)
+	if vals.has("welem"):
+		# nur eine Waffenverzauberung gleichzeitig
+		for bid in Game.buffs.keys():
+			if bid != id and Game.buffs[bid].vals.has("welem"):
+				Game.buffs.erase(bid)
 	Game.add_buff(id, dur, vals)
 	var f = FX.make(fx_layer, "buff", player.position)
 	f.color = Color(1, 0.9, 0.5)
@@ -1060,7 +1154,7 @@ func mob_element(m) -> Array:
 	return [int(m.d.el), int(m.d.get("el_lv", 1))]
 
 
-func phys_damage(m, mod: float = 100.0, elem: int = -1, flat: int = 0, hit_bonus: int = 0, crit_bonus: int = 0, can_crit: bool = true) -> Dictionary:
+func phys_damage(m, mod: float = 100.0, elem: int = -1, flat: int = 0, hit_bonus: int = 0, crit_bonus: int = 0, can_crit: bool = true, pierce: bool = false) -> Dictionary:
 	## Physischer Schaden nach RO (Pre-Renewal):
 	## (Status-ATK + Waffen-ATK × Größe) × Skill% × Karten% (Rasse × Größe × Element) → harte DEF (%) und weiche DEF (VIT)
 	## → + Verfeinerung + Überverfeinerung + Meisterschaft (ignorieren DEF) → × Element (mit Elementstufe)
@@ -1103,9 +1197,16 @@ func phys_damage(m, mod: float = 100.0, elem: int = -1, flat: int = 0, hit_bonus
 		dmg *= 0.75
 	var pre_def: float = dmg
 	var vdef: int = 0
-	if not crit:
-		vdef = md.vit + (randi_range(0, max(0, int(pow(md.vit / 20.0, 2)) - 1)) if md.vit >= 20 else 0)
-		dmg = dmg * (100.0 - min(md.def, 99)) / 100.0 - vdef
+	var mdef_h: float = float(md.def)
+	var mvit: int = int(md.vit)
+	if m.has_status("stripa"):
+		mdef_h *= 0.5
+		mvit = mvit / 2
+	if m.has_status("guard"):
+		mdef_h = min(90.0, mdef_h * 1.5 + 20.0)
+	if not crit and not pierce:
+		vdef = mvit + (randi_range(0, max(0, int(pow(mvit / 20.0, 2)) - 1)) if mvit >= 20 else 0)
+		dmg = dmg * (100.0 - min(mdef_h, 99)) / 100.0 - vdef
 	# Verfeinerung, Überverfeinerung und Meisterschaften werden nach der Verteidigung addiert
 	var over: int = randi_range(1, int(D.over_max)) if int(D.get("over_max", 0)) > 0 else 0
 	var post: int = int(D.get("refine_atk", 0)) + over + D.mastery
@@ -1133,6 +1234,58 @@ func phys_damage(m, mod: float = 100.0, elem: int = -1, flat: int = 0, hit_bonus
 
 
 var dmg_log := false   # Cheat: Schadensrechnung im Chat anzeigen
+var last_spheres := 0  # beim letzten Skill verbrauchte Geistkugeln
+var asura_sp := 0
+var _doublecasting := false
+
+
+func _heal_pot_id(s: Dictionary, lv: int) -> String:
+	var pid: String = str(s.heal_pot)
+	if pid == "lv":
+		pid = ["pot_red", "pot_orange", "pot_yellow", "pot_white", "pot_blue"][clamp(lv - 1, 0, 4)]
+	return pid
+
+
+func _strip(lv: int, m, kind: String) -> void:
+	## Entwaffnen wie beim Schurken in RO: Chance nach Lv und DEX-Unterschied, MVPs sind immun
+	if m == null or not is_instance_valid(m) or m.dead:
+		return
+	if m.d.get("mvp", false):
+		float_text(Vector3(m.position.x, m.position.y, -(-m.size_px.y)), "Immun", Color(0.8, 0.8, 0.85))
+		return
+	var ch: float = 5 + 5 * lv + (Game.D.s.dex - m.d.dex) / 5.0
+	if randf() * 100.0 >= ch:
+		float_text(Vector3(m.position.x, m.position.y, -(-m.size_px.y)), "Fehlgeschlagen", Color(0.8, 0.8, 0.85))
+		return
+	var dur := 20.0 + lv * 5.0
+	for st in (["stripw", "stripa"] if kind == "full" else [kind]):
+		m.status[st] = dur
+		mp.mob_status(m, st, dur)
+	float_text(Vector3(m.position.x, m.position.y, -(-m.size_px.y - 14)), {"stripw": "Entwaffnet!", "stripa": "Rüstung weg!", "full": "Völlig entblößt!"}[kind], Color(1, 0.9, 0.5), 0.9)
+	snd("steal", m.position, 0.0)
+
+
+func _tarot(lv: int, m) -> void:
+	## Tarot des Schicksals: zufällige Karte – meist gut für dich, selten schlecht
+	if m == null or not is_instance_valid(m) or m.dead:
+		return
+	var cards := ["Der Narr", "Der Magier", "Die Herrscherin", "Der Turm", "Das Rad", "Der Mond", "Die Sonne", "Der Tod"]
+	var k := randi() % cards.size()
+	float_text(Vector3(m.position.x, m.position.y, -(-m.size_px.y - 18)), cards[k] + "!", Color(1, 0.85, 1), 1.0)
+	match k:
+		0: Game.P.sp = int(Game.P.sp) / 2
+		1: inflict_mob(m, "silence", 20.0)
+		2: inflict_mob(m, "curse", 20.0)
+		3: apply_mob_damage(m, int(m.d.hp * 0.1) if not m.d.get("mvp", false) else 1000 * lv, false)
+		4: _strip(5, m, "full")
+		5: inflict_mob(m, "sleep", 15.0)
+		6:
+			m.status["stripw"] = 30.0
+			inflict_mob(m, "blind", 20.0)
+		7:
+			if not m.d.get("mvp", false):
+				inflict_mob(m, "stun", 5.0)
+				apply_mob_damage(m, int(m.hp * 0.3), false)
 
 
 func _card_procs(m) -> void:
@@ -1239,6 +1392,19 @@ func player_auto_attack(m) -> void:
 			if randf() < 0.55:
 				mob_snd(mm0, "hurt", -5.0))
 	var dmg: int = r.dmg
+	# Dreifachschlag (Mönch): drei schnelle Treffer statt eines
+	var tl := Game.skill_lv("mo_triple")
+	if tl > 0 and Game.D.wtype in ["knuckle", "fist", "mace", "rod"] and randf() * 100.0 < 30 - tl:
+		dmg = 0
+		for k in 3:
+			var r3 = phys_damage(m, 100 + 20 * tl, -1, 0, 0, 0, false)
+			if not r3.miss:
+				dmg += r3.dmg
+		float_text(Vector3(m.position.x, m.position.y, -(-m.size_px.y - 16)), "Dreifachschlag!", Color(1, 0.9, 0.6), 0.8)
+	# Gelegenheitsdieb (Schurke)
+	var sn := Game.skill_lv("rg_snatcher")
+	if sn > 0 and not m.stolen and randf() * 100.0 < 1 + sn:
+		_steal(max(1, Game.skill_lv("th_steal")), m)
 	# Doppelstich (Dieb, Dolch)
 	var dbl = false
 	if Game.D.wtype == "dagger" and randf() * 100.0 < 5 * Game.skill_lv("th_double"):
@@ -1298,8 +1464,198 @@ func apply_mob_damage(m, dmg: int, crit: bool, silent: bool = false, double: boo
 		_kill(m)
 
 
+# ---------------------------------------------------------------- Monster-KI (Skills wie in RO)
+func mob_try_skill(m) -> bool:
+	## Wählt einen Monster-Skill (Chance, HP-Schwelle, Abklingzeit). true = Skill eingesetzt.
+	var ai: Array = m.d.get("ai", [])
+	if ai.is_empty() or m.tgt == null or not is_instance_valid(m.tgt) or m.has_status("silence"):
+		return false
+	var hpf: float = float(m.hp) / max(1.0, float(m.d.hp))
+	var now := Time.get_ticks_msec() / 1000.0
+	var local: bool = m.tgt == player
+	for sk in ai:
+		var key: String = str(sk.id) + str(sk.get("name", ""))
+		if hpf > float(sk.get("hp", 1.0)) or now < float(m.sk_cd.get(key, 0.0)):
+			continue
+		if randf() * 100.0 >= float(sk.get("chance", 20)):
+			continue
+		var dist: float = m.dist_tiles(m.tgt)
+		match str(sk.id):
+			"bolt":
+				if not local or dist > float(sk.get("range", 6)) or not has_los(m.tile(), m.tgt.tile()):
+					continue
+			"stomp":
+				if not local or dist > float(sk.get("radius", 1)) + 0.5:
+					continue
+			"bash":
+				if not local or dist > float(m.d.range) + 1.0:
+					continue
+			"blink":
+				if dist < 3.0:
+					continue
+			"summon":
+				var alive := 0
+				for o in mobs:
+					if not o.dead and o.master == m:
+						alive += 1
+				if alive >= int(sk.get("max", 4)):
+					continue
+		m.sk_cd[key] = now + float(sk.get("cd", 8))
+		_mob_use(m, sk)
+		return true
+	return false
+
+
+func _mob_use(m, sk: Dictionary) -> void:
+	var nm: String = str(sk.get("name", ""))
+	var top := Vector3(m.position.x, m.position.y, m.size_px.y + 16)
+	match str(sk.id):
+		"bolt":
+			m.stop()
+			m.casting = {"sk": sk, "t": 0.0, "total": float(sk.get("cast", 1.0))}
+			float_text(top, nm + "…", Color(1, 0.85, 0.5), 0.8)
+			snd(DB.CAST_SFX[int(sk.get("el", 0))], m.position, -4.0, 0.02)
+		"stomp":
+			float_text(top, nm + "!", Color(1, 0.7, 0.5), 0.9)
+			var b = FX.make(fx_layer, "burst", m.position)
+			b.color = DB.ELEMENT_COLORS[int(sk.get("el", 0))]
+			b.radius = (float(sk.get("radius", 1)) + 0.5) * T
+			b.life = 0.5
+			snd("aoe_earth" if int(sk.get("el", 0)) == 2 else "aoe_storm", m.position, -2.0)
+			if view3d:
+				view3d.add_shake(0.12)
+			if m.dist_tiles(player) <= float(sk.get("radius", 1)) + 0.5:
+				_mob_skill_hit(m, sk)
+		"bash":
+			m.bash = float(sk.get("mult", 2.0))
+			m.bash_status = str(sk.get("status", ""))
+			m.attack_t = 0.0
+			float_text(top, nm + "!", Color(1, 0.6, 0.5), 0.9)
+		"heal":
+			var hv: int = int(m.d.hp * float(sk.get("pct", 15)) / 100.0)
+			m.hp = min(int(m.d.hp), m.hp + hv)
+			mp.mob_hp(m)
+			float_text(top, "+%d" % hv, Color(0.5, 1, 0.5), 0.9)
+			FX.make(fx_layer, "heal", m.position)
+		"rage":
+			m.status["rage"] = float(sk.get("dur", 12))
+			mp.mob_status(m, "rage", float(sk.get("dur", 12)))
+			float_text(top, nm + "!", Color(1, 0.35, 0.3), 1.0)
+		"guard":
+			m.status["guard"] = float(sk.get("dur", 8))
+			mp.mob_status(m, "guard", float(sk.get("dur", 8)))
+			float_text(top, nm + "!", Color(0.7, 0.85, 1), 0.9)
+		"teleport":
+			var t: Vector2i = gen.random_floor(Vector2(m.tile()), 6.0)
+			FX.make(fx_layer, "burst", m.position).color = Color(0.8, 0.7, 1)
+			m.position = Actor.tile_center(t)
+			m.stop()
+			m.aggro_on = false
+			m.tgt = null
+			if player.target == m:
+				player.target = null
+			snd("warp", m.position, -6.0)
+			mp.mob_moved(m)
+		"blink":
+			var pt: Vector2i = m.tgt.tile()
+			for k in 12:
+				var q := pt + Vector2i(randi_range(-1, 1), randi_range(-1, 1))
+				if q != pt and astar.is_in_boundsv(q) and not astar.is_point_solid(q):
+					FX.make(fx_layer, "burst", m.position).color = Color(0.5, 0.4, 0.7)
+					m.position = Actor.tile_center(q)
+					m.stop()
+					mp.mob_moved(m)
+					break
+			float_text(top, nm + "!", Color(0.8, 0.7, 1), 0.9)
+		"summon":
+			float_text(top, nm + "!", Color(1, 0.8, 0.4), 1.1)
+			Game.msg.emit("%s ruft Verstärkung!" % m.d.name, Color(1, 0.75, 0.4))
+			for k in int(sk.get("n", 2)):
+				var s2 = spawn_mob_near(str(sk.mob), m.tile())
+				if s2:
+					s2.master = m
+					s2.aggro_on = true
+					s2.tgt = m.tgt
+
+
+func mob_cast_done(m, c: Dictionary) -> void:
+	if m.dead or m.tgt == null or not is_instance_valid(m.tgt) or m.tgt != player or player.dead:
+		return
+	var sk: Dictionary = c.sk
+	var f = FX.make(fx_layer, "proj", Vector3(m.position.x, m.position.y, m.size_px.y / 2))
+	f.from = m.position
+	f.from_h = m.size_px.y / 2
+	f.to = player.position
+	f.to_h = 26
+	f.life = 0.3
+	f.color = DB.ELEMENT_COLORS[int(sk.get("el", 0))]
+	f.size = 1.2
+	float_text(Vector3(m.position.x, m.position.y, m.size_px.y + 16), str(sk.get("name", "")) + "!", Color(1, 0.85, 0.5), 0.9)
+	var mm = m
+	get_tree().create_timer(0.3).timeout.connect(func():
+		if is_instance_valid(mm) and not mm.dead and not player.dead:
+			_mob_skill_hit(mm, sk))
+
+
+func _mob_skill_hit(m, sk: Dictionary) -> void:
+	## Magischer Monsterschaden: MDEF (hart %) und INT (weich), Element gegen Rüstungselement, Kartenresistenzen
+	if Game.god:
+		float_text(Vector3(player.position.x, player.position.y, 60), "0", Color(0.8, 0.8, 1))
+		return
+	var el: int = int(sk.get("el", 0))
+	var dmg: float = randi_range(int(m.d.atk1), int(m.d.atk2)) * float(sk.get("mult", 1.5))
+	dmg = dmg * (100.0 - min(Game.D.mdef, 90)) / 100.0 - Game.D.s.int / 2.0
+	dmg *= DB.elem(el, int(Game.D.get("armor_el", 0)), 1) / 100.0
+	dmg *= (1.0 - min(95, int(Game.D.ele_res.get(el, 0))) / 100.0) * (1.0 - min(95, int(Game.D.race_res.get(m.d.race, 0))) / 100.0)
+	var out: int = max(1, int(dmg)) if DB.elem(el, int(Game.D.get("armor_el", 0)), 1) > 0 else 0
+	Game.P.hp = int(Game.P.hp) - out
+	Game.status.erase("sleep")
+	snd("player_hurt", player.position, -1.0)
+	float_text(Vector3(player.position.x + randf_range(-6, 6), player.position.y, 60), str(out), Color(1, 0.45, 0.8))
+	player.view.modulate = Color(1.6, 0.6, 0.6)
+	if sk.has("status"):
+		inflict_player(str(sk.status), 40.0, 4.0)
+	if int(Game.P.hp) <= 0:
+		_player_die()
+	Game.changed.emit()
+
+
+func mob_assist(m) -> void:
+	## Rudeltiere wie in RO: Artgenossen in der Nähe greifen mit an
+	for o in mobs:
+		if o == m or o.dead or o.aggro_on or not o.d.get("assist", false):
+			continue
+		if o.d.id == m.d.id and o.dist_tiles(m) <= 7:
+			o.aggro_on = true
+			o.tgt = player
+
+
+func nearest_item(pos: Vector2, tiles: float):
+	var best = null
+	var bd := tiles * T
+	for it in items:
+		if is_instance_valid(it):
+			var dd: float = it.position.distance_to(pos)
+			if dd < bd:
+				bd = dd
+				best = it
+	return best
+
+
+func mob_pickup(m, it) -> void:
+	if not is_instance_valid(it):
+		return
+	m.loot.append([it.item_id, it.amount])
+	items.erase(it)
+	it.queue_free()
+	float_text(Vector3(m.position.x, m.position.y, m.size_px.y + 10), "*schnapp*", Color(1, 0.9, 0.6), 0.7)
+
+
 func _kill(m) -> void:
 	## Nur der Host entscheidet über den Tod eines Monsters.
+	for lt in m.loot:
+		drop_item(str(lt[0]), int(lt[1]), m.position)
+	m.loot.clear()
 	mp.mob_died(m)
 	resolve_kill(m, m.dealers)
 
@@ -1381,7 +1737,22 @@ func mob_attack(m) -> void:
 		float_text(Vector3(player.position.x, player.position.y, -(-60)), "MISS", Color(0.7, 0.9, 1))
 		snd("miss", player.position, -6.0)
 		return
+	var ranged_mob: bool = md.get("ranged", false) or int(md.range) > 1
+	# Blocken (Wächterhaltung/Klingenabwehr) gegen Nahkampftreffer
+	if not ranged_mob and float(Game.D.get("block", 0)) > 0 and randf() * 100.0 < float(Game.D.block):
+		float_text(Vector3(player.position.x, player.position.y, -(-60)), "Geblockt!", Color(0.8, 0.9, 1))
+		snd("hit_metal", player.position, -3.0)
+		return
 	var dmg = float(randi_range(md.atk1, md.atk2))
+	if m.has_status("stripw"):
+		dmg *= 0.75
+	if m.has_status("rage"):
+		dmg *= 1.5
+	if m.bash > 0.0:
+		dmg *= m.bash
+		m.bash = 0.0
+	if ranged_mob:
+		dmg *= 1.0 - min(90.0, float(Game.D.get("rng_res", 0))) / 100.0
 	# RO: VIT-DEF = VIT/2 + Zufall(VIT×0,3 … max(VIT×0,3, VIT²/150 − 1))
 	var v: int = Game.D.s.vit
 	var lo: int = int(v * 0.3)
@@ -1411,6 +1782,9 @@ func mob_attack(m) -> void:
 	player.view.modulate = Color(1.6, 0.6, 0.6)
 	if player.sitting:
 		player.stand_up()
+	if m.bash_status != "":
+		inflict_player(m.bash_status, 50.0, 6.0)
+		m.bash_status = ""
 	# Schlaf endet bei Schaden
 	if Game.status.has("sleep") and out > 0:
 		Game.status.erase("sleep")

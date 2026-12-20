@@ -7,6 +7,8 @@ const STARTER := {
 	"acolyte": ["wp_club", 1], "thief": ["wp_knife", 1], "merchant": ["wp_hatchet", 1],
 	"knight": ["wp_glaive", 1], "wizard": ["wp_wand", 1], "hunter": ["wp_compbow", 1],
 	"priest": ["wp_mace", 1], "assassin": ["wp_jur", 1], "blacksmith": ["wp_battleaxe", 1],
+	"crusader": ["sh_buckler", 1], "sage": ["wp_book", 1], "bard": ["wp_violin", 1], "dancer": ["wp_rope", 1],
+	"monk": ["wp_waghnak", 1], "rogue": ["wp_saber", 1], "alchemist": ["wp_battleaxe", 1],
 }
 var world
 var ui
@@ -131,6 +133,12 @@ func _do_change(jid: String) -> void:
 	world.float_text(Vector3(world.player.position.x, world.player.position.y, -(-95)), "Jobwechsel!", Color(1, 0.9, 0.3), 1.5)
 	if STARTER.has(jid):
 		Game.add_item(STARTER[jid][0], 1, false)
+		if jid == "alchemist":
+			Game.add_item("m_bowl", 20, false)
+			Game.add_item("m_bottle", 10, false)
+			Game.add_item("m_redherb", 10, false)
+		if jid == "blacksmith":
+			Game.add_item("m_ironore", 10, false)
 		if jid in ["archer", "hunter", "sniper"]:
 			Game.add_item("am_arrow", 500, false)
 			Game.P.ammo = "am_arrow"
@@ -144,7 +152,10 @@ func _job_info(i: int) -> void:
 	var list = ["swordman", "mage", "archer", "acolyte", "thief", "merchant"]
 	var jid: String = list[i]
 	var jd: Dictionary = DB.JOBS[jid]
-	var nxt: String = DB.JOBS[jd.next[0]].name
+	var nn: Array = []
+	for nx in jd.next:
+		nn.append(DB.JOBS[nx].name)
+	var nxt: String = " oder ".join(nn)
 	ui.dialog(_name("elva"), "%s, später %s\n\n%s\nWaffen: %s" % [jd.name, nxt, jd.desc, _weapons(jid)],
 		["Weiter", "Zurück"], func(k):
 			if k == 0:
@@ -203,15 +214,19 @@ func _mira() -> void:
 # ---------------------------------------------------------------- Borin
 func _borin() -> void:
 	ui.dialog(_name("borin"), "Hrmpf. Gute Waffen, solide Rüstungen. Und mit Lumenerz mache ich deine Ausrüstung stärker – wenn das Glück mitspielt.",
-		["Ausrüstung kaufen", "Verkaufen", "Verfeinern", "Wie funktionieren Karten?", "Tschüss"], func(i):
+		["Ausrüstung kaufen", "Material kaufen", "Verkaufen", "Verfeinern", "Wie funktionieren Karten?", "Schmieden & Brauen?", "Tschüss"], func(i):
 			if i == 0:
 				ui.open_shop(DB.SHOP_SMITH, _name("borin"))
 			elif i == 1:
-				ui.open_shop([], _name("borin"))
+				ui.open_shop(DB.SHOP_MATERIAL, _name("borin"))
 			elif i == 2:
-				ui.open_refine()
+				ui.open_shop([], _name("borin"))
 			elif i == 3:
-				ui.dialog(_name("borin"), "Monster lassen manchmal Karten fallen. Ausrüstung mit freien Slots [n] kann Karten aufnehmen. Wähle im Inventar die Karte und tippe auf »Einsetzen«. Achtung: Karten bleiben für immer drin!", [], func(_k): _borin())
+				ui.open_refine()
+			elif i == 4:
+				ui.dialog(_name("borin"), "Monster lassen manchmal Karten fallen. Ausrüstung mit freien Slots [n] kann Karten aufnehmen. Wähle im Inventar die Karte und tippe auf »Einsetzen«. Achtung: Karten bleiben für immer drin!\n\nManche Karten wirken zusammen stärker – ein Kartenset. Schau in die Beschreibung einer Karte.", [], func(_k): _borin())
+			elif i == 5:
+				ui.dialog(_name("borin"), "Schmiede härten Eisenerz zu Eisen, Eisen und Kohle zu Stahl – und schmieden daraus Waffen. Mit einem Elementherz bekommt die Waffe ein Element, jedes Korn Sternenstaub macht sie stärker. Dein Name steht dann auf der Klinge!\n\nAlchemisten brauen mit Mischschale, Kräutern und leeren Flaschen Tränke, Säure- und Brandflaschen.", [], func(_k): _borin())
 			else:
 				ui.close_dialog())
 

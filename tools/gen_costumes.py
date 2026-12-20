@@ -309,6 +309,113 @@ def scarf(l, L, col):
         l.shape("poly", [(cx - 2, n + 2), (cx + 3, n + 2), (cx + 6, n + 18), (cx + 1, n + 19)], P(col, 0.9))
 
 
+
+
+# ------------------------------------------------------------------ Gesicht (Kopf Mitte/unten)
+def _eye(L):
+    r = L["row"]
+    if r == 0:
+        return L["hy0"] + L["hh"] * 0.78
+    return L["hy0"] + L["hh"] * 0.62
+
+
+def glasses(l, L, frame, lens, single=False):
+    hc, r = L["hc"], L["row"]
+    y = _eye(L)
+    if r == 0:
+        xs = [hc + 5] if single else [hc - 5, hc + 5]
+        for x in xs:
+            l.shape("ellipse", [x - 3.5, y - 3, x + 3.5, y + 3], frame, shade=False)
+            l.shape("ellipse", [x - 2, y - 1.5, x + 2, y + 1.5], lens, shade=False)
+        if not single:
+            l.line([(hc - 1.5, y), (hc + 1.5, y)], frame, 1)
+    elif r == 1:
+        x = hc - 9
+        l.shape("ellipse", [x - 3, y - 3, x + 3, y + 3], frame, shade=False)
+        l.shape("ellipse", [x - 1.5, y - 1.5, x + 1.5, y + 1.5], lens, shade=False)
+        l.line([(x + 3, y), (hc + 4, y - 1)], frame, 1)
+
+
+def eyepatch(l, L):
+    hc, r, hw, hy0 = L["hc"], L["row"], L["hw"], L["hy0"]
+    y = _eye(L)
+    if r == 0:
+        l.line([(hc - hw * 0.5, hy0 + 8), (hc + hw * 0.5, y - 2)], (40, 30, 30), 1)
+        l.shape("ellipse", [hc + 2, y - 3, hc + 9, y + 3], (40, 34, 38))
+    elif r == 1:
+        l.line([(hc - 12, y - 2), (hc + 6, hy0 + 8)], (40, 30, 30), 1)
+    else:
+        l.line([(hc - hw * 0.5, hy0 + 9), (hc + hw * 0.5, hy0 + 11)], (40, 30, 30), 1)
+
+
+def mouthpiece(l, L, kind):
+    hc, r, hy1 = L["hc"], L["row"], L["hy1"]
+    my = hy1 - (1 if r == 0 else 3)
+    if r == 2:
+        return
+    sx = hc + 1 if r == 0 else hc - 11
+    d = 1 if r == 0 else -1
+    if kind == "pipe":
+        l.line([(sx, my), (sx + d * 8, my + 2)], (110, 70, 44), 2)
+        l.shape("ellipse", [sx + d * 8 - 2.5, my - 3, sx + d * 8 + 2.5, my + 3], (130, 84, 52))
+    else:
+        l.line([(sx, my), (sx + d * 7, my + 1)], (60, 130, 60), 1)
+        l.shape("ellipse", [sx + d * 7 - 3, my - 3, sx + d * 7 + 3, my + 2], (220, 40, 60))
+
+
+def ribbon(l, L, col):
+    hc, hy0, hw, r = L["hc"], L["hy0"], L["hw"], L["row"]
+    x = hc + hw * (0.28 if r != 1 else 0.05)
+    y = hy0 + 3
+    l.shape("poly", [(x, y), (x - 7, y - 5), (x - 7, y + 5)], col)
+    l.shape("poly", [(x, y), (x + 7, y - 5), (x + 7, y + 5)], P(col, 0.85))
+    l.shape("ellipse", [x - 2, y - 2, x + 2, y + 2], P(col, 1.2), shade=False)
+
+
+def gasmask(l, L, col):
+    mask(l, L, col)
+    hc, hy1, r = L["hc"], L["hy1"], L["row"]
+    if r == 0:
+        for sx in (-6, 6):
+            l.shape("ellipse", [hc + sx - 3, hy1 - 3, hc + sx + 3, hy1 + 3], (90, 96, 90))
+    elif r == 1:
+        l.shape("ellipse", [hc - 18, hy1 - 4, hc - 11, hy1 + 3], (90, 96, 90))
+
+
+# ------------------------------------------------------------------ Körper (neue Berufe)
+def skirt(l, L, col, trim):
+    cx, w, k, r = L["cx"], L["waist"], L["knee"], L["row"]
+    tw = 10 if r != 1 else 8
+    l.shape("poly", [(cx - tw, w - 1), (cx + tw, w - 1), (cx + tw + 7, k - 2), (cx - tw - 7, k - 2)], col)
+    l.line([(cx - tw - 7, k - 2), (cx + tw + 7, k - 2)], trim, 2)
+    l.line([(cx - tw, w - 1), (cx + tw, w - 1)], trim, 2)
+
+
+def beads(l, L, col):
+    cx, n, r = L["cx"], L["neck"], L["row"]
+    import math
+    for i in range(9):
+        a = math.pi * (0.1 + 0.8 * i / 8)
+        x = cx + math.cos(a) * 10
+        y = n + 2 + math.sin(a) * (9 if r != 2 else 4)
+        l.shape("ellipse", [x - 2, y - 2, x + 2, y + 2], col)
+
+
+def sash(l, L, col):
+    cx, n, w, r = L["cx"], L["neck"], L["waist"], L["row"]
+    if r == 1:
+        l.shape("poly", [(cx - 6, w - 2), (cx + 7, w - 2), (cx + 7, w + 2), (cx - 6, w + 2)], col)
+        return
+    l.shape("poly", [(cx - 10, n + 2), (cx - 5, n + 2), (cx + 10, w), (cx + 5, w + 1)], col)
+    l.shape("poly", [(cx - 11, w - 2), (cx + 11, w - 2), (cx + 11, w + 2), (cx - 11, w + 2)], P(col, 0.85))
+
+
+def board(l, L, col, tassel):
+    cap(l, L, col)
+    hc, hy0, hw = L["hc"], L["hy0"], L["hw"]
+    l.shape("poly", [(hc - hw * 0.55, hy0 - 2), (hc, hy0 - 7), (hc + hw * 0.55, hy0 - 2), (hc, hy0 + 3)], P(col, 0.9))
+    l.line([(hc + hw * 0.35, hy0 - 2), (hc + hw * 0.45, hy0 + 9)], tassel, 1)
+
 # ------------------------------------------------------------------ Berufe
 STEEL = (176, 184, 200)
 GOLD = (230, 186, 80)
@@ -328,6 +435,15 @@ COSTUMES = {
     "assassin": [lambda l, L: scarf(l, L, (130, 30, 50)), lambda l, L: hood(l, L, (60, 48, 82)), lambda l, L: mask(l, L, (40, 34, 52))],
     "merchant": [lambda l, L: backpack(l, L, (150, 100, 62)), lambda l, L: apron(l, L, (214, 196, 150), LEATHER), lambda l, L: cap(l, L, (196, 128, 64), (150, 90, 50))],
     "blacksmith": [lambda l, L: apron(l, L, (110, 74, 52), (70, 50, 40)), lambda l, L: goggles(l, L, (70, 52, 42), (130, 210, 240))],
+    "crusader": [lambda l, L: cape(l, L, (170, 40, 46)), lambda l, L: chest(l, L, (232, 232, 240), (200, 40, 46)), lambda l, L: pauldrons(l, L, GOLD),
+                 lambda l, L: helmet(l, L, (232, 232, 240), (230, 196, 90))],
+    "sage": [lambda l, L: robe(l, L, (66, 112, 86), GOLD, 6), lambda l, L: scarf(l, L, (200, 170, 90)), lambda l, L: board(l, L, (52, 82, 66), GOLD)],
+    "bard": [lambda l, L: cape(l, L, (40, 110, 120)), lambda l, L: scarf(l, L, (230, 200, 90)), lambda l, L: feather_cap(l, L, (40, 110, 120), (240, 240, 230))],
+    "dancer": [lambda l, L: skirt(l, L, (230, 90, 120), GOLD), lambda l, L: sash(l, L, (250, 200, 90)), lambda l, L: flower(l, L, (250, 90, 130))],
+    "monk": [lambda l, L: sash(l, L, (220, 120, 50)), lambda l, L: beads(l, L, (120, 76, 50)), lambda l, L: band(l, L, (200, 60, 40), tails=True)],
+    "rogue": [lambda l, L: cape(l, L, (52, 60, 54)), lambda l, L: scarf(l, L, (60, 70, 62)), lambda l, L: band(l, L, (150, 36, 40), tails=True, top=True)],
+    "alchemist": [lambda l, L: robe(l, L, (226, 224, 214), (120, 90, 60), 4), lambda l, L: backpack(l, L, (120, 90, 60)),
+                  lambda l, L: goggles(l, L, (90, 70, 50), (120, 240, 150))],
     "npc_elder": [lambda l, L: robe(l, L, (130, 62, 52), GOLD, 9), lambda l, L: hood(l, L, (110, 52, 46), drape=True)],
     "npc_healer": [lambda l, L: robe(l, L, (240, 240, 248), (90, 170, 120)), lambda l, L: cap(l, L, (240, 240, 248))],
     "npc_guard": [lambda l, L: chest(l, L, STEEL, (200, 60, 60)), lambda l, L: pauldrons(l, L, STEEL), lambda l, L: helmet(l, L, STEEL, (60, 90, 170))],
@@ -337,7 +453,7 @@ COSTUMES = {
 }
 
 
-HAT_FUNCS = {"pointy", "helmet", "hood", "cap", "band", "mitre", "goggles", "mask", "feather_cap", "flower"}
+HAT_FUNCS = {"pointy", "helmet", "hood", "cap", "band", "mitre", "goggles", "mask", "feather_cap", "flower", "board"}
 
 
 def _is_hat(f):
@@ -367,6 +483,15 @@ EQUIP = {
     "hd_helm": [lambda l, L: helmet(l, L, STEEL, (90, 90, 100))],
     "hd_wizhat": [lambda l, L: pointy(l, L, (90, 60, 140), GOLD)],
     "gm_hood": [lambda l, L: cape(l, L, (120, 96, 70))],
+    "hd_ribbon": [lambda l, L: ribbon(l, L, (230, 60, 90))],
+    "hd_glasses": [lambda l, L: glasses(l, L, (60, 50, 50), (200, 230, 250))],
+    "hd_shades": [lambda l, L: glasses(l, L, (30, 30, 34), (40, 40, 60))],
+    "hd_monocle": [lambda l, L: glasses(l, L, (220, 180, 80), (210, 235, 250), single=True)],
+    "hd_eyepatch": [lambda l, L: eyepatch(l, L)],
+    "hd_pipe": [lambda l, L: mouthpiece(l, L, "pipe")],
+    "hd_rose": [lambda l, L: mouthpiece(l, L, "rose")],
+    "hd_ironmask": [lambda l, L: mask(l, L, (150, 152, 164))],
+    "hd_gasmask": [lambda l, L: gasmask(l, L, (110, 116, 110))],
     "gm_muffler": [lambda l, L: scarf(l, L, (200, 60, 60)), lambda l, L: cape(l, L, (170, 50, 50))],
     "gm_riding": [lambda l, L: cape(l, L, (180, 40, 50))],
     "sh_guard": [lambda l, L: shield_round(l, L, (150, 110, 70), (90, 70, 50))],

@@ -87,6 +87,29 @@ Lokaler Mehrspieler-Test ohne Supabase: `node tools/relay.js 8790` und das Spiel
 - Zustände: Gift, Betäubung, Frost, Blindheit, Stille, Schlaf, Fluch – mit RO-Widerständen (VIT/INT/MDEF/LUK)
 - Verfeinern mit RO-Chancen je Waffenstufe, Überverfeinerung, Rüstung +0,7 DEF je Stufe
 
+## Berufe (komplett wie RO 1)
+
+- 1. Berufe: Schwertkämpfer, Magier, Bogenschütze, Akolyth, Dieb, Händler
+- 2. Berufe: Ritter/Kreuzritter, Zauberer/Weiser, Jäger/Barde/Tänzerin, Priester/Mönch, Assassine/Schurke, Schmied/Alchemist
+- Wiedergeburt: Lordritter, Paladin, Hochzauberer, Professor, Scharfschütze, Clown, Zigeunerin, Hohepriester, Champion,
+  Assassinenkreuz, Pirscher, Weißschmied, Kreator
+- Neue Waffentypen: Schlagring, Buch, Instrument, Peitsche (Basis-ASPD je Beruf aus rAthena, `tools/gen_ro_tables.py`)
+- Mönch mit Geistkugeln, Dreifachschlag und Asura-Schlag; Weiser mit Waffenverzauberung; Schurke mit Entwaffnen und
+  Gelegenheitsdieb; Kreuzritter mit Blocken und Schildskills; Barde/Tänzerin mit Liedern
+
+## Monster-KI
+
+- Monster zaubern mit Zauberzeit (Balken über dem Kopf), stampfen, heilen sich, werden wütend, panzern sich, teleportieren,
+  springen hinter dich oder rufen Verstärkung (Kristallwyrm)
+- Rudeltiere helfen einander, Sammler (Gelblob, Kobold, Fledermaus) heben Items auf und lassen sie beim Tod fallen
+
+## Ausrüstung, Schmieden, Brauen
+
+- Drei Kopfplätze (oben, Mitte, unten) mit Brillen, Masken, Pfeife, Rose …; Kopfkarten passen in alle drei
+- Kartensets: bestimmte Kartenkombinationen geben Zusatzboni
+- Schmied: Eisen und Stahl härten, Waffen schmieden – mit Elementherz und Sternenstaub, Name des Schmieds auf der Klinge
+- Alchemist: Tränke, Säure- und Brandflaschen brauen (Mischschale, Kräuter, leere Flaschen)
+
 ## Oberfläche
 
 - Charakterfenster mit Reitern (Status · Ausrüstung · Inventar · Skills · Haustier), Tab bzw. LB/RB blättert

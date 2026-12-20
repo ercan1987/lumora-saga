@@ -819,15 +819,21 @@ func _update_status_row() -> void:
 		status_row.remove_child(c)
 		c.queue_free()
 	var now: float = Game.now()
+	var shown := 0
 	for st in Game.status:
 		var left: float = float(Game.status[st]) - now
 		if left > 0:
 			status_row.add_child(_chip("%s %ds" % [DB.STATUS_NAMES.get(st, st), int(ceil(left))], STATUS_COL.get(st, Color(1, 0.7, 0.7)), "Zustand – Grüner Trank hilft"))
 	for id in Game.buffs:
 		var left2: float = float(Game.buffs[id].until) - now
+		shown += 1
+		if shown > 8:
+			break
 		if left2 > 0:
 			var t := "%ds" % int(ceil(left2)) if left2 < 120 else "%dm" % int(ceil(left2 / 60.0))
 			status_row.add_child(_chip("%s %s" % [Game.buffs_name(id), t], Color(0.55, 1, 0.65), "Stärkungseffekt"))
+	if Game.spheres > 0:
+		status_row.add_child(_chip("● × %d" % Game.spheres, Color(0.6, 0.85, 1), "Geistkugeln: je ATK +3"))
 	if Game.exp_boost() > 1.0:
 		status_row.add_child(_chip("EXP x%d" % int(Game.exp_boost()), Color(0.85, 0.7, 1), "EXP-Boost (Cheat)"))
 	blind_fx.visible = Game.has_status("blind")
@@ -1169,6 +1175,16 @@ func _active_effects() -> Array:
 		out.append("%d%% %s beim Angriff" % [D.status_atk[st], DB.STATUS_NAMES.get(st, st)])
 	for st in D.get("immune", {}):
 		out.append("immun: %s" % DB.STATUS_NAMES.get(st, st))
+	for sn in D.get("sets", []):
+		out.append("Kartenset »%s«" % sn)
+	if float(D.get("block", 0)) > 0:
+		out.append("%d%% Blocken" % int(D.block))
+	if float(D.get("rng_res", 0)) > 0:
+		out.append("−%d%% Fernschaden" % int(D.rng_res))
+	if float(D.get("cast_red", 0)) > 0:
+		out.append("Zauberzeit −%d%%" % int(D.cast_red))
+	if Game.spheres > 0:
+		out.append("%d Geistkugeln" % Game.spheres)
 	if int(D.get("over_max", 0)) > 0:
 		out.append("Überverfeinerung +1~%d" % D.over_max)
 	if int(D.get("lifesteal", 0)) > 0:
@@ -1185,7 +1201,22 @@ func item_tip(e: Dictionary) -> String:
 	if not cs.is_empty():
 		for c in cs:
 			t += "\n◆ %s: %s" % [DB.item(c).name, DB.fx_text(DB.CARDS[str(c).substr(5)].fx).replace("\n", ", ")]
+	if str(e.id).begins_with("card_"):
+		t += card_set_text(str(e.id).substr(5))
+	if e.has("by"):
+		t += "\nGeschmiedet von %s%s%s" % [e.by, (" · Element " + DB.ELEMENTS[int(e.el)]) if int(e.get("el", 0)) > 0 else "", (" · %d× Sternenstaub (+%d ATK)" % [int(e.stars), 5 * int(e.stars)]) if int(e.get("stars", 0)) > 0 else ""]
 	return t
+
+
+func card_set_text(mob: String) -> String:
+	var out := ""
+	for cs in DB.CARD_SETS:
+		if cs.cards.has(mob):
+			var names: Array = []
+			for c in cs.cards:
+				names.append(DB.MOBS[c].name)
+			out += "\nSet »%s« (%s): %s" % [cs.name, " + ".join(names), DB.fx_text(cs.fx).replace("\n", ", ")]
+	return out
 
 
 func _item_cell(e, sz: float, selected: bool, cb: Callable) -> Button:
@@ -1213,7 +1244,7 @@ func _item_cell(e, sz: float, selected: bool, cb: Callable) -> Button:
 		rl.position = Vector2(3, 1)
 		b.add_child(rl)
 	var it: Dictionary = DB.item(e.id)
-	var slots := int(it.get("slots", 0))
+	var slots := Game.entry_slots(e)
 	if it.type in ["weapon", "armor"] and slots > 0:
 		var cs: Array = e.get("cards", [])
 		for k in slots:
@@ -1352,7 +1383,7 @@ func _item_details(dv: VBoxContainer, e: Dictionary, idx: int) -> void:
 	dl.custom_minimum_size.x = 230
 	dv.add_child(dl)
 	if it.type in ["weapon", "armor"]:
-		var slots := int(it.get("slots", 0))
+		var slots := Game.entry_slots(e)
 		var err := Game.can_equip(e.id)
 		if err != "":
 			dv.add_child(_lbl(err, 11, Color(1, 0.55, 0.45)))
@@ -1438,7 +1469,9 @@ func _card_targets() -> void:
 		if not (it.type in ["weapon", "armor"]):
 			continue
 		var sl: String = "weapon" if it.type == "weapon" else it.slot
-		if sl == ci.slot and e.cards.size() < int(it.get("slots", 0)):
+		if sl.begins_with("head"):
+			sl = "head"
+		if sl == ci.slot and e.cards.size() < Game.entry_slots(e):
 			opts.append(Game.item_label(e))
 			idxs.append(i)
 	if opts.is_empty():
@@ -1527,7 +1560,7 @@ func _open_equip() -> void:
 	var lc = VBoxContainer.new()
 	lc.add_theme_constant_override("separation", 4)
 	h.add_child(lc)
-	for sl in ["head", "armor", "garment", "acc1"]:
+	for sl in ["head", "head_mid", "head_low", "armor", "garment"]:
 		lc.add_child(_equip_slot_box(sl))
 	var mid = VBoxContainer.new()
 	mid.add_theme_constant_override("separation", 4)
@@ -1540,7 +1573,7 @@ func _open_equip() -> void:
 	var rc = VBoxContainer.new()
 	rc.add_theme_constant_override("separation", 4)
 	h.add_child(rc)
-	for sl in ["weapon", "shield", "shoes", "acc2"]:
+	for sl in ["weapon", "shield", "shoes", "acc1", "acc2"]:
 		rc.add_child(_equip_slot_box(sl))
 	# Werte-Leiste
 	var sp = _panel()
@@ -2085,7 +2118,7 @@ func _open_menu() -> void:
 		w.reset_size()
 
 
-const HELP_TEXT := "[b][color=#ffd98a]Bewegen & Kämpfen[/color][/b]\nTippen/Klicken: laufen, Monster angreifen, NPCs ansprechen, Items aufheben.\nZielskills: Skill wählen, dann Monster antippen. Rechtsklick/Esc bricht ab.\n\n[b][color=#ffd98a]Tasten[/color][/b]\n1–9 Schnellleiste · X Sitzen (doppelte Regeneration)\nC Status · E Ausrüstung · I Inventar · K Skills · J Haustier (Tab wechselt den Reiter)\nG Sozial · L Auftragsbuch · W Handwagen · Esc Fenster schließen / Menü\nEmotes: Alt+1–0 oder /! /? /lv /ho /swt /an /heh /thx /gg /zzz /... /$\n\n[b][color=#ffd98a]Kamera[/color][/b]\nRechte Maustaste halten und ziehen (Shift: Neigung), Mausrad: Zoom, Doppelklick rechts: zurücksetzen.\n\n[b][color=#ffd98a]Controller[/color][/b]\nLinker Stick laufen · A angreifen/sprechen · B abbrechen · X sitzen · Y Menü\nSteuerkreuz, LB/RB, LT/RT: Schnellleiste · Im Charakterfenster: LB/RB wechselt den Reiter\n\n[b][color=#ffd98a]Wie in Ragnarok[/color][/b]\nZiel antippen: oben stehen Element (Stufe 1–4), Rasse und Größe – wähle passende Elemente, Pfeile und Karten!\nKarten: Waffe = mehr Schaden gegen Rasse/Größe/Element oder Zustand beim Angriff · Schild = weniger Schaden von einer Rasse · Umhang = weniger Elementschaden · Kopf = Immunität · Rüstung = Rüstungselement.\nZustände: Gift, Blindheit (HIT/FLEE −25%), Stille (keine Skills), Schlaf, Fluch (ATK −25%, langsam), Betäubung, Frost. Grüner Trank heilt die meisten.\nBogen braucht Pfeile (bei Mira). Verfeinern bei Schmied Borin – sicher bis +4 (Rüstung) bzw. +7/+6/+5/+4 je Waffenstufe.\n\n[b][color=#ffd98a]Dienste[/color][/b]\nLager & Handwagen: Reiseführerin Lia · Aufträge & Peco-Stall: Wache Tomas · Haustiere: Köder bei Mira."
+const HELP_TEXT := "[b][color=#ffd98a]Bewegen & Kämpfen[/color][/b]\nTippen/Klicken: laufen, Monster angreifen, NPCs ansprechen, Items aufheben.\nZielskills: Skill wählen, dann Monster antippen. Rechtsklick/Esc bricht ab.\n\n[b][color=#ffd98a]Tasten[/color][/b]\n1–9 Schnellleiste · X Sitzen (doppelte Regeneration)\nC Status · E Ausrüstung · I Inventar · K Skills · J Haustier (Tab wechselt den Reiter)\nG Sozial · L Auftragsbuch · W Handwagen · Esc Fenster schließen / Menü\nEmotes: Alt+1–0 oder /! /? /lv /ho /swt /an /heh /thx /gg /zzz /... /$\n\n[b][color=#ffd98a]Kamera[/color][/b]\nRechte Maustaste halten und ziehen (Shift: Neigung), Mausrad: Zoom, Doppelklick rechts: zurücksetzen.\n\n[b][color=#ffd98a]Controller[/color][/b]\nLinker Stick laufen · A angreifen/sprechen · B abbrechen · X sitzen · Y Menü\nSteuerkreuz, LB/RB, LT/RT: Schnellleiste · Im Charakterfenster: LB/RB wechselt den Reiter\n\n[b][color=#ffd98a]Wie in Ragnarok[/color][/b]\nZiel antippen: oben stehen Element (Stufe 1–4), Rasse und Größe – wähle passende Elemente, Pfeile und Karten!\nKarten: Waffe = mehr Schaden gegen Rasse/Größe/Element oder Zustand beim Angriff · Schild = weniger Schaden von einer Rasse · Umhang = weniger Elementschaden · Kopf = Immunität · Rüstung = Rüstungselement.\nZustände: Gift, Blindheit (HIT/FLEE −25%), Stille (keine Skills), Schlaf, Fluch (ATK −25%, langsam), Betäubung, Frost. Grüner Trank heilt die meisten.\nKartensets: manche Karten wirken zusammen stärker (siehe Kartenbeschreibung). Drei Kopfplätze: oben, Mitte, unten.\nSchmied und Alchemist: Skill »Schmieden« bzw. »Pharmazie« öffnet die Werkstatt, Material bei Borin.\nBogen braucht Pfeile (bei Mira). Verfeinern bei Schmied Borin – sicher bis +4 (Rüstung) bzw. +7/+6/+5/+4 je Waffenstufe.\n\n[b][color=#ffd98a]Dienste[/color][/b]\nLager & Handwagen: Reiseführerin Lia · Aufträge & Peco-Stall: Wache Tomas · Haustiere: Köder bei Mira."
 
 
 func _help() -> void:
@@ -2827,6 +2860,132 @@ func _open_cheats() -> void:
 		_show(w)
 	else:
 		w.reset_size()
+
+
+# ---------------------------------------------------------------- Schmiede & Alchemielabor
+var craft_kind := "forge"
+var craft_stone := ""
+var craft_stars := 0
+
+
+func open_craft(kind: String) -> void:
+	craft_kind = kind
+	var forge := kind == "forge"
+	var w = _win("craft", "", Vector2(240, 50))
+	w.title_lbl.text = "Schmiede" if forge else "Alchemielabor"
+	w.clear()
+	w.custom_minimum_size = Vector2(560, 0)
+	var info := "Material wird bei jedem Versuch verbraucht – auch bei Misserfolg." if forge else "Jeder Versuch verbraucht eine Mischschale und die Zutaten."
+	w.body.add_child(_lbl(info, 12, Color(0.75, 0.8, 0.95)))
+	if forge:
+		# Elementstein und Sternenstaub wie beim RO-Schmied
+		var oh = HBoxContainer.new()
+		oh.add_theme_constant_override("separation", 6)
+		w.body.add_child(oh)
+		oh.add_child(_lbl("Elementstein:", 12, Color(1, 0.86, 0.55)))
+		for st in ["", "m_flameheart", "m_icyheart", "m_windheart", "m_earthheart"]:
+			var stv: String = st
+			var label: String = "keiner" if st == "" else "%s (%d)" % [DB.item(st).name, Game.count_item(st)]
+			var b = _btn(label, func():
+				craft_stone = stv
+				open_craft(kind))
+			b.disabled = st != "" and Game.count_item(st) <= 0
+			if craft_stone == st:
+				b.add_theme_stylebox_override("normal", tex_sb("btn_gold", 10, 10, 5))
+			oh.add_child(b)
+		var sh = HBoxContainer.new()
+		sh.add_theme_constant_override("separation", 6)
+		w.body.add_child(sh)
+		sh.add_child(_lbl("Sternenstaub (%d):" % Game.count_item("m_starcrumb"), 12, Color(1, 0.86, 0.55)))
+		for k in 4:
+			var kk: int = k
+			var b2 = _btn(str(k), func():
+				craft_stars = kk
+				open_craft(kind), 40)
+			b2.disabled = Game.count_item("m_starcrumb") < k
+			if craft_stars == k:
+				b2.add_theme_stylebox_override("normal", tex_sb("btn_gold", 10, 10, 5))
+			sh.add_child(b2)
+		sh.add_child(_lbl("je Korn +5 ATK, −10% Erfolg · Elementstein −15%", 11, Color(0.65, 0.7, 0.85)))
+		if craft_stone != "" and Game.count_item(craft_stone) <= 0:
+			craft_stone = ""
+		if Game.count_item("m_starcrumb") < craft_stars:
+			craft_stars = 0
+	var sc = ScrollContainer.new()
+	sc.custom_minimum_size = Vector2(540, 300)
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	w.body.add_child(sc)
+	var v = VBoxContainer.new()
+	v.add_theme_constant_override("separation", 4)
+	sc.add_child(v)
+	var recipes: Dictionary = DB.FORGE if forge else DB.BREW
+	var shown := 0
+	for id in recipes:
+		var rec: Dictionary = recipes[id]
+		if forge and Game.skill_lv(str(rec.skill)) <= 0:
+			continue
+		var weapon: bool = DB.item(id).type == "weapon"
+		var row = HBoxContainer.new()
+		row.add_theme_constant_override("separation", 8)
+		v.add_child(row)
+		var ic = TextureRect.new()
+		ic.texture = _icon(id)
+		ic.custom_minimum_size = Vector2(28, 28)
+		ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		row.add_child(ic)
+		var nm = _lbl(DB.item(id).name, 13, Color(1, 0.92, 0.7))
+		nm.custom_minimum_size.x = 120
+		row.add_child(nm)
+		var parts: Array = []
+		var mats: Array = rec.mats.duplicate()
+		if not forge:
+			mats.append(["m_bowl", 1])
+		for m in mats:
+			parts.append("%s %d/%d" % [DB.item(m[0]).name, Game.count_item(m[0]), m[1]])
+		var ml = _lbl(" · ".join(parts), 11, Color(0.8, 0.85, 0.95))
+		ml.custom_minimum_size.x = 250
+		ml.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		row.add_child(ml)
+		var st2: String = craft_stone if weapon else ""
+		var stars2: int = craft_stars if weapon else 0
+		var rate: int = Game.forge_rate(id, st2, stars2) if forge else Game.brew_rate(id)
+		var extra: Array = []
+		if not forge:
+			extra.append(["m_bowl", 1])
+		if st2 != "":
+			extra.append([st2, 1])
+		if stars2 > 0:
+			extra.append(["m_starcrumb", stars2])
+		row.add_child(_lbl("%d%%" % rate, 13, Color(0.55, 1, 0.6) if rate >= 60 else (Color(1, 0.85, 0.4) if rate >= 30 else Color(1, 0.5, 0.4))))
+		var iid: String = id
+		var b3 = _btn("Herstellen", func(): _do_craft(iid, st2, stars2))
+		b3.disabled = not Game.has_mats(rec.mats, extra)
+		row.add_child(b3)
+		shown += 1
+	if shown == 0:
+		v.add_child(_lbl("Lerne Schmiedeskills (Dolchschmied, Eisenhärtung …), um Rezepte freizuschalten.", 12, Color(0.7, 0.75, 0.9)))
+	if not w.visible:
+		_show(w)
+	else:
+		w.reset_size()
+
+
+func _do_craft(id: String, stone: String, stars: int) -> void:
+	var forge := craft_kind == "forge"
+	Audio.ui("refine_hammer" if forge else "potion", -2.0)
+	var r: int = Game.craft(craft_kind, id, stone, stars)
+	if r < 0:
+		Game.msg.emit("Dir fehlt Material.", Color(1, 0.6, 0.4))
+	elif r == 0:
+		Audio.ui("refine_fail", -2.0)
+		Game.msg.emit("Fehlgeschlagen – das Material ist verloren.", Color(1, 0.5, 0.45))
+		world.float_text(Vector3(world.player.position.x, world.player.position.y, 90), "Misslungen…", Color(1, 0.5, 0.45), 1.1)
+	else:
+		Audio.ui("refine_ok", -2.0)
+		var nm: String = Game.item_label(Game.P.inv[Game.P.inv.size() - 1]) if DB.item(id).type == "weapon" else DB.item(id).name
+		Game.msg.emit("Hergestellt: %s" % nm, Color(0.6, 1, 0.6))
+		world.float_text(Vector3(world.player.position.x, world.player.position.y, 90), "Erfolg!", Color(0.6, 1, 0.6), 1.2)
+	open_craft(craft_kind)
 
 
 func _card_boost(m: float) -> void:

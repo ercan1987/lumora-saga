@@ -23,6 +23,10 @@ const CLOTH := {
 	"lordknight": Color(0.95, 0.82, 0.5), "highwizard": Color(0.5, 0.22, 0.58), "sniper": Color(0.28, 0.5, 0.36),
 	"highpriest": Color(1.0, 0.9, 0.66), "assassincross": Color(0.72, 0.2, 0.26), "whitesmith": Color(0.96, 0.96, 1.0),
 	"npc_guide": Color(0.95, 0.45, 0.62), "npc_guard": Color(0.72, 0.75, 0.85), "npc_healer": Color(0.95, 0.97, 1.0),
+	"crusader": Color(0.92, 0.92, 0.98), "sage": Color(0.42, 0.62, 0.5), "bard": Color(0.32, 0.62, 0.66), "dancer": Color(0.95, 0.5, 0.62),
+	"monk": Color(0.86, 0.56, 0.3), "rogue": Color(0.38, 0.46, 0.4), "alchemist": Color(0.86, 0.84, 0.74),
+	"paladin": Color(1.0, 0.88, 0.62), "professor": Color(0.32, 0.36, 0.6), "clown": Color(0.85, 0.32, 0.4), "gypsy": Color(0.6, 0.3, 0.75),
+	"champion": Color(0.92, 0.36, 0.26), "stalker": Color(0.26, 0.28, 0.36), "creator": Color(0.98, 0.98, 1.0),
 }
 ## Standardwaffen für NPCs
 const NPC_WEAPON := {"npc_guard": "wp_spear", "npc_smith": "wp_hatchet", "npc_healer": "wp_wand", "npc_elder": "wp_arcane"}
@@ -114,16 +118,22 @@ func _render(key: String, job: String, hair: Color, weapon: String, equip: Array
 	if ResourceLoader.exists(cos):
 		layers.append([cos, Color.WHITE])
 	var head = ""
+	var face: Array = []
 	for e in equip:
 		if str(e).begins_with("gm_") and _eq_path(e) != "":
 			layers.append([_eq_path(e), Color.WHITE])
 		if str(e).begins_with("hd_") and _eq_path(e) != "":
-			head = _eq_path(e)
-	# Kopfbedeckung ersetzt den Berufshut
+			# Kopf oben ersetzt den Berufshut, Mitte/unten (Brille, Maske, Pfeife) liegen zusätzlich darüber
+			if str(DB.item(e).get("slot", "head")) == "head":
+				head = _eq_path(e)
+			else:
+				face.append(_eq_path(e))
 	if head != "":
 		layers.append([head, Color.WHITE])
 	elif ResourceLoader.exists("res://assets/chars_hd/costume_%s_hat.png" % look):
 		layers.append(["res://assets/chars_hd/costume_%s_hat.png" % look, Color.WHITE])
+	for fp in face:
+		layers.append([fp, Color.WHITE])
 	for e in equip:
 		if str(e).begins_with("sh_") and _eq_path(e) != "":
 			layers.append([_eq_path(e), Color.WHITE])

@@ -183,5 +183,85 @@
    0.85,
    1.0
   ]
+ },
+ "wp_waghnak": {
+  "px": 13,
+  "py": 27,
+  "hold": "katar"
+ },
+ "wp_knuckle": {
+  "px": 13,
+  "py": 17,
+  "hold": "katar"
+ },
+ "wp_studded": {
+  "px": 13,
+  "py": 17,
+  "hold": "katar"
+ },
+ "wp_claw": {
+  "px": 13,
+  "py": 31,
+  "hold": "katar",
+  "glow": [
+   1.0,
+   0.5,
+   0.3
+  ]
+ },
+ "wp_book": {
+  "px": 13,
+  "py": 25,
+  "hold": "katar"
+ },
+ "wp_tome": {
+  "px": 13,
+  "py": 25,
+  "hold": "katar"
+ },
+ "wp_grimoire": {
+  "px": 13,
+  "py": 25,
+  "hold": "katar",
+  "glow": [
+   0.75,
+   0.5,
+   1.0
+  ]
+ },
+ "wp_violin": {
+  "px": 13,
+  "py": 21,
+  "hold": "blade"
+ },
+ "wp_lute": {
+  "px": 13,
+  "py": 27,
+  "hold": "blade"
+ },
+ "wp_harp": {
+  "px": 13,
+  "py": 35,
+  "hold": "blade",
+  "glow": [
+   1.0,
+   0.9,
+   0.55
+  ]
+ },
+ "wp_rope": {
+  "px": 13,
+  "py": 35,
+  "hold": "blade"
+ },
+ "wp_lariat": {
+  "px": 13,
+  "py": 39,
+  "hold": "blade"
+ },
+ "wp_wire": {
+  "px": 13,
+  "py": 39,
+  "hold": "blade"
  }
 }

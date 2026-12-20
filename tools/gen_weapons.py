@@ -268,6 +268,79 @@ def katar(name, pal=STEEL, accent=GOLD, L=12, glow=None, claw=False):
     a.save(name, (cx, L + 4), "katar", glow)
 
 
+
+
+def knuckle(name, pal=STEEL, accent=LEATH, claws=0, spikes=False, glow=None):
+    """Schlagring/Kralle: Griffbügel mit Fingerplatte, optional Krallen nach oben."""
+    W, H = 13, 16 + claws
+    a = Art(W, H)
+    cx = 6
+    top = claws + 1
+    for y in range(top, top + 4):
+        a.shaded_col(cx - 4, cx + 4, y, pal)
+    if spikes:
+        for k in (-3, 0, 3):
+            a.px(cx + k, top - 1, pal[0])
+    for k in (-3, 0, 3):
+        for y in range(1, claws + 1):
+            a.px(cx + k + (1 if y < claws // 2 else 0), y, pal[1] if k <= 0 else pal[2])
+    a.rect(cx - 4, top + 4, cx - 3, top + 10, accent[1]); a.rect(cx + 3, top + 4, cx + 4, top + 10, accent[2])
+    a.rect(cx - 2, top + 7, cx + 2, top + 8, accent[1])
+    a.save(name, (cx, top + 7), "katar", glow)
+
+
+def tome(name, cover, page=(236, 228, 204), gem=None, glow=None):
+    W, H = 13, 16
+    a = Art(W, H)
+    for y in range(2, 14):
+        a.shaded_col(2, 10, y, cover)
+    for y in range(3, 13):
+        a.px(10, y, page); a.px(9, y, page)
+    a.rect(2, 2, 2, 13, GOLD[2])
+    a.rect(4, 5, 7, 5, GOLD[1]); a.rect(4, 10, 7, 10, GOLD[1])
+    if gem:
+        a.disc(5.5, 7.5, 1.4, gem)
+    a.save(name, (6, 12), "katar", glow)
+
+
+def instrument(name, body=WOOD, L=18, harp=False, glow=None):
+    W, H = 13, L + 3
+    a = Art(W, H)
+    cx = 6
+    if harp:
+        for y in range(1, L):
+            a.px(cx - 3 + int(2 * np.sin(y / L * 3.1)), y, GOLD[1])
+        for y in range(3, L):
+            a.px(cx + 3, y, GOLD[2])
+        for k in range(4):
+            a.rect(cx - 2 + k, 4 + k, cx - 2 + k, L - 2, (236, 232, 220))
+        a.rect(cx - 3, L - 1, cx + 3, L, GOLD[2])
+        a.save(name, (cx, L - 3), "blade", glow)
+        return
+    neck = L - 9
+    for y in range(1, neck):
+        a.px(cx, y, DWOOD[1]); a.px(cx + 1, y, DWOOD[2])
+    a.rect(cx - 1, 0, cx + 2, 2, DWOOD[0])
+    a.disc(cx + 0.5, neck + 4, 4.2, body)
+    a.disc(cx + 0.5, neck + 4, 1.2, [(40, 26, 20)] * 4)
+    for y in range(2, neck + 6):
+        a.px(cx, y, (236, 232, 220))
+    a.save(name, (cx, neck + 2), "blade", glow)
+
+
+def whip(name, pal=LEATH, handle=DWOOD, L=20, metal=None):
+    W, H = 13, L + 3
+    a = Art(W, H)
+    cx = 6
+    for y in range(L - 6, L + 1):
+        a.shaded_col(cx, cx + 1, y, handle)
+    a.rect(cx - 1, L - 7, cx + 2, L - 7, GOLD[1] if metal is None else metal[1])
+    for y in range(1, L - 7):
+        x = cx + int(round(2.5 * np.sin(y * 0.55)))
+        a.px(x, y, pal[1] if metal is None else metal[1]); a.px(x + 1, y, pal[2] if metal is None else metal[2])
+    a.save(name, (cx, L - 3), "blade")
+
+
 def main():
     os.makedirs(OUT, exist_ok=True)
     dagger("wp_knife", 7, 1.2)
@@ -301,6 +374,19 @@ def main():
     katar("wp_jur")
     katar("wp_clawkatar", claw=True, accent=DSTEEL)
     katar("wp_stormkatar", pal=BLUE, accent=GOLD, glow=[0.6, 0.85, 1.0])
+    knuckle("wp_waghnak", claws=5, pal=STEEL)
+    knuckle("wp_knuckle", pal=DSTEEL)
+    knuckle("wp_studded", pal=STEEL, spikes=True, accent=DWOOD)
+    knuckle("wp_claw", claws=7, pal=RED, accent=GOLD, glow=[1.0, 0.5, 0.3])
+    tome("wp_book", [(160, 70, 60), (130, 50, 46), (100, 36, 36), (70, 24, 26)])
+    tome("wp_tome", [(70, 110, 170), (50, 84, 140), (36, 60, 110), (24, 40, 80)], gem=BLUE)
+    tome("wp_grimoire", [(120, 70, 170), (94, 50, 140), (70, 34, 110), (48, 22, 80)], gem=VIOLET, glow=[0.75, 0.5, 1.0])
+    instrument("wp_violin", L=17)
+    instrument("wp_lute", body=[(220, 160, 90), (190, 130, 70), (150, 100, 52), (110, 70, 36)], L=20)
+    instrument("wp_harp", L=20, harp=True, glow=[1.0, 0.9, 0.55])
+    whip("wp_rope")
+    whip("wp_lariat", pal=RED, L=22)
+    whip("wp_wire", metal=STEEL, L=22)
     json.dump(META, open(os.path.join(OUT, "weapons.json"), "w"), indent=1)
     print(len(META), "Waffen erzeugt")
 

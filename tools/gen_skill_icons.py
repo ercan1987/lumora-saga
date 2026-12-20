@@ -285,7 +285,7 @@ def fist(i):
 
 
 BG = {"passive": (90, 96, 120), "melee": (150, 70, 52), "ranged": (110, 120, 60), "aoe_target": (140, 80, 50), "aoe_self": (150, 70, 52),
-      "bolt": (70, 80, 140), "magic": (70, 80, 140), "magic_aoe": (80, 60, 130), "heal": (50, 120, 80), "buff": (150, 120, 50), "special": (100, 70, 130)}
+      "bolt": (70, 80, 140), "magic": (70, 80, 140), "magic_aoe": (80, 60, 130), "heal": (50, 120, 80), "buff": (150, 120, 50), "special": (100, 70, 130), "craft": (120, 90, 60)}
 ELEM = {1: (60, 110, 170), 2: (130, 100, 60), 3: (160, 60, 40), 4: (140, 120, 40), 6: (170, 150, 90), 7: (60, 40, 80), 8: (90, 70, 140)}
 
 MOTIF = {
@@ -350,7 +350,48 @@ MOTIF = {
     "as_grimtooth": lambda i: (katar(i), rocks(i)) if False else (rocks(i), katar(i)), "as_venom": lambda i: skull(i),
     "bs_weaponry": lambda i: (book(i), hammer(i)) if False else hammer(i), "bs_hammer": lambda i: (hammer(i), star(i)) if False else (star(i, (255, 220, 120)), hammer(i)),
     "bs_adrenaline": lambda i: (heart(i, (240, 120, 60)), arrow_up(i)) if False else (heart(i, (240, 120, 60)),), "bs_overthrust": lambda i: (hammer(i), arrow_up(i, (255, 150, 80))),
+    # Neue Berufe
+    "cr_faith": lambda i: (cross(i, (250, 240, 210)), heart(i, (240, 200, 120))), "cr_spear": lambda i: spear(i),
+    "cr_guard": lambda i: (shield(i, (230, 230, 245)), cross(i, (220, 60, 60))), "cr_smite": lambda i: (shield(i, (210, 210, 230)), star(i)),
+    "cr_boomerang": lambda i: (wave(i, (230, 230, 250)), shield(i, (210, 210, 230))), "cr_holycross": lambda i: (cross(i, (255, 250, 220)), sword(i, -45)),
+    "cr_grandcross": lambda i: (sun(i, (255, 240, 170)), cross(i, (255, 255, 235))), "cr_defender": lambda i: (shield(i, (180, 190, 230)), arrows(i, 1)),
+    "pa_gloria": lambda i: (spear(i), sun(i, (255, 250, 210))), "pa_pressure": lambda i: (cross(i, (255, 230, 160)), arrow_up(i, (255, 200, 90))),
+    "pa_martyr": lambda i: (heart(i, (220, 60, 70)), sword(i, -45)), "pa_shieldchain": lambda i: (shield(i), star(i, (255, 230, 150))),
+    "sa_study": lambda i: book(i, (90, 140, 110)), "sa_fireendow": lambda i: (sword(i, -45), flame(i, 22, 10, 0.55)),
+    "sa_waterendow": lambda i: (sword(i, -45), drop(i, (120, 190, 255))), "sa_windendow": lambda i: (sword(i, -45), wave(i, (200, 250, 200))),
+    "sa_earthendow": lambda i: (sword(i, -45), rocks(i)), "sa_spike": lambda i: (rocks(i), arrow_up(i, (200, 170, 120))), "sa_quake": lambda i: (rocks(i), wave(i, (210, 180, 130))),
+    "pf_doublecast": lambda i: (bolt_arrow(i, (250, 120, 40)), bolt_arrow(i, (150, 210, 255))), "pf_mindbreaker": lambda i: (book(i, (150, 70, 160)), star(i, (240, 120, 200))),
+    "pf_memorize": lambda i: (book(i, (230, 210, 150)), eye(i, (180, 160, 255))), "pf_soulburn": lambda i: (ghost(i, (230, 140, 230)), flame(i, 22, 10, 0.5)),
+    "ba_lesson": lambda i: (book(i, (60, 130, 140)), star(i)), "ba_strike": lambda i: (wave(i, (230, 230, 160)), arrows(i, 1)),
+    "ba_whistle": lambda i: (wave(i, (200, 240, 255)),), "ba_sunset": lambda i: (sun(i, (255, 160, 90)), arrow_up(i)), "ba_bragi": lambda i: (book(i, (200, 170, 90)), wave(i, (240, 230, 190))),
+    "ba_apple": lambda i: (heart(i, (220, 60, 50)), star(i, (200, 255, 160))), "ba_frostjoke": lambda i: (ice(i), star(i, (255, 255, 200))), "ba_dissonance": lambda i: (wave(i, (230, 120, 160)),),
+    "da_lesson": lambda i: (book(i, (220, 100, 140)), star(i)), "da_sling": lambda i: (wave(i, (230, 200, 160)), arrows(i, 1)), "da_humming": lambda i: (wave(i, (250, 210, 230)),),
+    "da_fortune": lambda i: (heart(i, (250, 120, 170)), star(i)), "da_service": lambda i: (heart(i, (160, 180, 255)), drop(i, (120, 170, 255))),
+    "da_scream": lambda i: (wave(i, (255, 230, 120)), star(i, (255, 120, 80))), "da_dontforget": lambda i: (heart(i, (180, 120, 220)), boot(i)),
+    "cl_vulcan": lambda i: (arrows(i, 2), rain(i)), "cl_tarot": lambda i: (book(i, (180, 60, 90)), star(i, (255, 220, 120))),
+    "cl_reverb": lambda i: (ring(i, (230, 200, 255)), wave(i, (230, 200, 255))), "cl_moonlit": lambda i: (sun(i, (220, 230, 255)), star(i, (230, 240, 255))),
+    "gy_vulcan": lambda i: (arrows(i, 2), rain(i)), "gy_tarot": lambda i: (book(i, (120, 60, 160)), star(i, (255, 220, 120))),
+    "gy_wink": lambda i: (eye(i, (250, 130, 180)), star(i, (255, 240, 200))), "gy_lovesong": lambda i: (heart(i, (250, 90, 140)), wave(i, (255, 200, 220))),
+    "mo_ironfist": lambda i: fist(i), "mo_spirits": lambda i: (sun(i, (170, 220, 255)),), "mo_dodge": lambda i: (boot(i), wave(i, (230, 230, 250))),
+    "mo_triple": lambda i: (fist(i), star(i, (255, 220, 120))), "mo_occult": lambda i: (fist(i), arrow_up(i, (200, 230, 255))), "mo_finger": lambda i: (sun(i, (170, 220, 255)), arrows(i, 1)),
+    "mo_steel": lambda i: (shield(i, (170, 180, 200)), fist(i)), "mo_asura": lambda i: (fist(i), flame(i, 16, 17, 1.0, ((120, 30, 160), (200, 80, 220), (250, 200, 255)))),
+    "ch_zen": lambda i: (sun(i, (190, 230, 255)), star(i, (255, 255, 230))), "ch_palm": lambda i: (hand(i), wave(i, (220, 230, 255))),
+    "ch_tiger": lambda i: (fist(i), flame(i, 22, 10, 0.6)), "ch_chain": lambda i: (fist(i), arrows(i, 2)),
+    "rg_sword": lambda i: (sword(i, -45, (200, 210, 230)),), "rg_backstab": lambda i: (katar(i), eye(i, (220, 80, 80))), "rg_snatcher": lambda i: (hand(i), coin(i)),
+    "rg_stripw": lambda i: (sword(i, -45), hand(i)), "rg_stripa": lambda i: (shield(i, (180, 170, 150)), hand(i)), "rg_raid": lambda i: (ghost(i, (130, 120, 150)), katar(i)),
+    "rg_intimidate": lambda i: (skull(i, (220, 200, 200)),),
+    "st_chase": lambda i: (ghost(i, (110, 100, 150)), boot(i)), "st_fullstrip": lambda i: (hand(i), star(i, (255, 220, 150))), "st_reject": lambda i: (shield(i, (150, 150, 180)), sword(i, 45)),
+    "st_shadowstab": lambda i: (ghost(i, (90, 80, 120)), katar(i)),
+    "al_axe": lambda i: hammer(i), "al_learning": lambda i: (book(i, (200, 230, 200)), drop(i, (220, 80, 80))), "al_pharmacy": lambda i: (drop(i, (120, 220, 120)), star(i)),
+    "al_acid": lambda i: (drop(i, (150, 230, 90)), skull(i, (200, 240, 160))), "al_demo": lambda i: (drop(i, (250, 120, 50)), flame(i, 22, 10, 0.55)), "al_pitcher": lambda i: (drop(i, (230, 70, 70)), arrow_up(i, (120, 230, 120))),
+    "ct_acidbomb": lambda i: (drop(i, (150, 230, 90)), meteor(i)), "ct_protect": lambda i: (shield(i, (180, 230, 200)), drop(i, (150, 230, 160))),
+    "ct_slim": lambda i: (drop(i, (240, 240, 240)), heart(i)), "ct_plant": lambda i: (drop(i, (90, 200, 90)), arrow_up(i, (150, 230, 120))),
+    "bs_forge": lambda i: (hammer(i), flame(i, 22, 10, 0.55)), "bs_irontemper": lambda i: (rocks(i), flame(i, 22, 10, 0.45)),
+    "bs_steeltemper": lambda i: (hammer(i), star(i, (220, 230, 255))), "bs_smith_dagger": lambda i: (sword(i, -45, (230, 230, 240)), hammer(i)),
+    "bs_smith_sword": lambda i: (sword(i, -45, STEEL, True), hammer(i)), "bs_smith_axe": lambda i: (hammer(i), star(i, (255, 200, 120))),
+    "bs_smith_mace": lambda i: (hammer(i), arrow_up(i)), "bs_smith_spear": lambda i: (spear(i), hammer(i)),
 }
+
 
 
 def main():

@@ -3,7 +3,9 @@ extends Node
 var main
 var t := 0.0
 var step := 0
-var jobs := ["swordman", "mage", "archer", "acolyte", "thief", "merchant", "knight", "wizard", "hunter", "priest", "assassin", "blacksmith", "lordknight", "highwizard", "sniper", "highpriest", "assassincross", "whitesmith"]
+var jobs := ["swordman", "mage", "archer", "acolyte", "thief", "merchant", "knight", "wizard", "hunter", "priest", "assassin", "blacksmith",
+	"crusader", "sage", "bard", "dancer", "monk", "rogue", "alchemist",
+	"lordknight", "highwizard", "sniper", "highpriest", "assassincross", "whitesmith", "paladin", "professor", "clown", "gypsy", "champion", "stalker", "creator"]
 
 
 func _ready() -> void:
@@ -54,14 +56,28 @@ func _process(d: float) -> void:
 			if not m.dead:
 				tgt = m
 				break
+		Game.spheres = 5
+		Game.add_item("al_acidbottle", 5, false)
+		Game.add_item("al_firebottle", 5, false)
+		Game.add_item("pot_red", 5, false)
+		Game.add_item("pot_white", 5, false)
 		for sk in DB.JOBS[j].skills:
 			var s: Dictionary = DB.SKILLS[sk]
+			if s.type == "craft":
+				w.ui.open_craft(str(s.craft))
+				continue
 			if s.type == "passive" or s.type == "vending":
 				continue
 			w.player.skill_delay = 0
 			Game.P.sp = Game.D.maxsp
 			var lv := Game.skill_lv(sk)
-			if s.type in ["buff", "aoe_self"] or s.get("self_center", false) or sk == "bs_greed":
+			Game.spheres = 5
+			if tgt == null or not is_instance_valid(tgt) or tgt.dead:
+				for m in w.mobs:
+					if not m.dead:
+						tgt = m
+						break
+			if s.type in ["buff", "aoe_self"] or s.get("self_center", false) or s.get("self", false) or sk == "bs_greed":
 				w.finish_cast({"id": sk, "lv": lv, "target": null, "pos": w.player.position})
 			elif tgt and is_instance_valid(tgt) and not tgt.dead:
 				w.finish_cast({"id": sk, "lv": lv, "target": tgt if not s.type in ["aoe_target", "magic_aoe"] else null, "pos": tgt.position})

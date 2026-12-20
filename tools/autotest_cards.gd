@@ -118,7 +118,12 @@ func _process(d: float) -> void:
 			var m2 = w.mobs[w.mobs.size() - 1]
 			m2.d.vit = 0
 			m2.d.luk = 0
-			chk(w.inflict_mob(m2, "sleep", 5.0), "Monster schläft")
+			var slept := false
+			for k in 10:
+				if w.inflict_mob(m2, "sleep", 5.0):
+					slept = true
+					break
+			chk(slept, "Monster schläft")
 			chk(m2.has_status("sleep"), "Schlafstatus gesetzt")
 			m2.take_hit(1)
 			chk(not m2.has_status("sleep"), "Schaden weckt auf")

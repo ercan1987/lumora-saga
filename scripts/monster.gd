@@ -25,6 +25,14 @@ var mid := ""
 var remote := false
 var tgt = null
 var dealers := {}
+# Monster-Skills wie in RO (Zauber, Stampfen, Heilen, Wut, Teleport, Herbeirufen …)
+var casting := {}
+var sk_cd := {}
+var skill_t := 0.5
+var bash := 0.0
+var bash_status := ""
+var loot: Array = []
+var master = null
 
 
 func setup(mob_id: String) -> void:
@@ -123,6 +131,14 @@ func update(delta: float) -> void:
 	frame_t += delta * (2.5 if not moving else 6.0)
 	sprite.frame = int(frame_t) % 2
 	attack_t = max(0.0, attack_t - delta)
+	if not casting.is_empty() and not remote:
+		# Zaubert gerade: steht still, bis die Zauberzeit abgelaufen ist
+		casting.t = float(casting.t) + delta
+		if float(casting.t) >= float(casting.total):
+			var c := casting
+			casting = {}
+			world.mob_cast_done(self, c)
+		return
 	if remote:
 		# Ein anderer Spieler steuert dieses Monster – nur Bewegung darstellen
 		step_path(delta, speed * (0.5 if has_status("curse") else 1.0))
@@ -151,6 +167,12 @@ func update(delta: float) -> void:
 		if tgt == null:
 			aggro_on = false
 	if aggro_on and tgt != null:
+		skill_t -= delta
+		if skill_t <= 0.0:
+			skill_t = 0.8
+			if world.mob_try_skill(self):
+				_flip()
+				return
 		var dist = dist_tiles(tgt)
 		if dist > 14:
 			aggro_on = false
@@ -163,7 +185,7 @@ func update(delta: float) -> void:
 				world.mp.mob_moved(self)
 			face_towards(tgt.position)
 			if attack_t <= 0.0:
-				attack_t = d.delay / 1000.0
+				attack_t = d.delay / 1000.0 * (0.7 if has_status("rage") else 1.0)
 				attack_visual(tgt)
 				if tgt == world.player:
 					world.mob_attack(self)
@@ -178,6 +200,16 @@ func update(delta: float) -> void:
 				world.mp.mob_moved(self)
 	else:
 		think_t -= delta
+		if think_t <= 0.0 and speed > 0 and d.get("looter", false) and loot.size() < 10:
+			# Sammler wie Poring: hebt Items vom Boden auf (lässt sie beim Tod wieder fallen)
+			var it = world.nearest_item(position, 4.0)
+			if it != null:
+				think_t = 0.5
+				if position.distance_to(it.position) < 20.0:
+					world.mob_pickup(self, it)
+				else:
+					go_to(it.position)
+					world.mp.mob_moved(self)
 		if think_t <= 0.0 and speed > 0:
 			think_t = randf_range(2.0, 6.0)
 			if randf() < 0.6:
@@ -213,6 +245,8 @@ func take_hit(dmg: int, from_player: bool = true) -> void:
 	hp -= dmg
 	hurt_flash = 0.12
 	if from_player:
+		if not aggro_on:
+			world.mob_assist(self)
 		aggro_on = true
 		tgt = world.player
 		var me: String = Net.my_id if world.mp.active() else "local"

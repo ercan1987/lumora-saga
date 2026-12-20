@@ -13,6 +13,7 @@ const HAIR_COLORS := [Color(0.42, 0.26, 0.14), Color(0.12, 0.1, 0.12), Color(0.9
 var P = {}        # gespeicherter Zustand
 var D = {}        # abgeleitete Werte
 var buffs = {}    # id -> {until, vals, name}
+var spheres := 0  # Geistkugeln des Mönchs (wie in RO, nicht gespeichert)
 var status = {}   # poison/freeze/stun -> until
 var barrier = 0
 var exp_mult = 1.0      # Cheat: EXP-Boost
@@ -76,7 +77,7 @@ func skill_lv(id: String) -> int:
 func visible_equip() -> Array:
 	## Sichtbare Ausrüstung am Charakter (Kopf, Umhang, Schild)
 	var out: Array = []
-	for slot in ["head", "garment", "shield"]:
+	for slot in ["head", "head_mid", "head_low", "garment", "shield"]:
 		var e = P.equip.get(slot)
 		if e != null:
 			out.append(str(e.id))
@@ -116,6 +117,7 @@ func calc() -> void:
 	# Ausrüstung + Karten
 	var eq = {"def": 0, "mdef": 0, "atk": 0, "matk": 0, "flee": 0}
 	var ref_def := 0
+	var cards_on: Array = []
 	for slot in DB.EQUIP_SLOTS:
 		var e = P.equip.get(slot)
 		if e == null:
@@ -128,12 +130,29 @@ func calc() -> void:
 		eq.mdef += int(it.get("mdef", 0))
 		eq.flee += int(it.get("flee", 0))
 		eq.matk += int(it.get("matk", 0))
-		for st in ["str", "agi", "vit", "int", "dex", "luk", "sp", "hp"]:
+		for st in ["str", "agi", "vit", "int", "dex", "luk", "sp", "hp", "hit", "crit"]:
 			if it.has(st):
 				bonus[st] = bonus.get(st, 0) + int(it[st])
+		if it.has("fx"):
+			_add_fx(bonus, it.fx)
+		for c2 in e.get("cards", []):
+			cards_on.append(str(c2).substr(5))
 		for c in e.get("cards", []):
 			if DB.CARDS.has(str(c).substr(5)):
 				_add_fx(bonus, DB.CARDS[str(c).substr(5)].fx)
+	# Kartensets: alle Karten des Sets irgendwo in der angelegten Ausrüstung
+	var active_sets: Array = []
+	for cs in DB.CARD_SETS:
+		var all_in := true
+		for c3 in cs.cards:
+			if not cards_on.has(c3):
+				all_in = false
+		if all_in:
+			_add_fx(bonus, cs.fx)
+			active_sets.append(cs.name)
+	# Geistkugeln (Mönch): je Kugel ATK +3
+	if spheres > 0:
+		bonus["atk"] = bonus.get("atk", 0) + 3 * spheres
 	# Haustier-Bonus ab Treue "Herzlich" (750)
 	var pet: Dictionary = P.get("pet", {})
 	if not pet.is_empty() and int(pet.get("int", 0)) >= 750 and DB.PETS.has(str(pet.get("mob", ""))):
@@ -199,6 +218,10 @@ func calc() -> void:
 		if over > 0:
 			D["over_max"] = over * int(DB.REFINE_OVER[wl])
 		welem = int(wi.get("element", 0))
+		# Geschmiedet: Element des Elementsteins, +5 ATK je Sternenstaub (in RO als Verfeinerungsbonus nach DEF)
+		if int(w.get("el", 0)) > 0:
+			welem = int(w.el)
+		D["refine_atk"] += 5 * int(w.get("stars", 0))
 		D["wlv"] = wl
 	# Pfeile: ATK addieren, Element des Pfeils übernehmen (wie in RO)
 	D["arrow_atk"] = 0
@@ -292,6 +315,11 @@ func calc() -> void:
 				var sub := ks.substr(str(p).length())
 				D[pref[p]][int(sub) if pref[p] in ["size_dmg", "ele_dmg", "ele_res"] else sub] = bonus[k]
 	D["boss_dmg"] = int(bonus.get("boss", 0))
+	D["sets"] = active_sets
+	D["cast_red"] = float(bonus.get("cast_red", 0))
+	D["block"] = float(bonus.get("block", 0))
+	D["rng_res"] = float(bonus.get("rng_res", 0))
+	D["pot_bonus"] = float(bonus.get("pot_bonus", 0))
 	D["bonus_atk_buff"] = bonus.get("atk", 0)
 	P.hp = min(int(P.hp), D.maxhp)
 	P.sp = min(int(P.sp), D.maxsp)
@@ -571,6 +599,10 @@ func add_item(id: String, n: int = 1, check_weight: bool = true, extra: Dictiona
 	else:
 		for k in n:
 			var e = {"id": id, "n": 1, "ref": int(extra.get("ref", 0)), "cards": extra.get("cards", []).duplicate()}
+			# Geschmiedete Waffen: Element, Sternenstaub, Name des Schmieds
+			for fk in ["el", "stars", "by"]:
+				if extra.has(fk):
+					e[fk] = extra[fk]
 			if extra.has("pet"):
 				e["pet"] = extra.pet.duplicate()
 			P.inv.append(e)
@@ -596,7 +628,8 @@ static func same_entry(a: Dictionary, b: Dictionary) -> bool:
 		return false
 	if DB.item(a.id).type in ["weapon", "armor", "egg"]:
 		return int(a.get("ref", 0)) == int(b.get("ref", 0)) and str(a.get("cards", [])) == str(b.get("cards", [])) \
-			and str(a.get("pet", {})) == str(b.get("pet", {}))
+			and str(a.get("pet", {})) == str(b.get("pet", {})) and int(a.get("el", -1)) == int(b.get("el", -1)) \
+			and int(a.get("stars", 0)) == int(b.get("stars", 0)) and str(a.get("by", "")) == str(b.get("by", ""))
 	return true
 
 
@@ -716,12 +749,30 @@ func unequip(slot: String) -> void:
 	calc()
 
 
+static func entry_slots(e: Dictionary) -> int:
+	## Geschmiedete Waffen haben wie in RO keine Kartenslots
+	if e.has("by"):
+		return 0
+	return int(DB.item(e.id).get("slots", 0))
+
+
 func item_label(e: Dictionary) -> String:
 	var it = DB.item(e.id)
 	var s: String = it.name
+	# Geschmiedet wie in RO: „Sehr sehr starkes Feuer-Messer von Ercan"
+	if e.has("by") or e.has("el") or int(e.get("stars", 0)) > 0:
+		var pre := ""
+		var st := int(e.get("stars", 0))
+		if st > 0:
+			pre = ["", "Starkes ", "Sehr starkes ", "Sehr sehr starkes "][clamp(st, 0, 3)]
+		if int(e.get("el", -1)) > 0:
+			pre += ["", "Wasser-", "Erd-", "Feuer-", "Wind-"][clamp(int(e.el), 0, 4)]
+		s = pre + s
+		if str(e.get("by", "")) != "":
+			s += " von " + str(e.by)
 	if int(e.get("ref", 0)) > 0:
 		s = "+%d %s" % [e.ref, s]
-	var slots = int(it.get("slots", 0))
+	var slots = entry_slots(e)
 	if it.type in ["weapon", "armor"] and slots > 0:
 		s += " [%d]" % slots
 	return s
@@ -733,15 +784,77 @@ func compound_card(card_index: int, target_index: int) -> bool:
 	var ci = DB.item(card.id)
 	var ti = DB.item(tgt.id)
 	var tslot: String = "weapon" if ti.type == "weapon" else ti.get("slot", "")
+	if tslot.begins_with("head"):
+		tslot = "head"
 	if tslot != ci.slot:
 		return false
-	if tgt.cards.size() >= int(ti.get("slots", 0)):
+	if tgt.cards.size() >= entry_slots(tgt):
 		return false
 	tgt.cards.append(card.id)
 	remove_index(card_index, 1)
 	msg.emit("%s wurde in %s eingesetzt." % [ci.name, ti.name], Color(0.8, 0.7, 1))
 	calc()
 	return true
+
+
+# ---------------------------------------------------------------- Schmieden & Brauen (wie in RO)
+func forge_rate(id: String, stone: String = "", stars: int = 0) -> int:
+	var rec: Dictionary = DB.FORGE[id]
+	var slv := skill_lv(str(rec.skill))
+	var weapon: bool = DB.item(id).type == "weapon"
+	var r: float = float(rec.base) + slv * (10 if weapon else 5) + D.s.dex / 10.0 + D.s.luk / 10.0 + int(P.jlv) / 5.0 \
+		+ 5 * skill_lv("ws_masterforge") + 2 * skill_lv("bs_weaponry")
+	if stone != "":
+		r -= 15
+	r -= 10 * stars
+	return int(clamp(r, 5, 95))
+
+
+func brew_rate(id: String) -> int:
+	var rec: Dictionary = DB.BREW[id]
+	var r: float = float(rec.base) + 4 * skill_lv("al_pharmacy") + 2 * skill_lv("al_learning") + int(P.jlv) * 0.2 \
+		+ D.s.dex * 0.1 + D.s.luk * 0.1 + D.s.int * 0.05 + 3 * skill_lv("ct_plant")
+	return int(clamp(r, 5, 98))
+
+
+func has_mats(mats: Array, extra: Array = []) -> bool:
+	var need := {}
+	for m in mats + extra:
+		need[m[0]] = int(need.get(m[0], 0)) + int(m[1])
+	for k in need:
+		if count_item(k) < int(need[k]):
+			return false
+	return true
+
+
+func craft(kind: String, id: String, stone: String = "", stars: int = 0) -> int:
+	## -1 = Material fehlt, 0 = Fehlschlag, 1 = Erfolg. Material wird immer verbraucht (wie in RO).
+	var rec: Dictionary = DB.FORGE[id] if kind == "forge" else DB.BREW[id]
+	var extra: Array = []
+	if kind == "brew":
+		extra.append(["m_bowl", 1])
+	if stone != "":
+		extra.append([stone, 1])
+	if stars > 0:
+		extra.append(["m_starcrumb", stars])
+	if not has_mats(rec.mats, extra):
+		return -1
+	for m in rec.mats + extra:
+		remove_item(str(m[0]), int(m[1]))
+	var rate := forge_rate(id, stone, stars) if kind == "forge" else brew_rate(id)
+	if randf() * 100.0 >= rate:
+		changed.emit()
+		return 0
+	if DB.item(id).type == "weapon":
+		var ex := {"by": str(P.name)}
+		if stone != "":
+			ex["el"] = int(DB.FORGE_STONES[stone])
+		if stars > 0:
+			ex["stars"] = stars
+		add_item(id, 1, false, ex)
+	else:
+		add_item(id, int(rec.get("n", 1)), false)
+	return 1
 
 
 func buy_price(id: String) -> int:

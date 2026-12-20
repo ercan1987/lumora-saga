@@ -1977,10 +1977,19 @@ func _draw_overlay() -> void:
 				for i in 3:
 					var a = Time.get_ticks_msec() / 300.0 + i * TAU / 3
 					overlay.draw_circle(sp3 + Vector2(cos(a) * 10, sin(a) * 3), 3, Color(1, 0.95, 0.4))
+		if not m.casting.is_empty():
+			# Zauberbalken über dem Monster (wie in RO)
+			var cp = _proj(m.position, top + 0.5)
+			if cp:
+				var pct: float = clamp(float(m.casting.t) / max(0.01, float(m.casting.total)), 0.0, 1.0)
+				_text(f, cp + Vector2(0, -8), str(m.casting.sk.get("name", "")), 11, Color(1, 0.85, 0.5))
+				_bar(cp + Vector2(0, -2), 44, pct, Color(1, 0.6, 0.25))
 		if not m.status.is_empty():
 			var tags: Array = []
 			for st in [["sleep", "Zz", Color(0.75, 0.8, 1)], ["poison", "Gift", Color(0.8, 0.5, 1)], ["blind", "Blind", Color(0.75, 0.75, 0.8)],
-					["curse", "Fluch", Color(1, 0.5, 0.7)], ["silence", "Stille", Color(0.6, 0.9, 1)], ["freeze", "Frost", Color(0.6, 0.9, 1)]]:
+					["curse", "Fluch", Color(1, 0.5, 0.7)], ["silence", "Stille", Color(0.6, 0.9, 1)], ["freeze", "Frost", Color(0.6, 0.9, 1)],
+					["rage", "Wut", Color(1, 0.4, 0.35)], ["guard", "Panzer", Color(0.7, 0.85, 1)], ["stripw", "Waffenlos", Color(1, 0.9, 0.5)],
+					["stripa", "Rüstungslos", Color(1, 0.9, 0.5)]]:
 				if m.has_status(st[0]):
 					tags.append(st)
 			if not tags.is_empty():
