@@ -23,12 +23,16 @@ func mat(name: String, tint: Color = Color.WHITE, triplanar: bool = true, scale:
 		m.normal_enabled = true
 		m.normal_texture = tex(name + "_n")
 		m.normal_scale = 0.8
-	m.roughness = 0.92
-	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
-	if triplanar:
+	m.roughness = 1.0
+	m.diffuse_mode = BaseMaterial3D.DIFFUSE_TOON
+	m.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS
+	if true:
+		# Einheitliche Pixeldichte wie die Figuren (64 Texel = 64 Bildpunkte)
 		m.uv1_triplanar = true
 		m.uv1_world_triplanar = true
-		m.uv1_scale = Vector3.ONE * scale
+		m.uv1_triplanar_sharpness = 40.0
+		m.uv1_scale = Vector3.ONE * 0.558 * (2.0 if scale >= 2.0 else 1.0)
 	mats[key] = m
 	return m
 
@@ -40,6 +44,8 @@ func color_mat(c: Color, rough: float = 0.8, emit: Color = Color.BLACK, emit_e: 
 	var m = StandardMaterial3D.new()
 	m.albedo_color = c
 	m.roughness = rough
+	m.diffuse_mode = BaseMaterial3D.DIFFUSE_TOON
+	m.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
 	if emit_e > 0.0:
 		m.emission_enabled = true
 		m.emission = emit
@@ -55,9 +61,9 @@ func foliage_mat(name: String) -> ShaderMaterial:
 	var sh = Shader.new()
 	sh.code = """
 shader_type spatial;
-render_mode diffuse_lambert_wrap;
-uniform sampler2D tex : source_color, filter_linear_mipmap, repeat_enable;
-uniform sampler2D ntex : hint_normal, filter_linear_mipmap, repeat_enable;
+render_mode diffuse_toon, specular_disabled;
+uniform sampler2D tex : source_color, filter_nearest_mipmap, repeat_enable;
+uniform sampler2D ntex : hint_normal, filter_nearest_mipmap, repeat_enable;
 varying vec3 wpos;
 varying vec3 wnrm;
 void vertex() {
@@ -70,12 +76,11 @@ void vertex() {
 }
 void fragment() {
 	vec3 b = abs(wnrm);
-	b = b / (b.x + b.y + b.z);
-	vec3 c = texture(tex, wpos.zy * 0.7).rgb * b.x + texture(tex, wpos.xz * 0.7).rgb * b.y + texture(tex, wpos.xy * 0.7).rgb * b.z;
-	ALBEDO = c * 1.08;
+	vec3 c = b.y > b.x && b.y > b.z ? texture(tex, wpos.xz * 0.558).rgb : (b.x > b.z ? texture(tex, wpos.zy * 0.558).rgb : texture(tex, wpos.xy * 0.558).rgb);
+	ALBEDO = c * 1.05;
 	ROUGHNESS = 0.95;
 	BACKLIGHT = vec3(0.25, 0.32, 0.15);
-	NORMAL_MAP = texture(ntex, wpos.xz * 0.7).rgb;
+	NORMAL_MAP = texture(ntex, wpos.xz * 0.558).rgb;
 	NORMAL_MAP_DEPTH = 0.6;
 }
 """
@@ -315,6 +320,118 @@ func build(name: String, seed: int) -> Node3D:
 			root.add_child(_mi(ball(), bm, Vector3(0.15, 0.1, 0.1), Vector3.ZERO, Vector3.ONE * 0.18))
 		"house_red", "house_blue", "house_green":
 			_house(root, name, rng)
+			_smoke(root, Vector3(0.7, 3.4, -0.3))
+		"inn":
+			var inner = Node3D.new()
+			_house(inner, name, rng)
+			inner.scale = Vector3(1.42, 1.18, 1.6)
+			root.add_child(inner)
+			_smoke(root, Vector3(1.0, 4.1, -0.4))
+			# Wirtshausschild
+			root.add_child(_mi(box(Vector3(0.06, 0.06, 0.6)), color_mat(Color(0.3, 0.2, 0.14)), Vector3(1.4, 1.75, 1.55)))
+			root.add_child(_mi(box(Vector3(0.5, 0.36, 0.05)), mat("planks", Color(0.95, 0.75, 0.5)), Vector3(1.4, 1.5, 1.8)))
+			root.add_child(_mi(ball(), color_mat(Color(0.95, 0.8, 0.3), 0.4), Vector3(1.4, 1.5, 1.84), Vector3.ZERO, Vector3(0.18, 0.18, 0.04)))
+		"cottage":
+			var inner2 = Node3D.new()
+			_house(inner2, name, rng)
+			inner2.scale = Vector3(0.68, 0.82, 1.05)
+			root.add_child(inner2)
+			_smoke(root, Vector3(0.4, 2.7, -0.2))
+		"chapel":
+			_chapel(root)
+		"barn":
+			_barn(root, rng)
+		"tree_big":
+			var trunk = mat("bark", Color(0.95, 0.9, 0.9))
+			root.add_child(_mi(cyl(0.22, 0.42, 2.0, 10), trunk, Vector3(0, 1.0, 0)))
+			for k in 5:
+				var a = k * TAU / 5 + rng.randf() * 0.4
+				root.add_child(_mi(cyl(0.05, 0.16, 0.9, 6), trunk, Vector3(cos(a) * 0.35, 0.18, sin(a) * 0.35), Vector3(sin(a) * 1.2, 0, -cos(a) * 1.2)))
+			var bf = foliage_mat("foliage")
+			for i in 9:
+				var a2 = i * TAU / 8 + rng.randf() * 0.5
+				var r2 = 0.0 if i == 0 else rng.randf_range(0.7, 1.15)
+				var y2 = 3.0 if i == 0 else rng.randf_range(2.2, 2.9)
+				root.add_child(_mi(blob_mesh(1.0 if i == 0 else rng.randf_range(0.65, 0.85), seed + i, 0.18), bf, Vector3(cos(a2) * r2, y2, sin(a2) * r2)))
+			root.rotation.y = rng.randf() * TAU
+		"well":
+			var st2 = mat("bricks", Color(0.95, 0.93, 0.9))
+			root.add_child(_mi(cyl(0.48, 0.52, 0.6, 12), st2, Vector3(0, 0.3, 0)))
+			root.add_child(_mi(cyl(0.38, 0.38, 0.05, 12), water_mat(), Vector3(0, 0.45, 0)))
+			var wd = mat("planks")
+			for x in [-0.45, 0.45]:
+				root.add_child(_mi(box(Vector3(0.08, 1.2, 0.08)), wd, Vector3(x, 1.0, 0)))
+			root.add_child(_mi(cyl(0.05, 0.05, 1.0, 8), wd, Vector3(0, 1.3, 0), Vector3(0, 0, PI / 2)))
+			root.add_child(_mi(gable(1.15, 0.9, 0.42, 0.1), mat("roof", Color(0.75, 0.5, 0.4)), Vector3(0, 1.55, 0)))
+			root.add_child(_barrel(Vector3(0.0, 0.62, 0.0), rng))
+		"cart":
+			var cw = mat("planks", Color(0.95, 0.85, 0.75))
+			root.rotation.y = rng.randf_range(-0.5, 0.5) + (PI if rng.randf() < 0.5 else 0.0)
+			root.add_child(_mi(box(Vector3(1.2, 0.35, 0.75)), cw, Vector3(0, 0.55, 0)))
+			for x in [-0.35, 0.35]:
+				for z in [-0.42, 0.42]:
+					root.add_child(_mi(cyl(0.26, 0.26, 0.07, 12), mat("planks", Color(0.7, 0.55, 0.45)), Vector3(x, 0.26, z), Vector3(PI / 2, 0, 0)))
+			root.add_child(_mi(box(Vector3(0.9, 0.05, 0.05)), cw, Vector3(1.0, 0.45, 0.15), Vector3(0, 0, -0.25)))
+			root.add_child(_mi(box(Vector3(0.9, 0.05, 0.05)), cw, Vector3(1.0, 0.45, -0.15), Vector3(0, 0, -0.25)))
+			for i in 3:
+				root.add_child(_mi(blob_mesh(0.22, i, 0.2, 8), color_mat(Color(0.86, 0.72, 0.36)), Vector3(-0.3 + i * 0.3, 0.8, rng.randf_range(-0.15, 0.15))))
+		"haystack":
+			var hm = mat("hay")
+			root.add_child(_mi(blob_mesh(0.62, seed % 4, 0.15, 10), hm, Vector3(0, 0.38, 0), Vector3.ZERO, Vector3(1.0, 0.85, 1.0)))
+			root.add_child(_mi(blob_mesh(0.4, (seed + 1) % 4, 0.15, 8), hm, Vector3(0.1, 0.8, 0.05)))
+		"crops":
+			var lm = color_mat(Color(0.42, 0.68, 0.3))
+			var lm2 = color_mat(Color(0.6, 0.8, 0.36))
+			for k in 3:
+				root.add_child(_mi(blob_mesh(0.17, k, 0.3, 8), lm if k % 2 == 0 else lm2, Vector3(-0.3 + k * 0.3, 0.13, rng.randf_range(-0.08, 0.08)), Vector3.ZERO, Vector3(1, 0.8, 1)))
+		"logs":
+			var lg = mat("bark")
+			root.rotation.y = rng.randf() * TAU
+			for k in 3:
+				root.add_child(_mi(cyl(0.16, 0.16, 1.3, 8), lg, Vector3(0, 0.16 + (0.27 if k == 2 else 0.0), -0.17 + (0.34 if k == 1 else 0.0) + (0.17 if k == 2 else 0.0)), Vector3(0, 0, PI / 2)))
+			for k in 3:
+				root.add_child(_mi(cyl(0.15, 0.15, 0.02, 8), color_mat(Color(0.86, 0.68, 0.46)), Vector3(0.66, 0.16 + (0.27 if k == 2 else 0.0), -0.17 + (0.34 if k == 1 else 0.0) + (0.17 if k == 2 else 0.0)), Vector3(0, 0, PI / 2)))
+		"reeds":
+			var rd = color_mat(Color(0.46, 0.6, 0.3))
+			for k in 7:
+				var hh = rng.randf_range(0.5, 0.95)
+				var pp = Vector3(rng.randf_range(-0.35, 0.35), hh / 2, rng.randf_range(-0.35, 0.35))
+				root.add_child(_mi(box(Vector3(0.04, hh, 0.04)), rd, pp, Vector3(rng.randf_range(-0.2, 0.2), 0, rng.randf_range(-0.2, 0.2))))
+				if k % 2 == 0:
+					root.add_child(_mi(box(Vector3(0.07, 0.18, 0.07)), color_mat(Color(0.45, 0.3, 0.2)), pp + Vector3(0, hh / 2, 0)))
+		"lily":
+			var lp = color_mat(Color(0.36, 0.62, 0.34))
+			for k in 3:
+				root.add_child(_mi(cyl(0.18, 0.18, 0.02, 10), lp, Vector3(rng.randf_range(-0.3, 0.3), -0.02, rng.randf_range(-0.3, 0.3))))
+			if rng.randf() < 0.6:
+				root.add_child(_mi(ball(), color_mat(Color(1.0, 0.75, 0.85), 0.5, Color(1.0, 0.7, 0.8), 0.2), Vector3(0.05, 0.03, 0.05), Vector3.ZERO, Vector3(0.14, 0.09, 0.14)))
+		"rock_small":
+			for k in 1 + rng.randi() % 3:
+				root.add_child(_mi(blob_mesh(0.18, k, 0.3, 8), mat("cliff"), Vector3(rng.randf_range(-0.3, 0.3), 0.07, rng.randf_range(-0.3, 0.3)), Vector3.ZERO, Vector3(1, 0.65, 1) * rng.randf_range(0.7, 1.3)))
+		"mushroom":
+			for k in 2 + rng.randi() % 3:
+				var mp = Vector3(rng.randf_range(-0.3, 0.3), 0, rng.randf_range(-0.3, 0.3))
+				var hh2 = rng.randf_range(0.1, 0.22)
+				root.add_child(_mi(cyl(0.03, 0.04, hh2, 6), color_mat(Color(0.95, 0.9, 0.8)), mp + Vector3(0, hh2 / 2, 0)))
+				root.add_child(_mi(ball(), color_mat([Color(0.86, 0.25, 0.2), Color(0.85, 0.6, 0.35)][k % 2]), mp + Vector3(0, hh2, 0), Vector3.ZERO, Vector3(0.18, 0.1, 0.18)))
+		"signpost":
+			var sp = mat("planks")
+			root.add_child(_mi(box(Vector3(0.1, 1.4, 0.1)), sp, Vector3(0, 0.7, 0)))
+			root.add_child(_mi(box(Vector3(0.8, 0.2, 0.05)), sp, Vector3(0.25, 1.2, 0), Vector3(0, 0, 0.08)))
+			root.add_child(_mi(box(Vector3(0.7, 0.2, 0.05)), sp, Vector3(-0.2, 0.92, 0.02), Vector3(0, 0, -0.06)))
+		"tall_grass":
+			var gm = foliage_mat("grass")
+			for k in 9:
+				var a3 = rng.randf() * TAU
+				var r3 = rng.randf_range(0.0, 0.4)
+				var hh3 = rng.randf_range(0.3, 0.6)
+				root.add_child(_mi(cyl(0.0, 0.06, hh3, 3), gm, Vector3(cos(a3) * r3, hh3 / 2, sin(a3) * r3), Vector3(rng.randf_range(-0.25, 0.25), rng.randf() * TAU, rng.randf_range(-0.25, 0.25))))
+		"hedge":
+			var hf = foliage_mat("foliage")
+			root.add_child(_mi(box(Vector3(1.0, 0.7, 0.6)), hf, Vector3(0, 0.35, 0)))
+			root.add_child(_mi(blob_mesh(0.42, seed % 4, 0.2, 8), hf, Vector3(0, 0.62, 0), Vector3.ZERO, Vector3(1.3, 0.6, 0.8)))
+		"barrel":
+			root.add_child(_barrel(Vector3.ZERO, rng))
 		"flowerbed":
 			var leaf = foliage_mat("foliage")
 			var cols = [Color(0.95, 0.35, 0.45), Color(1.0, 0.85, 0.3), Color(0.75, 0.5, 0.95), Color(1.0, 0.6, 0.3), Color(1, 1, 1)]
@@ -415,7 +532,8 @@ func build(name: String, seed: int) -> Node3D:
 func _house(root: Node3D, name: String, rng: RandomNumberGenerator) -> void:
 	## Fachwerkhaus im Stil moderner JRPG-Dörfer: Steinsockel, Putz, dunkle Balken,
 	## vorkragendes Obergeschoss, Fensterläden, Blumenkästen, Laterne und Deko davor.
-	var tint = {"house_red": Color(0.86, 0.38, 0.3), "house_blue": Color(0.38, 0.52, 0.86), "house_green": Color(0.42, 0.68, 0.4)}[name]
+	var tint = {"house_red": Color(0.86, 0.38, 0.3), "house_blue": Color(0.38, 0.52, 0.86), "house_green": Color(0.42, 0.68, 0.4),
+		"inn": Color(0.78, 0.42, 0.28), "cottage": Color(0.95, 0.62, 0.3)}.get(name, Color(0.86, 0.38, 0.3))
 	var W = 2.5
 	var D = 1.45
 	var H1 = 1.05
@@ -502,6 +620,78 @@ func _house(root: Node3D, name: String, rng: RandomNumberGenerator) -> void:
 		root.add_child(c2)
 
 
+func _smoke(root: Node3D, pos: Vector3) -> void:
+	## Schornsteinrauch: langsam aufsteigende, verblassende Wölkchen
+	var p = CPUParticles3D.new()
+	p.amount = 10
+	p.lifetime = 4.0
+	p.preprocess = 4.0
+	p.position = pos
+	p.direction = Vector3(0.3, 1, 0)
+	p.spread = 12.0
+	p.initial_velocity_min = 0.25
+	p.initial_velocity_max = 0.45
+	p.gravity = Vector3(0.12, 0.05, 0)
+	p.scale_amount_min = 0.25
+	p.scale_amount_max = 0.5
+	var c = Curve.new()
+	c.add_point(Vector2(0, 0.5))
+	c.add_point(Vector2(1, 1.6))
+	p.scale_amount_curve = c
+	var g = Gradient.new()
+	g.set_color(0, Color(0.92, 0.9, 0.95, 0.75))
+	g.set_color(1, Color(0.8, 0.8, 0.88, 0.0))
+	p.color_ramp = g
+	var q = QuadMesh.new()
+	q.size = Vector2(0.8, 0.8)
+	p.mesh = q
+	var m = StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	m.vertex_color_use_as_albedo = true
+	m.albedo_texture = tex("soft")
+	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+	p.material_override = m
+	root.add_child(p)
+
+
+func _chapel(root: Node3D) -> void:
+	var stone = mat("bricks", Color(1.0, 0.98, 0.95))
+	var roofm = mat("roof", Color(0.55, 0.62, 0.85))
+	var beam = color_mat(Color(0.3, 0.2, 0.14), 0.85)
+	root.add_child(_mi(box(Vector3(2.6, 2.0, 2.4)), stone, Vector3(0, 1.0, 0.1)))
+	root.add_child(_mi(gable(2.75, 2.55, 1.3, 0.2), roofm, Vector3(0, 2.0, 0.1)))
+	# Glockenturm vorne
+	root.add_child(_mi(box(Vector3(1.0, 3.6, 1.0)), stone, Vector3(0, 1.8, 1.0)))
+	root.add_child(_mi(box(Vector3(0.6, 0.6, 1.05)), color_mat(Color(0.12, 0.1, 0.14)), Vector3(0, 3.0, 1.0)))
+	root.add_child(_mi(ball(), color_mat(Color(0.95, 0.78, 0.35), 0.3), Vector3(0, 2.95, 1.0), Vector3.ZERO, Vector3.ONE * 0.32))
+	root.add_child(_mi(cyl(0.0, 0.78, 1.3, 4), roofm, Vector3(0, 4.25, 1.0), Vector3(0, PI / 4, 0)))
+	root.add_child(_mi(box(Vector3(0.05, 0.45, 0.05)), color_mat(Color(0.95, 0.8, 0.35)), Vector3(0, 5.1, 1.0)))
+	root.add_child(_mi(box(Vector3(0.3, 0.05, 0.05)), color_mat(Color(0.95, 0.8, 0.35)), Vector3(0, 5.2, 1.0)))
+	# Portal und Rosettenfenster
+	root.add_child(_mi(box(Vector3(0.6, 1.0, 0.06)), mat("planks", Color(0.8, 0.45, 0.32)), Vector3(0, 0.5, 1.52)))
+	root.add_child(_mi(cyl(0.3, 0.3, 0.06, 10), mat("planks", Color(0.8, 0.45, 0.32)), Vector3(0, 1.0, 1.52), Vector3(PI / 2, 0, 0)))
+	root.add_child(_mi(cyl(0.24, 0.24, 0.06, 10), color_mat(Color(0.5, 0.7, 1.0), 0.3, Color(0.4, 0.6, 1.0), 0.8), Vector3(0, 2.0, 1.52), Vector3(PI / 2, 0, 0)))
+	for x in [-0.9, 0.9]:
+		root.add_child(_mi(box(Vector3(0.3, 0.7, 0.05)), color_mat(Color(0.95, 0.8, 0.5), 0.3, Color(1.0, 0.7, 0.4), 0.9), Vector3(x, 1.1, 1.32)))
+		root.add_child(_mi(box(Vector3(0.36, 0.06, 0.08)), beam, Vector3(x, 0.74, 1.33)))
+
+
+func _barn(root: Node3D, rng: RandomNumberGenerator) -> void:
+	var wood = mat("planks", Color(0.72, 0.4, 0.34))
+	var trim = mat("planks", Color(1.0, 0.95, 0.9))
+	root.add_child(_mi(box(Vector3(2.6, 1.6, 1.6)), wood, Vector3(0, 0.8, 0)))
+	root.add_child(_mi(gable(2.75, 1.75, 1.0, 0.2), mat("roof", Color(0.6, 0.55, 0.5)), Vector3(0, 1.6, 0)))
+	root.add_child(_mi(box(Vector3(1.0, 1.15, 0.06)), mat("planks", Color(0.7, 0.36, 0.3)), Vector3(0, 0.58, 0.81)))
+	for k in [-1, 1]:
+		root.add_child(_mi(box(Vector3(0.07, 1.4, 0.04)), trim, Vector3(0, 0.6, 0.85), Vector3(0, 0, 0.62 * k)))
+	root.add_child(_mi(box(Vector3(1.1, 0.08, 0.05)), trim, Vector3(0, 1.17, 0.85)))
+	root.add_child(_mi(box(Vector3(0.5, 0.4, 0.05)), color_mat(Color(0.15, 0.1, 0.08)), Vector3(0, 1.85, 0.86)))
+	for k in 3:
+		root.add_child(_mi(blob_mesh(0.18, k, 0.2, 8), color_mat(Color(0.9, 0.75, 0.38)), Vector3(-0.12 + k * 0.12, 1.75, 0.9)))
+
+
 func _barrel(pos: Vector3, rng: RandomNumberGenerator) -> Node3D:
 	var n = Node3D.new()
 	n.position = pos
@@ -535,23 +725,31 @@ func water_mat() -> ShaderMaterial:
 	var sh = Shader.new()
 	sh.code = """
 shader_type spatial;
-render_mode blend_mix, cull_disabled, specular_schlick_ggx;
+render_mode unshaded, blend_mix, cull_disabled;
 uniform sampler2D noise_tex : filter_linear_mipmap, repeat_enable;
-uniform vec3 deep : source_color = vec3(0.08, 0.32, 0.55);
-uniform vec3 shallow : source_color = vec3(0.3, 0.68, 0.85);
+uniform sampler2D mask : filter_linear, repeat_disable;
+uniform vec2 map_size = vec2(64.0, 64.0);
+uniform vec3 deep : source_color = vec3(0.16, 0.24, 0.5);
+uniform vec3 mid : source_color = vec3(0.22, 0.38, 0.66);
+uniform vec3 shallow : source_color = vec3(0.32, 0.56, 0.78);
+uniform vec3 foam : source_color = vec3(0.78, 0.9, 0.96);
 varying vec3 wpos;
 void vertex() { wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
 void fragment() {
-	vec2 uv1 = wpos.xz * 0.25 + vec2(TIME * 0.03, TIME * 0.02);
-	vec2 uv2 = wpos.xz * 0.37 - vec2(TIME * 0.025, -TIME * 0.035);
-	float n = texture(noise_tex, uv1).r * 0.5 + texture(noise_tex, uv2).g * 0.5;
-	vec3 nm = normalize(vec3(texture(noise_tex, uv1).g - 0.5, 1.0, texture(noise_tex, uv2).r - 0.5));
-	NORMAL = normalize((VIEW_MATRIX * vec4(nm, 0.0)).xyz);
-	float fres = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0);
-	ALBEDO = mix(deep, shallow, n) + fres * 0.25;
-	ROUGHNESS = 0.08;
-	SPECULAR = 0.8;
-	ALPHA = 0.78 + fres * 0.2;
+	// auf das Pixelraster einrasten (gleiche Dichte wie Boden und Figuren)
+	vec2 px = floor(wpos.xz / 0.028);
+	vec2 p = (px + 0.5) * 0.028;
+	float jit = texture(noise_tex, p * 0.2 + TIME * 0.01).r - 0.5;
+	float m = texture(mask, p / map_size).r + jit * 0.05;
+	if (m < 0.13) { discard; }
+	vec3 c = m < 0.17 ? foam : (m < 0.24 ? shallow : (m < 0.45 ? mid : deep));
+	// wandernde Lichtstreifen
+	float w1 = sin(p.x * 3.0 + p.y * 1.3 + TIME * 1.4 + texture(noise_tex, p * 0.07).g * 6.0);
+	float w2 = sin(p.x * 1.1 - p.y * 2.7 - TIME * 1.1);
+	if (w1 > 0.93 && m > 0.24) { c = mix(c, foam, 0.55); }
+	else if (w2 > 0.96 && m > 0.24) { c = mix(c, shallow, 0.6); }
+	ALBEDO = c;
+	ALPHA = m < 0.17 ? 0.95 : 0.88;
 }
 """
 	var m = ShaderMaterial.new()

@@ -5,8 +5,8 @@ extends Node3D
 
 const S := 1.0 / 32.0
 const PIX := 0.032  # Spiel-Pixel -> Welteinheiten
-const SPR_PIX := 0.016  # Monster-Textur-Pixel (doppelte Auflösung) -> Welteinheiten
-const CHAR_PIX := 0.028  # Figuren etwas größer, wie in RO
+const SPR_PIX := 0.014  # Monster-Textur-Pixel (doppelte Auflösung) -> Welteinheiten
+const CHAR_PIX := 0.028  # = UPP  # Figuren etwas größer, wie in RO
 var world: World
 var props = Props3D.new()
 var env: Environment
@@ -18,9 +18,9 @@ var reps = {}            # Instanz-ID des 2D-Knotens -> {n: Node3D, ...}
 var fx_reps = {}
 var yaw = 0.0
 var pitch = 52.0
-var dist = 14.5
+var dist = 30.0
 var target_yaw = 0.0
-var target_dist = 14.5
+var target_dist = 30.0
 var focus = Vector3.ZERO
 var dragging = false
 var drag_moved = 0.0
@@ -47,17 +47,17 @@ func _ready() -> void:
 	sun = DirectionalLight3D.new()
 	sun.shadow_enabled = true
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
-	sun.directional_shadow_max_distance = 45.0
-	sun.shadow_blur = 1.5
+	sun.directional_shadow_max_distance = 70.0
+	sun.shadow_blur = 0.0
 	add_child(sun)
 	rig = Node3D.new()
 	add_child(rig)
 	cam = Camera3D.new()
-	cam.fov = 34.0
-	cam.near = 0.3
-	cam.far = 140.0
+	cam.projection = Camera3D.PROJECTION_ORTHOGONAL
+	cam.near = 0.5
+	cam.far = 160.0
 	rig.add_child(cam)
-	cam.current = true
+	_setup_pixel_render()
 	torch = OmniLight3D.new()
 	torch.light_color = Color(1.0, 0.72, 0.42)
 	torch.omni_range = 7.0
@@ -135,42 +135,47 @@ func build_map() -> void:
 	if map_kind in ["field", "forest", "town"]:
 		_build_grass(gen)
 	var i = 0
+	var props_root = Node3D.new()
+	map_root.add_child(props_root)
 	for p in gen.props:
 		var fp: Array = MapGen.PROPS[p.name]
 		var wt: float = max(1, fp[0])
 		var ht: float = max(1, fp[1])
 		var node = props.build(p.name, hash(world.map_id) + i * 7919)
-		node.position = Vector3(p.tx + wt / 2.0, 0, p.ty + 1 - ht / 2.0)
-		map_root.add_child(node)
+		node.position += Vector3(p.tx + wt / 2.0, 0, p.ty + 1 - ht / 2.0)
+		props_root.add_child(node)
 		i += 1
+	# Alle statischen Requisiten nach Material zusammenfassen: wenige Draw Calls, auch im Browser flüssig
+	props._merge(props_root)
 	_ambient_particles()
+	_spawn_life(gen)
 	focus = to3(world.player.position)
 	rig.position = focus
 
 
 func _setup_env(kind: String) -> void:
-	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	env.tonemap_exposure = 0.95
-	env.tonemap_white = 6.0
+	# Pixelart: lineare Farben ohne Filmkompression, kräftige Palette
+	env.tonemap_mode = Environment.TONE_MAPPER_LINEAR
+	env.tonemap_exposure = 1.0
 	env.glow_enabled = true
-	env.glow_intensity = 0.35
+	env.glow_intensity = 0.25
 	env.glow_bloom = 0.08
 	env.glow_hdr_threshold = 1.0
 	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SOFTLIGHT
 	env.adjustment_enabled = true
-	env.adjustment_contrast = 1.06
-	env.adjustment_saturation = 1.03
+	env.adjustment_contrast = 1.05
+	env.adjustment_saturation = 1.04
 	env.fog_enabled = true
 	env.fog_mode = Environment.FOG_MODE_DEPTH
-	env.fog_depth_begin = 22.0
-	env.fog_depth_end = 75.0
+	env.fog_depth_begin = 48.0
+	env.fog_depth_end = 115.0
 	env.fog_depth_curve = 1.6
 	env.fog_sky_affect = 0.0
 	var sky = ProceduralSkyMaterial.new()
 	var day = kind in ["town", "field", "forest", "desert"]
 	# Unbeleuchtete Sprites gleichen den Tonemapper aus; Höhlen etwas kühler und dunkler
-	sprite_light = {"town": Color(1.28, 1.26, 1.22), "field": Color(1.28, 1.26, 1.22), "forest": Color(1.15, 1.18, 1.12),
-		"desert": Color(1.3, 1.24, 1.14), "cave": Color(1.0, 0.98, 1.05), "crystal": Color(0.98, 1.02, 1.15)}.get(kind, Color(1.2, 1.2, 1.2))
+	sprite_light = {"town": Color(1.04, 1.02, 0.98), "field": Color(1.04, 1.02, 0.98), "forest": Color(0.96, 1.0, 0.94),
+		"desert": Color(1.06, 1.02, 0.94), "cave": Color(0.8, 0.8, 0.92), "crystal": Color(0.8, 0.86, 1.0)}.get(kind, Color.WHITE)
 	if day:
 		env.background_mode = Environment.BG_SKY
 		env.sky = Sky.new()
@@ -181,34 +186,40 @@ func _setup_env(kind: String) -> void:
 		env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	sun.visible = true
 	torch.light_energy = 0.0
+	if day:
+		# Farbige Schatten wie in Pixel-JRPGs: warmes Sonnenlicht, kühles violettes Umgebungslicht
+		env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+		env.ambient_light_color = Color(0.5, 0.48, 0.78)
 	match kind:
 		"town", "field":
 			sky.sky_top_color = Color(0.32, 0.55, 0.9)
 			sky.sky_horizon_color = Color(0.78, 0.86, 0.95)
 			sky.ground_horizon_color = Color(0.7, 0.78, 0.7)
-			sun.light_color = Color(1.0, 0.94, 0.82)
-			sun.light_energy = 1.05
-			sun.rotation_degrees = Vector3(-52, 35, 0)
-			env.ambient_light_energy = 0.42
+			sun.light_color = Color(1.0, 0.9, 0.7)
+			sun.light_energy = 1.1
+			sun.rotation_degrees = Vector3(-50, 35, 0)
+			env.ambient_light_energy = 0.62
 			env.fog_light_color = Color(0.75, 0.85, 0.95)
 			env.fog_density = 0.008
 		"forest":
 			sky.sky_top_color = Color(0.25, 0.42, 0.55)
 			sky.sky_horizon_color = Color(0.6, 0.72, 0.62)
-			sun.light_color = Color(1.0, 0.92, 0.72)
-			sun.light_energy = 0.9
-			sun.rotation_degrees = Vector3(-58, -25, 0)
-			env.ambient_light_energy = 0.35
+			sun.light_color = Color(1.0, 0.9, 0.66)
+			sun.light_energy = 1.0
+			sun.rotation_degrees = Vector3(-56, -25, 0)
+			env.ambient_light_energy = 0.55
+			env.ambient_light_color = Color(0.42, 0.5, 0.72)
 			env.fog_light_color = Color(0.45, 0.6, 0.48)
 			env.fog_density = 0.022
 			env.adjustment_saturation = 1.08
 		"desert":
 			sky.sky_top_color = Color(0.42, 0.6, 0.85)
 			sky.sky_horizon_color = Color(0.98, 0.88, 0.68)
-			sun.light_color = Color(1.0, 0.88, 0.68)
-			sun.light_energy = 1.15
-			sun.rotation_degrees = Vector3(-62, 60, 0)
-			env.ambient_light_energy = 0.45
+			sun.light_color = Color(1.0, 0.88, 0.66)
+			sun.light_energy = 0.92
+			sun.rotation_degrees = Vector3(-60, 60, 0)
+			env.ambient_light_energy = 0.5
+			env.ambient_light_color = Color(0.6, 0.48, 0.72)
 			env.fog_light_color = Color(0.95, 0.82, 0.6)
 			env.fog_density = 0.014
 		"cave":
@@ -279,34 +290,49 @@ func _build_ground(gen: MapGen) -> void:
 	var sh = Shader.new()
 	sh.code = """
 shader_type spatial;
+render_mode diffuse_toon, specular_disabled;
 uniform sampler2D splat : filter_linear, repeat_disable;
-uniform sampler2D t0 : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
-uniform sampler2D t1 : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
-uniform sampler2D t2 : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
-uniform sampler2D t3 : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
-uniform sampler2D n0 : hint_normal, filter_linear_mipmap, repeat_enable;
-uniform sampler2D n1 : hint_normal, filter_linear_mipmap, repeat_enable;
-uniform sampler2D n2 : hint_normal, filter_linear_mipmap, repeat_enable;
-uniform sampler2D n3 : hint_normal, filter_linear_mipmap, repeat_enable;
+uniform sampler2D t0 : source_color, filter_nearest_mipmap, repeat_enable;
+uniform sampler2D t1 : source_color, filter_nearest_mipmap, repeat_enable;
+uniform sampler2D t2 : source_color, filter_nearest_mipmap, repeat_enable;
+uniform sampler2D t3 : source_color, filter_nearest_mipmap, repeat_enable;
+uniform sampler2D n0 : hint_normal, filter_nearest_mipmap, repeat_enable;
+uniform sampler2D n1 : hint_normal, filter_nearest_mipmap, repeat_enable;
+uniform sampler2D n2 : hint_normal, filter_nearest_mipmap, repeat_enable;
+uniform sampler2D n3 : hint_normal, filter_nearest_mipmap, repeat_enable;
 uniform sampler2D noise_tex : filter_linear_mipmap, repeat_enable;
 uniform vec2 map_size;
-uniform float uv_scale = 0.5;
+uniform float uv_scale = 0.558;
 varying vec3 wpos;
 void vertex() { wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
+float bayer4(vec2 p) {
+	ivec2 q = ivec2(mod(p, 4.0));
+	int i = q.x + q.y * 4;
+	int m[16] = int[](0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5);
+	return float(m[i]) / 16.0;
+}
 void fragment() {
 	vec2 uv = wpos.xz * uv_scale;
-	vec3 nz = texture(noise_tex, wpos.xz * 0.11).rgb;
-	vec2 suv = (wpos.xz + (nz.rg - 0.5) * 1.1) / map_size;
+	// Texel-genaue Position: Übergänge und Variation bleiben auf dem Pixelraster
+	vec2 tp = floor(uv * 64.0);
+	vec2 tw = (tp + 0.5) / 64.0 / uv_scale;
+	vec3 nz = texture(noise_tex, tw * 0.11).rgb;
+	vec2 suv = (tw + (nz.rg - 0.5) * 1.3) / map_size;
 	vec4 w = texture(splat, suv);
-	w = pow(w + 0.0001, vec4(2.2));
-	w /= dot(w, vec4(1.0));
-	vec3 c = texture(t0, uv).rgb * w.r + texture(t1, uv).rgb * w.g + texture(t2, uv).rgb * w.b + texture(t3, uv).rgb * w.a;
-	vec3 n = texture(n0, uv).rgb * w.r + texture(n1, uv).rgb * w.g + texture(n2, uv).rgb * w.b + texture(n3, uv).rgb * w.a;
-	float macro = texture(noise_tex, wpos.xz * 0.025).b;
-	ALBEDO = c * (0.82 + 0.36 * macro) * COLOR.rgb;
+	float d = (bayer4(tp) - 0.5) * 0.35;
+	vec4 sc = w + vec4(d, -d * 0.5, d * 0.7, -d);
+	vec3 c; vec3 n;
+	if (sc.r >= sc.g && sc.r >= sc.b && sc.r >= sc.a) { c = texture(t0, uv).rgb; n = texture(n0, uv).rgb; }
+	else if (sc.g >= sc.b && sc.g >= sc.a) { c = texture(t1, uv).rgb; n = texture(n1, uv).rgb; }
+	else if (sc.b >= sc.a) { c = texture(t2, uv).rgb; n = texture(n2, uv).rgb; }
+	else { c = texture(t3, uv).rgb; n = texture(n3, uv).rgb; }
+	float macro = texture(noise_tex, tw * 0.03).b;
+	float mq = macro + (bayer4(tp) - 0.5) * 0.18;
+	float shade = mq < 0.38 ? 0.9 : (mq > 0.66 ? 1.07 : 1.0);
+	ALBEDO = c * shade * COLOR.rgb;
 	NORMAL_MAP = n;
-	NORMAL_MAP_DEPTH = 0.55;
-	ROUGHNESS = 0.92;
+	NORMAL_MAP_DEPTH = 0.5;
+	ROUGHNESS = 1.0;
 }
 """
 	var m = ShaderMaterial.new()
@@ -317,7 +343,7 @@ void fragment() {
 		m.set_shader_parameter("n%d" % i, props.tex(set[i] + "_n"))
 	m.set_shader_parameter("noise_tex", props.tex("noise"))
 	m.set_shader_parameter("map_size", Vector2(w, h))
-	m.set_shader_parameter("uv_scale", 0.42 if map_kind != "town" else 0.75)
+	m.set_shader_parameter("uv_scale", 0.558)
 	# Gitter mit Umgebungsverdeckung (AO) an Wänden und Wasser-Absenkung
 	var st = SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -448,22 +474,61 @@ func _quad(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3, top:
 
 
 func _build_water(gen: MapGen) -> void:
-	var st = SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	## Pixelart-Wasser: weiche Uferlinie aus einem Abstandsfeld, Schaumkante, Tiefenstufen
+	var dist := PackedFloat32Array()
+	dist.resize(gen.w * gen.h)
+	var q: Array = []
 	var any = false
 	for y in gen.h:
 		for x in gen.w:
-			if gen.get_t(x, y) == MapGen.T.WATER:
+			var wt = gen.get_t(x, y) == MapGen.T.WATER
+			dist[y * gen.w + x] = 99.0 if wt else 0.0
+			if wt:
 				any = true
-				var yy = -0.1
-				for v in [Vector3(x - 0.1, yy, y - 0.1), Vector3(x + 1.1, yy, y - 0.1), Vector3(x + 1.1, yy, y + 1.1), Vector3(x - 0.1, yy, y - 0.1), Vector3(x + 1.1, yy, y + 1.1), Vector3(x - 0.1, yy, y + 1.1)]:
-					st.set_normal(Vector3.UP)
-					st.add_vertex(v)
+			else:
+				q.append(Vector2i(x, y))
 	if not any:
 		return
+	var head = 0
+	while head < q.size():
+		var c: Vector2i = q[head]
+		head += 1
+		var d0 = dist[c.y * gen.w + c.x]
+		for o in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+			var n = c + o
+			if n.x < 0 or n.y < 0 or n.x >= gen.w or n.y >= gen.h:
+				continue
+			var k = n.y * gen.w + n.x
+			if dist[k] > d0 + 1.0:
+				dist[k] = d0 + 1.0
+				q.append(n)
+	var img = Image.create(gen.w, gen.h, false, Image.FORMAT_RF)
+	for y in gen.h:
+		for x in gen.w:
+			img.set_pixel(x, y, Color(clamp(dist[y * gen.w + x] / 4.0, 0.0, 1.0), 0, 0))
+	img.resize(gen.w * 4, gen.h * 4, Image.INTERPOLATE_CUBIC)
+	var mask = ImageTexture.create_from_image(img)
+	var st = SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for y in gen.h:
+		for x in gen.w:
+			var near = false
+			for oy in range(-1, 2):
+				for ox in range(-1, 2):
+					if gen.get_t(x + ox, y + oy) == MapGen.T.WATER:
+						near = true
+			if not near:
+				continue
+			var yy = -0.06
+			for v in [Vector3(x, yy, y), Vector3(x + 1, yy, y), Vector3(x + 1, yy, y + 1), Vector3(x, yy, y), Vector3(x + 1, yy, y + 1), Vector3(x, yy, y + 1)]:
+				st.set_normal(Vector3.UP)
+				st.add_vertex(v)
 	var mi = MeshInstance3D.new()
 	mi.mesh = st.commit()
-	mi.material_override = props.water_mat()
+	var m: ShaderMaterial = props.water_mat().duplicate()
+	m.set_shader_parameter("mask", mask)
+	m.set_shader_parameter("map_size", Vector2(gen.w, gen.h))
+	mi.material_override = m
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	map_root.add_child(mi)
 
@@ -506,7 +571,7 @@ func _build_grass(gen: MapGen) -> void:
 	var c2 = Color(0.5, 0.72, 0.28) if map_kind != "forest" else Color(0.3, 0.5, 0.22)
 	sh.code = """
 shader_type spatial;
-render_mode cull_disabled, diffuse_lambert_wrap;
+render_mode cull_disabled, diffuse_toon, specular_disabled;
 uniform vec3 base_c : source_color;
 uniform vec3 tip_c : source_color;
 varying float tipf;
@@ -1013,6 +1078,217 @@ func _sync_fx() -> void:
 						n2.queue_free())
 
 
+# ================================================================== Dorfleben
+## Rein optische Bewohner und Tiere (lokal, ohne Spiel-Logik): Dorfbewohner laufen zwischen
+## Wegen, Hühner picken, Schmetterlinge flattern über Wiesen.
+var life: Array = []
+const VILLAGERS := [["npc_shop", Color(0.3, 0.2, 0.15)], ["npc_guide", Color(0.95, 0.85, 0.5)], ["merchant", Color(0.45, 0.28, 0.16)],
+	["acolyte", Color(0.85, 0.85, 0.9)], ["archer", Color(0.75, 0.38, 0.2)], ["npc_smith", Color(0.2, 0.18, 0.2)],
+	["thief", Color(0.15, 0.12, 0.14)], ["npc_elder", Color(0.92, 0.92, 0.95)]]
+
+
+func _walkable(gen: MapGen, x: float, z: float) -> bool:
+	var tx = int(floor(x))
+	var ty = int(floor(z))
+	return gen.inb(tx, ty) and not gen.is_solid(tx, ty)
+
+
+func _line_free(gen: MapGen, a: Vector3, b: Vector3) -> bool:
+	var n = int(a.distance_to(b) * 3.0) + 1
+	for i in n + 1:
+		var p = a.lerp(b, float(i) / n)
+		if not _walkable(gen, p.x, p.z):
+			return false
+	return true
+
+
+func _life_sprite(tex: Texture2D, hf: int, vf: int, foot: float, px: float) -> Sprite3D:
+	var s = _sprite(tex, hf, vf, foot)
+	s.pixel_size = px
+	map_root.add_child(s)
+	return s
+
+
+func _spawn_life(gen: MapGen) -> void:
+	life.clear()
+	var rng = RandomNumberGenerator.new()
+	rng.seed = hash(world.map_id) + 99
+	var paths: Array = []
+	var grass: Array = []
+	for y in range(2, gen.h - 2):
+		for x in range(2, gen.w - 2):
+			if gen.is_solid(x, y):
+				continue
+			var t = gen.get_t(x, y)
+			if t in [MapGen.T.COBBLE, MapGen.T.DIRT]:
+				paths.append(Vector3(x + 0.5, 0, y + 0.5))
+			elif t in [MapGen.T.GRASS0, MapGen.T.GRASS1, MapGen.T.FLOWERS, MapGen.T.DARKGRASS]:
+				grass.append(Vector3(x + 0.5, 0, y + 0.5))
+	if map_kind == "town" and not paths.is_empty():
+		for i in 7:
+			var v = VILLAGERS[i % VILLAGERS.size()]
+			var tex = Chars.sheet(v[0], v[1], "")
+			var spr = _life_sprite(tex, Chars.COLS, Chars.ROWS, float(Chars.FH - Chars.FOOT), CHAR_PIX)
+			var sh = _shadow_blob(0.36)
+			map_root.add_child(sh)
+			var p0: Vector3 = paths[rng.randi() % paths.size()]
+			life.append({"kind": "walker", "spr": spr, "sh": sh, "pos": p0, "tgt": p0, "wait": rng.randf_range(0.0, 3.0), "t": rng.randf() * 5, "face": 0, "pool": paths})
+		var ch = load("res://assets/critters/chicken.png")
+		for i in 6:
+			var c0: Vector3 = (grass if not grass.is_empty() else paths)[rng.randi() % (grass.size() if not grass.is_empty() else paths.size())]
+			var spr2 = _life_sprite(ch, 4, 1, 1.0, CHAR_PIX)
+			life.append({"kind": "chicken", "spr": spr2, "pos": c0, "tgt": c0, "wait": rng.randf_range(0.0, 2.0), "t": rng.randf() * 5, "home": c0})
+	if map_kind in ["town", "field", "forest"] and not grass.is_empty():
+		var names = ["bfly_yellow", "bfly_blue", "bfly_pink", "bfly_white"]
+		for i in (8 if map_kind != "forest" else 5):
+			var b0: Vector3 = grass[rng.randi() % grass.size()]
+			var spr3 = _life_sprite(load("res://assets/critters/%s.png" % names[i % 4]), 2, 1, 0.0, CHAR_PIX)
+			life.append({"kind": "bfly", "spr": spr3, "pos": b0 + Vector3(0, 0.8, 0), "home": b0, "t": rng.randf() * 10, "seed": rng.randf() * 10})
+
+
+func _life_face(v: Vector3) -> int:
+	if abs(v.z) > abs(v.x):
+		return 0 if v.z > 0 else 2
+	return 1 if v.x < 0 else 3
+
+
+func _update_life(delta: float) -> void:
+	var gen: MapGen = world.gen
+	for L in life:
+		L.t += delta
+		var spr: Sprite3D = L.spr
+		if not is_instance_valid(spr):
+			continue
+		match L.kind:
+			"walker":
+				if L.wait > 0:
+					L.wait -= delta
+					var sd = _screen_dir(L.face)
+					spr.frame = sd[0] * Chars.COLS + int(L.t / 0.55) % 2
+					spr.flip_h = sd[1]
+					if L.wait <= 0:
+						for k in 8:
+							var cand: Vector3 = L.pool[randi() % L.pool.size()]
+							if cand.distance_to(L.pos) < 9.0 and cand.distance_to(L.pos) > 2.0 and _line_free(gen, L.pos, cand):
+								L.tgt = cand
+								break
+				else:
+					var d: Vector3 = L.tgt - L.pos
+					if d.length() < 0.05:
+						L.wait = randf_range(1.5, 5.0)
+					else:
+						var stp = d.normalized() * min(d.length(), 1.15 * delta)
+						L.pos += stp
+						L.face = _life_face(d)
+						var sd2 = _screen_dir(L.face)
+						spr.frame = sd2[0] * Chars.COLS + 2 + int(L.t * 10.0) % 6
+						spr.flip_h = sd2[1]
+				spr.position = L.pos
+				L.sh.position = L.pos + Vector3(0, 0.02, 0)
+				spr.modulate = sprite_light
+			"chicken":
+				if L.wait > 0:
+					L.wait -= delta
+					spr.frame = 2 if fmod(L.t, 1.2) < 0.3 else 0
+					if L.wait <= 0:
+						var c = L.home + Vector3(randf_range(-2.5, 2.5), 0, randf_range(-2.5, 2.5))
+						if _line_free(gen, L.pos, c):
+							L.tgt = c
+				else:
+					var d2: Vector3 = L.tgt - L.pos
+					if d2.length() < 0.05:
+						L.wait = randf_range(0.8, 3.0)
+					else:
+						L.pos += d2.normalized() * min(d2.length(), 0.9 * delta)
+						spr.frame = 1 + int(L.t * 8.0) % 2 * 2
+						var sr = d2.dot(cam.global_transform.basis.x)
+						spr.flip_h = sr > 0
+				spr.position = L.pos
+				spr.modulate = sprite_light
+			"bfly":
+				var sdd: float = L.seed
+				var p = L.home + Vector3(sin(L.t * 0.37 + sdd) * 2.2 + sin(L.t * 1.3) * 0.4, 0.7 + sin(L.t * 2.1 + sdd) * 0.25, cos(L.t * 0.29 + sdd) * 2.2)
+				spr.position = p
+				spr.frame = int(L.t * 9.0 + sdd) % 2
+
+
+# ================================================================== Pixelart-Renderer
+## Die 3D-Welt wird in niedriger Auflösung gerendert (1 Bildpunkt = 1 Sprite-Pixel) und mit
+## ganzzahligem Faktor ohne Glättung hochskaliert. Die Kamera rastet auf das Pixelraster ein,
+## der Rest wird über eine Verschiebung des Bildes ausgeglichen (kein Flimmern beim Scrollen).
+const UPP := 0.028  # Welteinheiten pro Bildpunkt (= Pixelgröße der Figuren)
+var pix_k := 3
+var lr_vp: SubViewport
+var lr_cam: Camera3D
+var lr_rect: TextureRect
+var zoom_acc := 0.0
+
+
+func _setup_pixel_render() -> void:
+	var layer = CanvasLayer.new()
+	layer.layer = -5
+	add_child(layer)
+	lr_vp = SubViewport.new()
+	lr_vp.world_3d = get_viewport().find_world_3d()
+	lr_vp.msaa_3d = Viewport.MSAA_DISABLED
+	lr_vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	layer.add_child(lr_vp)
+	lr_cam = Camera3D.new()
+	lr_cam.projection = Camera3D.PROJECTION_ORTHOGONAL
+	lr_cam.near = 0.5
+	lr_cam.far = 160.0
+	lr_vp.add_child(lr_cam)
+	lr_cam.current = true
+	lr_rect = TextureRect.new()
+	lr_rect.texture = lr_vp.get_texture()
+	lr_rect.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	lr_rect.stretch_mode = TextureRect.STRETCH_SCALE
+	lr_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	layer.add_child(lr_rect)
+	cam.current = false
+	get_viewport().size_changed.connect(_resize_pixel_render)
+	var wh = float(get_window().size.y)
+	pix_k = clampi(int(round(wh / 450.0)), 1, 8)
+	_resize_pixel_render()
+
+
+func _win() -> Vector2:
+	return Vector2(get_window().size)
+
+
+func _resize_pixel_render() -> void:
+	var w = _win()
+	pix_k = clampi(pix_k, _k_min(), _k_max())
+	lr_vp.size = Vector2i(int(ceil(w.x / pix_k)) + 2, int(ceil(w.y / pix_k)) + 2)
+	cam.size = (w.y / pix_k) * UPP
+	lr_cam.size = lr_vp.size.y * UPP
+
+
+func _k_min() -> int:
+	return max(1, int(ceil(_win().y / 640.0)))
+
+
+func _k_max() -> int:
+	return max(_k_min(), int(floor(_win().y / 200.0)))
+
+
+func _sync_pixel_cam() -> void:
+	var b = cam.global_transform.basis
+	var p = cam.global_position
+	var pr = p.dot(b.x)
+	var pu = p.dot(b.y)
+	var dr = round(pr / UPP) * UPP - pr
+	var du = round(pu / UPP) * UPP - pu
+	lr_cam.global_transform = Transform3D(b, p + b.x * dr + b.y * du)
+	# Bild in Fensterpixeln verschieben, dann in Canvas-Einheiten umrechnen
+	var w = _win()
+	var vis = get_viewport().get_visible_rect().size
+	var sc = vis / w
+	var off = Vector2(-pix_k, -pix_k) + Vector2(dr, -du) / UPP * pix_k
+	lr_rect.position = off * sc
+	lr_rect.size = Vector2(lr_vp.size) * pix_k * sc
+
+
 # ================================================================== Kamera & Eingabe
 func _process(delta: float) -> void:
 	if world == null or world.player == null or map_root == null:
@@ -1026,11 +1302,13 @@ func _process(delta: float) -> void:
 	var pr = deg_to_rad(pitch)
 	cam.position = Vector3(sin(yr) * cos(pr), sin(pr), cos(yr) * cos(pr)) * dist + Vector3(0, 0.6, 0)
 	cam.look_at(rig.global_position + Vector3(0, 0.6, 0), Vector3.UP)
+	_sync_pixel_cam()
 	torch.position = tp + Vector3(0, 1.6, 0.3)
 	if ambient_fx:
 		ambient_fx.position = tp + Vector3(0, 1.2, 0)
 	_sync_entities()
 	_sync_fx()
+	_update_life(delta)
 	# Zielring
 	var t = world.player.target
 	target_ring.visible = t != null and is_instance_valid(t) and not t.dead
@@ -1056,12 +1334,22 @@ func rotate_cam(deg: float) -> void:
 
 
 func zoom_cam(f: float) -> void:
-	target_dist = clamp(target_dist * f, 7.0, 26.0)
+	## Zoom in ganzen Pixelstufen (bleibt pixelgenau)
+	zoom_acc += log(f)
+	if abs(zoom_acc) < 0.09:
+		return
+	var nk = pix_k + (1 if zoom_acc < 0 else -1)
+	zoom_acc = 0.0
+	if nk >= _k_min() and nk <= _k_max() and nk != pix_k:
+		pix_k = nk
+		_resize_pixel_render()
 
 
 func reset_cam() -> void:
 	target_yaw = 0.0
-	target_dist = 14.5
+	target_dist = 30.0
+	pix_k = clampi(int(round(_win().y / 450.0)), _k_min(), _k_max())
+	_resize_pixel_render()
 	pitch = 52.0
 
 

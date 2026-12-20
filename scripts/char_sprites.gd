@@ -99,6 +99,9 @@ func _render(key: String, job: String, hair: Color, weapon: String) -> void:
 	else:
 		layers.append([_layer_path(job, "_cloth"), Color(0.7, 0.6, 0.44)])
 	layers.append([_layer_path(job, "_hair"), hair])
+	var cos = "res://assets/chars_hd/costume_%s.png" % job
+	if ResourceLoader.exists(cos):
+		layers.append([cos, Color.WHITE])
 	var wtex: Texture2D = null
 	var wm: Dictionary = {}
 	if weapon != "" and ResourceLoader.exists("res://assets/weapons/%s.png" % weapon):

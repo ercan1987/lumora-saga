@@ -18,7 +18,12 @@ mit eigenen Namen, eigener Welt und eigener Pixelgrafik.
 - **Audio**: 7 orchestrale Originalstücke (GeneralUser-GS-Soundfont), dynamische Bossmusik, 5 Jingles, 104 synthetisierte Soundeffekte,
   Umgebungsgeräusche je Gebiet, Höhlenhall, Lautstärkeregler
 
-## Grafik (2.5D)
+## Grafik (2.5D-Pixelart)
+
+- Pixelart-Renderer: Die 3D-Welt wird in niedriger Auflösung gerendert (1 Bildpunkt = 1 Sprite-Pixel), ganzzahlig ohne Glättung hochskaliert und die Kamera rastet aufs Pixelraster ein. Zoom in ganzen Pixelstufen.
+- Pixelart-Texturen `tools/gen_pixtex.py`, Toon-Licht mit warmer Sonne und violetten Schatten, Pixel-Wasser mit Uferschaum
+- Dorfleben: Bewohner, Hühner, Schmetterlinge, Schornsteinrauch (`tools/gen_critters.py`)
+- Berufs-Kostüme als eigene Ebene (`tools/gen_costumes.py`): Hüte, Helme, Kapuzen, Roben, Umhänge, Rüstung, Schürzen, Köcher
 
 - 3D-Umgebung mit Pixel-Sprites (HD-2D-Stil): Gelände mit Texturen, Gras, Wasser, Licht, Schatten, Nebel, Tilt-Shift
 - Kamera: rechte/mittlere Maustaste ziehen = drehen und neigen, Mausrad = Zoom, Tasten `,` `.` drehen, `Bild↑/↓` neigen, `Pos1` zurücksetzen; Handy: zwei Finger zum Zoomen, Knöpfe unter der Minikarte

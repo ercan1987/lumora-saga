@@ -34,14 +34,22 @@ func _process(d: float) -> void:
 				w.player.position = Actor.tile_center(Vector2i(23, 22))
 				var v = w.view3d
 				v.overlay.visible = false
-				v.pitch = 30.0
-				v.target_yaw = 24.0
-				v.yaw = 24.0
-				v.target_dist = 21.0
-				v.dist = 21.0
+				v.pitch = 40.0
+				v.target_yaw = 20.0
+				v.yaw = 20.0
+				var k = 2
+				for a in OS.get_cmdline_user_args():
+					if a.begins_with("--k="):
+						k = int(a.substr(4))
+				v.pix_k = k
+				v._resize_pixel_render()
 				step = 2
 				t = 0
 		2:
 			if t > 2.5:
-				get_viewport().get_texture().get_image().save_png("res://assets/ui/title_bg.png")
+				var out = "res://assets/ui/title_bg.png"
+				for a in OS.get_cmdline_user_args():
+					if a.begins_with("--out="):
+						out = a.substr(6)
+				get_viewport().get_texture().get_image().save_png(out)
 				get_tree().quit()

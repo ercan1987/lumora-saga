@@ -11,7 +11,10 @@ const PROPS := {
 	"crystal": [1, 1], "deadtree": [1, 1], "bones": [0, 0], "house_red": [3, 2], "house_blue": [3, 2],
 	"house_green": [3, 2], "fountain": [2, 1], "stall": [2, 1], "lamp": [1, 1], "fence": [1, 1],
 	"stalagmite": [1, 1], "tent": [2, 1], "altar": [1, 1], "flowerbed": [0, 0], "bench": [0, 0],
-	"crates": [1, 1],
+	"crates": [1, 1], "inn": [4, 3], "cottage": [2, 2], "chapel": [3, 3], "barn": [3, 2], "tree_big": [2, 2],
+	"well": [1, 1], "cart": [1, 1], "haystack": [1, 1], "crops": [0, 0], "logs": [1, 1], "reeds": [0, 0],
+	"lily": [0, 0], "rock_small": [0, 0], "mushroom": [0, 0], "signpost": [0, 0], "tall_grass": [0, 0],
+	"hedge": [1, 1], "barrel": [1, 1],
 }
 
 var id: String
@@ -242,12 +245,45 @@ func _field(forest: bool) -> void:
 		for x in [0, w - 1]:
 			place_prop(edge_tree, x, y)
 	ponds(2 if forest else 3, T.WATER)
+	# zweite, lockere Baumreihe am Rand für einen dichten Waldsaum
+	for x in range(1, w - 1):
+		for y in [1, h - 2]:
+			if rng.randf() < 0.45:
+				place_prop(edge_tree if rng.randf() < 0.7 else "bush", x, y)
+	for y in range(1, h - 1):
+		for x in [1, w - 2]:
+			if rng.randf() < 0.45:
+				place_prop(edge_tree if rng.randf() < 0.7 else "bush", x, y)
+	_water_decor()
 	if forest:
 		clusters(["pine", "tree", "pine", "bush"], 22, 9, 2.5)
-		scatter(["bush", "rock", "tree_autumn"], 40)
+		scatter(["tree_big"], 6, 4)
+		scatter(["bush", "rock", "tree_autumn", "logs"], 46)
+		scatter(["mushroom", "mushroom", "tall_grass", "rock_small", "flowerbed"], 120, 2)
 	else:
-		clusters(["tree", "tree", "bush"], 10, 6, 2.0)
-		scatter(["bush", "rock", "tree", "fence"], 45)
+		clusters(["tree", "tree", "bush", "tree_autumn"], 12, 6, 2.0)
+		scatter(["tree_big"], 4, 4)
+		scatter(["bush", "rock", "tree", "fence", "logs", "hedge"], 50)
+		scatter(["tall_grass", "tall_grass", "flowerbed", "flowerbed", "rock_small", "mushroom"], 150, 2)
+
+
+func _water_decor() -> void:
+	## Schilf und Steine am Ufer, Seerosen auf dem Wasser
+	for y in range(1, h - 1):
+		for x in range(1, w - 1):
+			var t = get_t(x, y)
+			if t == T.WATER:
+				if rng.randf() < 0.07:
+					props.append({"name": "lily", "tx": x, "ty": y})
+				continue
+			if is_solid(x, y):
+				continue
+			var shore = false
+			for o in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+				if get_t(x + o.x, y + o.y) == T.WATER:
+					shore = true
+			if shore and rng.randf() < 0.35:
+				props.append({"name": "reeds" if rng.randf() < 0.7 else "rock_small", "tx": x, "ty": y})
 
 
 func _desert() -> void:
@@ -265,6 +301,7 @@ func _desert() -> void:
 		var o = inward(ex.side)
 		set_t(p.x - o.x, p.y - o.y, T.SAND0)
 	scatter(["cactus", "rock", "deadtree", "bones", "cactus"], 70)
+	scatter(["rock_small", "rock_small", "bones"], 60, 2)
 	clusters(["rock", "rock", "deadtree"], 6, 6, 1.6)
 	ponds(1, T.WATER)
 	place_prop("tent", w / 2 + 3, h / 2 - 3)
@@ -356,60 +393,127 @@ func _keep_main_region(start: Vector2i, wall: int) -> void:
 
 
 func _town() -> void:
-	_ground_noise([T.GRASS0, T.GRASS1, T.FLOWERS], 0.15)
+	## Dorf Lumora: Marktplatz mit Brunnen, Kapelle im Norden, Wirtshaus, Wohnhäuser mit
+	## Gärten, Scheune mit Feldern, Teich mit Schilf und viele kleine Details.
+	_ground_noise([T.GRASS0, T.GRASS1, T.FLOWERS], 0.12)
 	border(T.TOWNWALL, 1)
 	var cx = w / 2
 	var cy = h / 2 + 2
-	rect(cx - 8, cy - 6, cx + 8, cy + 5, T.COBBLE)
-	# Straßen zu den Ausgängen
+	# Marktplatz mit abgerundeten Ecken
+	for y in range(cy - 5, cy + 5):
+		for x in range(cx - 7, cx + 8):
+			var dx = min(x - (cx - 7), cx + 7 - x)
+			var dy = min(y - (cy - 5), cy + 4 - y)
+			if dx + dy >= 1:
+				set_t(x, y, T.COBBLE)
 	for ex in DB.MAPS[id].exits:
 		var p = exit_pos(ex.side)
 		portals.append({"tx": p.x, "ty": p.y, "to": ex.to, "side": ex.side})
 		if ex.side == "e":
-			rect(cx, p.y - 1, w - 2, p.y + 1, T.COBBLE)
-			set_t(w - 1, p.y, T.COBBLE)
-			set_t(w - 1, p.y - 1, T.COBBLE)
-			set_t(w - 1, p.y + 1, T.COBBLE)
+			rect(cx + 7, p.y - 1, w - 1, p.y + 1, T.COBBLE)
 		elif ex.side == "s":
-			rect(p.x - 1, cy, p.x + 1, h - 2, T.COBBLE)
-			set_t(p.x, h - 1, T.COBBLE)
-			set_t(p.x - 1, h - 1, T.COBBLE)
-			set_t(p.x + 1, h - 1, T.COBBLE)
-	rect(cx - 1, 2, cx + 1, cy - 6, T.COBBLE)
-	# Gebäude rund um den Platz
-	place_prop("house_red", cx - 14, cy - 9, true)
-	place_prop("house_blue", cx - 5, cy - 9 - 2, true)
-	place_prop("house_green", cx + 4, cy - 9 - 2, true)
-	place_prop("house_red", cx + 12, cy - 9, true)
-	place_prop("house_blue", cx - 15, cy + 6, true)
-	place_prop("house_green", cx + 12, cy + 7, true)
+			rect(p.x - 1, cy + 4, p.x + 1, h - 1, T.COBBLE)
+	# Weg zur Kapelle
+	rect(cx - 1, 8, cx + 1, cy - 5, T.COBBLE)
+	# Teich im Westen
+	for y in range(cy - 4, cy + 5):
+		for x in range(2, 13):
+			var e = pow((x - 7.0) / 4.6, 2) + pow((y - (cy + 0.5)) / 3.4, 2)
+			if e < 1.0:
+				set_t(x, y, T.WATER)
+			elif e < 1.5 and get_t(x, y) != T.WATER:
+				set_t(x, y, T.DIRT if rng.randf() < 0.35 else T.GRASS1)
+	# Gebäude (Türen zeigen nach Süden) + Erdwege zu den Türen
+	var houses = [
+		["chapel", cx - 1, 7], ["inn", 8, 13], ["house_blue", 14, 11], ["house_green", 27, 11],
+		["cottage", 33, 10], ["house_red", 38, 13], ["house_red", 6, 31], ["cottage", 13, 32],
+		["barn", 29, 31], ["house_green", 36, 31],
+	]
+	for hs in houses:
+		place_prop(hs[0], hs[1], hs[2], true)
+		var fw: int = PROPS[hs[0]][0]
+		var door = Vector2i(hs[1] + fw / 2, hs[2] + 1)
+		_dirt_path(door, Vector2i(door.x, cy - 5 if door.y < cy else cy + 4))
+	_dirt_path(Vector2i(13, cy - 1), Vector2i(cx - 7, cy - 1))
+	# Brunnen, Marktstände, Bänke, Laternen
 	place_prop("fountain", cx - 1, cy, true)
-	place_prop("stall", cx - 7, cy - 3, true)
-	place_prop("stall", cx + 5, cy - 3, true)
-	for p in [Vector2i(cx - 8, cy - 7), Vector2i(cx + 8, cy - 7), Vector2i(cx - 8, cy + 6), Vector2i(cx + 8, cy + 6)]:
-		place_prop("lamp", p.x, p.y, true)
-	for i in 14:
-		var x = rng.randi_range(3, w - 4)
-		var y = rng.randi_range(3, h - 4)
-		if get_t(x, y) != T.COBBLE:
-			place_prop(["tree", "tree_autumn", "bush"][i % 3], x, y)
-	scatter(["tree", "tree_autumn", "pine", "bush", "bush"], 20, 3)
-	scatter(["flowerbed"], 22, 3)
+	place_prop("stall", cx - 6, cy - 3, true)
+	place_prop("stall", cx + 4, cy - 3, true)
+	place_prop("well", cx + 5, cy + 2, true)
 	place_prop("bench", cx - 4, cy, true)
 	place_prop("bench", cx + 3, cy, true)
-	place_prop("crates", cx - 9, cy - 4, true)
-	place_prop("crates", cx + 8, cy + 2, true)
-	for x in range(cx - 18, cx - 10):
-		place_prop("fence", x, cy + 12)
+	place_prop("crates", cx - 7, cy - 4, true)
+	place_prop("barrel", cx + 6, cy - 4, true)
+	place_prop("signpost", cx + 9, cy - 4, true)
+	for p in [Vector2i(cx - 7, cy - 5), Vector2i(cx + 7, cy - 5), Vector2i(cx - 7, cy + 4), Vector2i(cx + 7, cy + 4),
+			Vector2i(cx + 13, cy - 4), Vector2i(cx + 19, cy - 4), Vector2i(cx + 2, cy + 9), Vector2i(cx - 2, 11)]:
+		place_prop("lamp", p.x, p.y, true)
+	# Scheune: Felder, Heu, Karren
+	for y in range(34, 37):
+		for x in range(27, 38):
+			if not is_solid(x, y):
+				set_t(x, y, T.DIRT)
+				if (y - 34) % 2 == 0 and x % 2 == 0:
+					place_prop("crops", x, y, true)
+	for x in range(26, 39):
+		if x < 29 or x > 33:
+			place_prop("fence", x, 33)
+	place_prop("haystack", 33, 30, true)
+	place_prop("haystack", 34, 31, true)
+	place_prop("cart", 27, 29, true)
+	place_prop("logs", 41, 28, true)
+	# Garten beim Häuschen
+	for y in range(34, 37):
+		for x in range(11, 17):
+			set_t(x, y, T.DIRT)
+			if x % 2 == 1:
+				place_prop("crops", x, y, true)
+	# Teich-Details
+	for k in 16:
+		var a = k * TAU / 16
+		var px = int(round(7 + cos(a) * 5.6))
+		var py = int(round(cy + 0.5 + sin(a) * 4.2))
+		if inb(px, py) and not is_solid(px, py):
+			place_prop("reeds" if k % 3 != 0 else "rock_small", px, py, true)
+	for k in 5:
+		var lx = rng.randi_range(4, 10)
+		var ly = rng.randi_range(cy - 2, cy + 3)
+		if get_t(lx, ly) == T.WATER:
+			props.append({"name": "lily", "tx": lx, "ty": ly})
+	# Hecken an der Mauer, große Bäume, Bäume, Büsche, Blumen
+	place_prop("tree_big", 3, 9, true)
+	place_prop("tree_big", 41, 24, true)
+	place_prop("tree_big", 19, 30, true)
+	for x in range(3, w - 3, 2):
+		if rng.randf() < 0.55:
+			place_prop(["tree", "pine", "tree", "tree_autumn"][rng.randi() % 4], x, 2)
+	for y in range(4, h - 3, 3):
+		place_prop(["tree", "pine", "bush"][rng.randi() % 3], 1 + 1, y)
+		place_prop(["tree", "pine", "bush"][rng.randi() % 3], w - 3, y)
+	scatter(["tree", "tree_autumn", "bush", "bush", "hedge"], 14, 3)
+	scatter(["flowerbed", "flowerbed", "tall_grass", "rock_small", "mushroom"], 46, 2)
 	# NPCs
 	npcs = [
-		{"id": "elva", "tx": cx - 2, "ty": cy - 5},
-		{"id": "mira", "tx": cx - 6, "ty": cy - 1},
-		{"id": "borin", "tx": cx + 6, "ty": cy - 1},
-		{"id": "lia", "tx": cx + 3, "ty": cy + 3},
-		{"id": "sana", "tx": cx - 4, "ty": cy + 3},
+		{"id": "elva", "tx": cx - 2, "ty": cy - 6},
+		{"id": "mira", "tx": cx - 5, "ty": cy - 1},
+		{"id": "borin", "tx": cx + 5, "ty": cy - 1},
+		{"id": "lia", "tx": cx + 3, "ty": cy + 2},
+		{"id": "sana", "tx": cx - 4, "ty": cy + 2},
 		{"id": "tomas", "tx": w - 6, "ty": h / 2 - 2},
 	]
+
+
+func _dirt_path(a: Vector2i, b: Vector2i) -> void:
+	var x = a.x
+	var y = a.y
+	while y != b.y:
+		if get_t(x, y) in [T.GRASS0, T.GRASS1, T.FLOWERS]:
+			set_t(x, y, T.DIRT)
+		y += 1 if b.y > y else -1
+	while x != b.x:
+		if get_t(x, y) in [T.GRASS0, T.GRASS1, T.FLOWERS]:
+			set_t(x, y, T.DIRT)
+		x += 1 if b.x > x else -1
 
 
 # ---------------------------------------------------------------- Hilfen
