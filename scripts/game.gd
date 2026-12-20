@@ -46,7 +46,7 @@ func new_character(pname: String, hair: int, stats: Dictionary) -> void:
 		"hp": 1, "sp": 1, "gold": 300, "inv": [], "equip": {},
 		"hotbar": [null, null, null, null, null, null, null, null, null],
 		"map": "stadt", "x": 23, "y": 24, "save_map": "stadt", "save_x": 23, "save_y": 24,
-		"seen_maps": ["stadt"], "kills": 0, "mvp": 0, "tut": 0, "storage": [], "pet": {}, "cart": [], "has_cart": false,
+		"seen_maps": ["stadt"], "kills": 0, "mvp": 0, "tut": 0, "storage": [], "pet": {}, "cart": [], "has_cart": false, "riding": false,
 		"net_id": "", "net_secret": "", "party_id": "", "guild_id": "", "guild_name": "", "saved_at": 0,
 	}
 	for s in DB.EQUIP_SLOTS:
@@ -132,7 +132,19 @@ func calc() -> void:
 	var pet: Dictionary = P.get("pet", {})
 	if not pet.is_empty() and int(pet.get("int", 0)) >= 750 and DB.PETS.has(str(pet.get("mob", ""))):
 		_add_fx(bonus, DB.PETS[pet.mob].bonus)
-	# Passive Skills
+	# Passive Skills (datengetrieben: "passive": {wert: [basis, pro_lv], "weapon": [...]})
+	var wt0 := weapon_type()
+	for sk in P.skills:
+		var sdef: Dictionary = DB.SKILLS.get(sk, {})
+		if not sdef.has("passive"):
+			continue
+		var pv: Dictionary = sdef.passive
+		if pv.has("weapon") and not pv.weapon.has(wt0):
+			continue
+		var slv := int(P.skills[sk])
+		for k in pv:
+			if k != "weapon":
+				bonus[k] = bonus.get(k, 0) + DB.skill_val(pv[k], slv)
 	bonus["dex"] = bonus.get("dex", 0) + skill_lv("ar_owl")
 	# Buffs
 	var t = now()
@@ -166,6 +178,8 @@ func calc() -> void:
 		var wi = DB.item(w.id)
 		watk = int(wi.atk) + int(w.get("ref", 0)) * 3
 		welem = int(wi.get("element", 0))
+	if int(bonus.get("welem", 0)) > 0:
+		welem = int(bonus.welem)
 	D["watk"] = watk + int(bonus.get("watk", 0))
 	D["welem"] = welem
 	# Status-ATK
@@ -185,8 +199,9 @@ func calc() -> void:
 	else:
 		D["satk"] = s.str + int(pow(s.str / 10, 2)) + s.dex / 5 + s.luk / 5
 	D["atk"] = D.satk + D.watk + mastery + int(bonus.get("atk", 0))
-	D["matk_min"] = s.int + int(pow(s.int / 7, 2)) + eq.matk
-	D["matk_max"] = s.int + int(pow(s.int / 5, 2)) + eq.matk
+	var mpct: float = 1.0 + bonus.get("matk_pct", 0) / 100.0
+	D["matk_min"] = int((s.int + int(pow(s.int / 7, 2)) + eq.matk + int(bonus.get("matk", 0))) * mpct)
+	D["matk_max"] = int((s.int + int(pow(s.int / 5, 2)) + eq.matk + int(bonus.get("matk", 0))) * mpct)
 	D["def"] = eq.def + int(bonus.get("def", 0))
 	D["vdef"] = s.vit / 2 + max(0, s.vit - 10) / 4
 	D["mdef"] = eq.mdef + int(bonus.get("mdef", 0))
@@ -206,6 +221,10 @@ func calc() -> void:
 	if wt in ["axe", "mace"] and buffs.has("bs_adrenaline"):
 		pass
 	D["aspd"] = clamp(200.0 - red * (1.0 - speedmod), 100.0, 190.0)
+	if riding():
+		# Auf dem Peco greift man langsamer an – "Reitkunst" gleicht das aus
+		var pen: float = 0.5 * (1.0 - 0.2 * skill_lv("kn_cavalier"))
+		D["aspd"] = clamp(200.0 - (200.0 - D.aspd) * (1.0 + pen), 100.0, 190.0)
 	D["adelay"] = (200.0 - D.aspd) * 20.0 / 1000.0
 	# Reichweite
 	var rng = 1
@@ -215,10 +234,14 @@ func calc() -> void:
 		rng = 2
 	D["range"] = rng
 	D["move"] = 150.0 * (1.0 + bonus.get("move", 0) / 100.0)
+	if riding():
+		D["move"] *= 1.25
 	# Handwagen bremst wie in RO – mit "Handwagen" Lv 10 läuft man wieder normal
 	if bool(P.get("has_cart", false)):
 		D["move"] *= 0.5 + 0.05 * skill_lv("mc_pushcart")
-	D["maxweight"] = 2000 + s.str * 30 + 200 * skill_lv("mc_enlarge") + weight_bonus
+	D["maxweight"] = 2000 + s.str * 30 + 200 * skill_lv("mc_enlarge") + weight_bonus + (1000 if riding() else 0)
+	D["hpregen"] = int(bonus.get("hpregen", 0))
+	D["spregen"] = int(bonus.get("spregen", 0))
 	D["weight"] = calc_weight()
 	D["dmg_pct"] = bonus.get("dmg", 0)
 	D["lifesteal"] = bonus.get("lifesteal", 0)
@@ -230,6 +253,10 @@ func calc() -> void:
 	P.hp = min(int(P.hp), D.maxhp)
 	P.sp = min(int(P.sp), D.maxsp)
 	changed.emit()
+
+
+func riding() -> bool:
+	return bool(P.get("riding", false)) and skill_lv("kn_riding") > 0
 
 
 func buffs_name(id: String) -> String:

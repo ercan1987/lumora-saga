@@ -296,13 +296,13 @@ func _regen(delta: float) -> void:
 	if regen_hp_t >= 6.0:
 		regen_hp_t = 0.0
 		if not over and int(Game.P.hp) < int(Game.D.maxhp):
-			var v: int = max(1, Game.D.maxhp / 200 + Game.D.s.vit / 5)
+			var v: int = max(1, Game.D.maxhp / 200 + Game.D.s.vit / 5) + int(Game.D.get("hpregen", 0))
 			Game.P.hp = min(Game.D.maxhp, int(Game.P.hp) + v)
 			Game.changed.emit()
 	if regen_sp_t >= 8.0:
 		regen_sp_t = 0.0
 		if not over and int(Game.P.sp) < int(Game.D.maxsp):
-			var v: int = 1 + Game.D.maxsp / 100 + Game.D.s.int / 6 + 3 * Game.skill_lv("mg_spregen")
+			var v: int = 1 + Game.D.maxsp / 100 + Game.D.s.int / 6 + 3 * Game.skill_lv("mg_spregen") + int(Game.D.get("spregen", 0))
 			Game.P.sp = min(Game.D.maxsp, int(Game.P.sp) + v)
 			Game.changed.emit()
 	if regen_skill_t >= 10.0:

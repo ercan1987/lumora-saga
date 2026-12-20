@@ -565,6 +565,9 @@ func use_skill(id: String) -> void:
 	if not _skill_ok(id, lv):
 		return
 	player.stand_up()
+	if s.get("self_center", false) or id == "bs_greed":
+		_queue_skill(id, lv, null, player.position)
+		return
 	match s.type:
 		"buff", "aoe_self":
 			_queue_skill(id, lv, null, player.position)
@@ -598,7 +601,7 @@ func skill_range(id: String, lv: int) -> int:
 
 func _queue_skill(id: String, lv: int, tgt, pos: Vector2) -> void:
 	var s: Dictionary = DB.SKILLS[id]
-	if s.type in ["buff", "aoe_self"] or (s.type == "heal" and tgt == null):
+	if s.type in ["buff", "aoe_self"] or (s.type == "heal" and tgt == null) or s.get("self_center", false) or (s.type == "special" and id == "bs_greed"):
 		player.stop()
 		player.target = null
 		begin_cast(id, lv, null, player.position)
@@ -617,6 +620,10 @@ func _skill_ok(id: String, lv: int) -> bool:
 		Game.msg.emit("Nicht genug SP.", Color(0.6, 0.7, 1))
 		Audio.ui("ui_error", -4.0)
 		float_text(Vector3(player.position.x, player.position.y, -(-60)), "SP!", Color(0.6, 0.7, 1), 0.8)
+		return false
+	if id == "kn_brandish" and not Game.riding():
+		Game.msg.emit("%s geht nur auf dem Peco." % s.name, Color(1, 0.6, 0.5))
+		Audio.ui("ui_error", -4.0)
 		return false
 	if s.has("need") and not s.need.has(Game.D.wtype):
 		Game.msg.emit("%s benötigt: %s" % [s.name, DB.WEAPON_NAMES[s.need[0]]], Color(1, 0.6, 0.5))
@@ -680,6 +687,8 @@ func finish_cast(c: Dictionary) -> void:
 		"special":
 			if id == "th_steal":
 				_steal(lv, tgt)
+			elif id == "bs_greed":
+				_greed()
 	if tgt != null and is_instance_valid(tgt) and not tgt.dead and s.type != "heal":
 		player.target = tgt  # danach weiter automatisch angreifen
 	Game.changed.emit()
@@ -788,9 +797,15 @@ func _skill_magic_single(id: String, lv: int, m) -> void:
 	var total = 0
 	for i in hits:
 		var dmg = magic_damage(m, mod, elem)
+		if s.get("falcon", false):
+			dmg = falcon_damage(m)
 		if s.has("undead_bonus") and m.d.el == 9:
 			dmg = int(dmg * (1.0 + s.undead_bonus * lv / 100.0))
+		if s.has("evil_bonus") and m.d.race in ["untot", "daemon"]:
+			dmg = int(dmg * (1.0 + s.evil_bonus / 100.0))
 		total += dmg
+	if s.get("falcon", false):
+		falcon_strike(m)
 	var col: Color = DB.ELEMENT_COLORS[elem]
 	var n: int = min(hits, 6)
 	for i in n:
@@ -870,7 +885,7 @@ func _skill_magic_area(id: String, lv: int, center: Vector2) -> void:
 			var total = 0
 			if s.get("trap", false):
 				var base: float = (Game.D.s.dex * (3 + lv) / 2.0) * (1.0 + Game.D.s.int / 35.0) * 2.0
-				total = int(base * DB.ELEMENT_TABLE[elem][m.d.el] / 100.0)
+				total = int(base * DB.ELEMENT_TABLE[elem][m.d.el] / 100.0 * float(s.get("trap_mult", 1.0)))
 			else:
 				for i in hits:
 					total += magic_damage(m, mod, elem)
@@ -1073,8 +1088,9 @@ func player_auto_attack(m) -> void:
 	apply_mob_damage(m, dmg, r.crit, false, dbl)
 	# Falke
 	if bow and Game.skill_lv("hu_falcon") > 0 and not m.dead and randf() * 100.0 < 1 + Game.D.s.luk / 3.0:
-		var fd = int((Game.D.s.dex + Game.D.s.int / 2 + 50) * Game.skill_lv("hu_falcon") * 0.8)
+		var fd = int((Game.D.s.dex + Game.D.s.int / 2 + 50) * Game.skill_lv("hu_falcon") * 0.8) + 6 * Game.skill_lv("hu_steelcrow")
 		var mm = m
+		falcon_strike(m)
 		get_tree().create_timer(0.25).timeout.connect(func():
 			if is_instance_valid(mm) and not mm.dead:
 				float_text(Vector3(mm.position.x, mm.position.y, -(-mm.size_px.y - 22)), "Falke!", Color(0.6, 1, 1), 0.8)
@@ -1504,3 +1520,30 @@ func _pet_tick(delta: float) -> void:
 			pet = null
 			Game.calc()
 	Game.changed.emit()
+
+
+# ---------------------------------------------------------------- Falke, Gier
+func falcon_damage(m) -> int:
+	## Falkenschlag wie Blitz Beat: Schaden nach DEX/INT, ignoriert FLEE und DEF.
+	var base: int = 80 + Game.D.s.dex / 10 * 2 + Game.D.s.int / 2 * 2 + 6 * Game.skill_lv("hu_steelcrow")
+	return int(base * randf_range(0.9, 1.1) * DB.ELEMENT_TABLE[0][m.d.el] / 100.0)
+
+
+signal falcon_dive(target_pos: Vector2)
+
+
+func falcon_strike(m) -> void:
+	falcon_dive.emit(m.position)
+	snd("hit_wind", m.position, -2.0)
+
+
+func _greed() -> void:
+	var n := 0
+	for it in items.duplicate():
+		if is_instance_valid(it) and it.position.distance_to(player.position) <= T * 2.5:
+			var before := items.size()
+			pickup(it)
+			if items.size() < before:
+				n += 1
+	if n == 0:
+		Game.msg.emit("Hier liegt nichts.", Color(0.8, 0.8, 0.85))
