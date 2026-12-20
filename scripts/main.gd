@@ -49,7 +49,7 @@ func _start() -> void:
 		Game.msg.emit("Willkommen in Lumora, %s!" % Game.P.name, Color(1, 0.9, 0.5))
 		Game.msg.emit("Tippe zum Laufen und auf Monster zum Angreifen. Sprich mit den NPCs auf dem Platz.", Color(0.85, 0.9, 1))
 		Game.msg.emit("Die Lumora-Wiesen liegen östlich (Portal rechts).", Color(0.85, 0.9, 1))
-		ui.dialog("Willkommen!", "Du bist ein Novize in der Stadt Lumora.\n\n• Tippen/Klicken: laufen, angreifen, sprechen, aufheben\n• Status (C), Items (I), Ausrüstung (E), Skills (K), Sozial (G)\n• 1–9: Hotbar · X: Sitzen · Enter: Chat\n\nZiel: Job-Level 10 und Grundausbildung Lv 9 erreichen, dann bei Jobmeisterin Elva einen Beruf wählen.\nAndere Spieler siehst du automatisch, wenn sie auf derselben Karte sind.", [], func(_k): ui.close_dialog())
+		ui.dialog("Willkommen!", "Du bist ein Novize in der Stadt Lumora.\n\n• Tippen/Klicken: laufen, angreifen, sprechen, aufheben\n• Status (C), Items (I), Ausrüstung (E), Skills (K), Sozial (G)\n• 1–9: Hotbar · X: Sitzen · Enter: Chat · Alt+1–0: Emotes\n• Rechte Maustaste halten + ziehen: Kamera drehen · Mausrad: Zoom · Doppelklick rechts: Kamera zurücksetzen\n\nZiel: Job-Level 10 und Grundausbildung Lv 9 erreichen, dann bei Jobmeisterin Elva einen Beruf wählen.\nAndere Spieler siehst du automatisch, wenn sie auf derselben Karte sind.", [], func(_k): ui.close_dialog())
 
 
 func _register(name: String) -> void:

@@ -174,8 +174,8 @@ func _borin() -> void:
 
 # ---------------------------------------------------------------- Lia
 func _lia() -> void:
-	ui.dialog(_name("lia"), "Ich bin Lia vom Reisedienst. Ich kann deinen Speicherpunkt setzen oder dich an bekannte Orte bringen.",
-		["Hier speichern", "Teleport", "Tschüss"], func(i):
+	ui.dialog(_name("lia"), "Willkommen beim Lumora-Reisedienst – wie die Kafra-Damen im Königreich! Ich speichere deinen Punkt, verwahre deine Sachen im Lager und bringe dich an bekannte Orte.",
+		["Hier speichern", "Teleport", "Lager öffnen (40 Gold)", "Tschüss"], func(i):
 			if i == 0:
 					var t: Vector2i = world.player.tile()
 					Game.P.save_map = world.map_id
@@ -186,6 +186,14 @@ func _lia() -> void:
 					ui.dialog(_name("lia"), "Dein Speicherpunkt ist jetzt hier in Lumora.", [], func(_k): ui.close_dialog())
 			elif i == 1:
 				_teleport()
+			elif i == 2:
+				if int(Game.P.gold) < 40:
+					ui.dialog(_name("lia"), "Die Lagergebühr beträgt 40 Gold.", [], func(_k): ui.close_dialog())
+					return
+				Game.P.gold = int(Game.P.gold) - 40
+				Audio.ui("ui_open", -4.0)
+				ui.close_dialog()
+				ui.open_storage()
 			else:
 				ui.close_dialog())
 

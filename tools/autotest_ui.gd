@@ -44,11 +44,23 @@ func _process(d: float) -> void:
 			w.ui._open_inv()
 		4:
 			_shot("win1")
-			for k in w.ui.wins:
-				w.ui.wins[k].visible = false
+			Game.P.job = "knight"
+			Game.P.skpoints = 12
+			Game.P.skills["sw_bash"] = 6
+			Game.P.skills["sw_mastery"] = 4
+			Game.P.skills["nv_basic"] = 9
+			w.ui.skill_sel = "sw_flame"
 			w.ui._open_skills()
-			w.ui._open_cheats()
 		5:
 			_shot("win2")
+			Game.add_item("pot_red", 5)
+			Game.P.storage.append({"id": "pot_red", "n": 12})
+			w.ui.open_storage()
+		6:
+			_shot("store")
+			w.ui.skill_tab = "swordman"
+			w.ui._open_skills()
+		7:
+			_shot("win3")
 			get_tree().quit()
 	step += 1

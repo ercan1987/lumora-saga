@@ -132,7 +132,26 @@ func _locked() -> bool:
 	return Game.has_status("freeze") or Game.has_status("stun")
 
 
+const EMOTES := {"/!": "ex", "/?": "q", "/lv": "lv", "/ho": "ho", "/swt": "swt", "/an": "an", "/...": "dots",
+	"/zzz": "zzz", "/heh": "heh", "/thx": "thx", "/gg": "gg", "/$": "money"}
+const EMOTE_KEYS := ["/!", "/?", "/ho", "/lv", "/swt", "/heh", "/an", "/thx", "/...", "/gg"]
+var emote := ""
+var emote_t := 0.0
+
+
+func show_emote(text: String) -> bool:
+	## Ragnarok-Emotes: Befehl im Chat oder Alt+1..0 zeigt eine Blase über dem Kopf
+	var k = text.strip_edges().to_lower()
+	if EMOTES.has(k):
+		emote = EMOTES[k]
+		emote_t = 3.0
+		return true
+	return false
+
+
 func say(text: String) -> void:
+	if show_emote(text):
+		return
 	bubble_lbl.text = text
 	bubble.visible = true
 	bubble.reset_size()

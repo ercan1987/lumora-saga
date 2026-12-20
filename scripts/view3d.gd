@@ -1291,6 +1291,8 @@ func _setup_pixel_render() -> void:
 	lr_rect.texture = lr_vp.get_texture()
 	lr_rect.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	lr_rect.stretch_mode = TextureRect.STRETCH_SCALE
+	# Wichtig: sonst wird das Bild beim Herauszoomen auf seine Pixelgröße festgehalten (Versatz!)
+	lr_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	lr_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	layer.add_child(lr_rect)
 	cam.current = false
@@ -1475,10 +1477,19 @@ func _unhandled_input(ev: InputEvent) -> void:
 			zoom_cam(0.9)
 		elif ev.button_index == MOUSE_BUTTON_WHEEL_DOWN and ev.pressed:
 			zoom_cam(1.1)
-		elif ev.button_index == MOUSE_BUTTON_RIGHT or ev.button_index == MOUSE_BUTTON_MIDDLE:
+		elif ev.button_index == MOUSE_BUTTON_WHEEL_LEFT and ev.pressed:
+			rotate_cam(-8.0 * max(ev.factor, 1.0))
+		elif ev.button_index == MOUSE_BUTTON_WHEEL_RIGHT and ev.pressed:
+			rotate_cam(8.0 * max(ev.factor, 1.0))
+		elif ev.button_index == MOUSE_BUTTON_RIGHT or ev.button_index == MOUSE_BUTTON_MIDDLE or (ev.button_index == MOUSE_BUTTON_LEFT and ev.ctrl_pressed):
+			# Wie in Ragnarok: rechte Maustaste halten und ziehen dreht die Kamera,
+			# Doppelklick rechts setzt sie zurück. (Mac: Ctrl+Klick zählt als Rechtsklick)
+			get_viewport().set_input_as_handled()
 			if ev.pressed:
 				dragging = true
 				drag_moved = 0.0
+				if ev.double_click:
+					reset_cam()
 			else:
 				dragging = false
 				if drag_moved < 6.0 and ev.button_index == MOUSE_BUTTON_RIGHT:
@@ -1492,11 +1503,25 @@ func _unhandled_input(ev: InputEvent) -> void:
 			if gp == null:
 				return
 			world.click_at(gp, pk.mob, pk.npc, pk.item, pk.self)
+	elif ev is InputEventPanGesture:
+		# Trackpad: zwei Finger seitlich wischen dreht, hoch/runter zoomt
+		if abs(ev.delta.x) > abs(ev.delta.y):
+			rotate_cam(ev.delta.x * 6.0)
+		else:
+			zoom_cam(1.0 + ev.delta.y * 0.05)
+		get_viewport().set_input_as_handled()
+	elif ev is InputEventMagnifyGesture:
+		zoom_cam(1.0 / max(0.01, ev.factor))
+		get_viewport().set_input_as_handled()
 	elif ev is InputEventMouseMotion:
+		if dragging and not (ev.button_mask & (MOUSE_BUTTON_MASK_RIGHT | MOUSE_BUTTON_MASK_MIDDLE | MOUSE_BUTTON_MASK_LEFT)):
+			dragging = false
 		if dragging:
 			drag_moved += abs(ev.relative.x) + abs(ev.relative.y)
-			target_yaw -= ev.relative.x * 0.35
-			pitch = clamp(pitch - ev.relative.y * 0.2, 30.0, 75.0)
+			target_yaw -= ev.relative.x * 0.4
+			if ev.shift_pressed:
+				pitch = clamp(pitch - ev.relative.y * 0.25, 30.0, 75.0)
+			get_viewport().set_input_as_handled()
 		else:
 			var pk2 = pick(ev.position)
 			if pk2.mob != world.hovered:
@@ -1507,6 +1532,11 @@ func _unhandled_input(ev: InputEvent) -> void:
 					pk2.mob.hovered = true
 	elif ev is InputEventKey and ev.pressed and not ev.echo:
 		if get_viewport().gui_get_focus_owner() is LineEdit:
+			return
+		if ev.alt_pressed and ev.keycode >= KEY_0 and ev.keycode <= KEY_9:
+			var n = (ev.keycode - KEY_1) if ev.keycode != KEY_0 else 9
+			world.mp.say(Player.EMOTE_KEYS[n], "local")
+			get_viewport().set_input_as_handled()
 			return
 		match ev.keycode:
 			KEY_COMMA, KEY_PAGEUP: rotate_cam(-45)
@@ -1529,6 +1559,16 @@ func _text(f: Font, pos: Vector2, s: String, size: int, col: Color, outline: Col
 	var p = pos - Vector2(wdt / 2, 0)
 	overlay.draw_string_outline(f, p, s, HORIZONTAL_ALIGNMENT_LEFT, -1, size, 4, outline)
 	overlay.draw_string(f, p, s, HORIZONTAL_ALIGNMENT_LEFT, -1, size, col)
+
+
+var emote_tex = {}
+
+
+func _emote_tex(n: String) -> Texture2D:
+	if not emote_tex.has(n):
+		var p = "res://assets/emotes/%s.png" % n
+		emote_tex[n] = load(p) if ResourceLoader.exists(p) else null
+	return emote_tex[n]
 
 
 func _bubble(f: Font, pos: Vector2, s: String) -> void:
@@ -1611,6 +1651,13 @@ func _draw_overlay() -> void:
 		var head = _proj(c.position, 2.1)
 		if head and c.bubble.visible:
 			_bubble(f, head, c.bubble_lbl.text)
+		if head and c.emote_t > 0.0:
+			c.emote_t -= get_process_delta_time()
+			var et: Texture2D = _emote_tex(c.emote)
+			if et:
+				var bob = sin(Time.get_ticks_msec() / 150.0) * 2.0
+				var sz = Vector2(52, 48)
+				overlay.draw_texture_rect(et, Rect2(head + Vector2(-sz.x / 2 + 14, -sz.y - 6 + bob), sz), false)
 	# Zauberleiste
 	if not pl.casting.is_empty():
 		var hp2 = _proj(pl.position, 2.25)

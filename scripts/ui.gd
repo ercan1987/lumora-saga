@@ -564,6 +564,31 @@ class HotSlot extends Control:
 						ui.world.use_hotbar(i)
 			accept_event()
 
+	func _can_drop_data(_at: Vector2, data: Variant) -> bool:
+		return data is Dictionary and data.has("t") and data.has("id")
+
+	func _drop_data(_at: Vector2, data: Variant) -> void:
+		var hb: Array = Game.P.hotbar
+		for k in hb.size():
+			if hb[k] != null and hb[k].t == data.t and hb[k].id == data.id:
+				hb[k] = null
+		hb[i] = {"t": data.t, "id": data.id}
+		Audio.ui("ui_click", -6.0)
+		ui._redraw_hot()
+
+	func _get_drag_data(_at: Vector2) -> Variant:
+		var e = Game.P.hotbar[i]
+		if e == null:
+			return null
+		Game.P.hotbar[i] = null
+		queue_redraw()
+		var pv = TextureRect.new()
+		pv.texture = ui.skill_icon(e.id) if e.t == "skill" else ui._icon(e.id)
+		pv.custom_minimum_size = Vector2(32, 32)
+		pv.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		set_drag_preview(pv)
+		return e
+
 	func _draw() -> void:
 		var r = Rect2(Vector2.ZERO, size)
 		draw_style_box(ui._sb(Color(0.9, 0.93, 0.99, 0.92), Color(0.35, 0.45, 0.7), 5, 2), r)
@@ -583,6 +608,10 @@ class HotSlot extends Control:
 
 
 func draw_skill_badge(c: CanvasItem, id: String, r: Rect2) -> void:
+	var ic = skill_icon(id)
+	if ic:
+		c.draw_texture_rect(ic, Rect2(r.position + (r.size - Vector2(32, 32)) / 2, Vector2(32, 32)), false)
+		return
 	var s: Dictionary = DB.SKILLS[id]
 	var col = Color(0.55, 0.6, 0.75)
 	match s.type:
@@ -929,57 +958,63 @@ func _open_equip() -> void:
 
 
 # ---------------------------------------------------------------- Skills
-func _open_skills() -> void:
-	var w = _win("skills", "Skills", Vector2(250, 50))
-	w.clear()
-	w.body.add_child(_lbl("Skillpunkte: %d" % Game.P.skpoints, 14, Color(0.6, 0.3, 0.05)))
-	var sc = ScrollContainer.new()
-	sc.custom_minimum_size = Vector2(380, 250)
-	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	w.body.add_child(sc)
-	var v = VBoxContainer.new()
-	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	sc.add_child(v)
-	var cur_job = ""
+var skill_tab = ""
+
+
+func _skill_jobs() -> Array:
+	## Berufslinie des Spielers (Novize -> 1. Beruf -> 2. Beruf), wie die Reiter im RO-Skillfenster
+	var out: Array = []
 	for id in Game.skill_list():
-		var owner = _skill_owner(id)
-		if owner != cur_job:
-			cur_job = owner
-			v.add_child(_lbl("— %s —" % DB.JOBS[owner].name, 12, Color(0.35, 0.4, 0.7)))
-		var s: Dictionary = DB.SKILLS[id]
-		var lv = Game.skill_lv(id)
-		var row = HBoxContainer.new()
-		v.add_child(row)
-		var badge = Control.new()
-		badge.custom_minimum_size = Vector2(28, 26)
-		var sid: String = id
-		badge.draw.connect(func(): draw_skill_badge(badge, sid, Rect2(1, 1, 26, 24)))
-		row.add_child(badge)
-		var nb = _btn("%s  %d/%d" % [s.name, lv, s.max], func():
-			skill_sel = sid
-			_open_skills(), 210)
-		nb.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		if lv == 0:
-			nb.add_theme_color_override("font_color", Color(0.62, 0.65, 0.78))
-		if skill_sel == id:
-			nb.add_theme_stylebox_override("normal", _sb(Color(1, 0.92, 0.65), Color(0.85, 0.6, 0.2), 4, 1, 6))
-		row.add_child(nb)
-		var up = _btn("+", func():
-			Game.learn(sid)
-			Audio.ui("ui_learn", -4.0))
-		up.custom_minimum_size = Vector2(32, 28)
-		up.disabled = not Game.can_learn(id)
-		row.add_child(up)
+		var o = _skill_owner(id)
+		if not out.has(o):
+			out.append(o)
+	return out
+
+
+func _open_skills() -> void:
+	var w = _win("skills", "Skillbaum", Vector2(230, 40))
+	w.clear()
+	var jobs = _skill_jobs()
+	if skill_tab == "" or not jobs.has(skill_tab):
+		skill_tab = jobs[jobs.size() - 1]
+	var top = HBoxContainer.new()
+	top.add_theme_constant_override("separation", 4)
+	w.body.add_child(top)
+	for j in jobs:
+		var jj: String = j
+		var tb = _btn(DB.JOBS[j].name, func():
+			skill_tab = jj
+			_open_skills(), 0)
+		if j == skill_tab:
+			tb.add_theme_stylebox_override("normal", _sb(Color(1, 0.92, 0.65), Color(0.85, 0.6, 0.2), 4, 1, 6))
+		top.add_child(tb)
+	var sp = Control.new()
+	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top.add_child(sp)
+	top.add_child(_lbl("Skillpunkte: %d" % Game.P.skpoints, 14, Color(0.6, 0.3, 0.05)))
+	var tree = SkillTree.new()
+	tree.ui = self
+	tree.job = skill_tab
+	w.body.add_child(tree)
+	# Detailbereich unten
+	var sel = skill_sel if DB.SKILLS.has(skill_sel) and DB.JOBS[skill_tab].skills.has(skill_sel) else ""
+	var box = HBoxContainer.new()
+	box.add_theme_constant_override("separation", 8)
+	w.body.add_child(box)
+	if sel != "":
+		var s: Dictionary = DB.SKILLS[sel]
+		var lv = Game.skill_lv(sel)
+		var ic = TextureRect.new()
+		ic.texture = skill_icon(sel)
+		ic.custom_minimum_size = Vector2(32, 32)
+		ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		ic.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
+		ic.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+		ic.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		box.add_child(ic)
+		var t: String = "%s   Lv %d / %d\n%s" % [s.name, lv, s.max, s.desc]
 		if s.type != "passive":
-			var hb = _btn("Leiste", func(): assign_hotbar({"t": "skill", "id": sid}))
-			hb.disabled = lv == 0
-			row.add_child(hb)
-	if skill_sel != "" and DB.SKILLS.has(skill_sel):
-		var s: Dictionary = DB.SKILLS[skill_sel]
-		var lv = max(1, Game.skill_lv(skill_sel))
-		var t: String = s.desc
-		if s.type != "passive":
-			t += "\nSP: %d" % DB.skill_sp(skill_sel, lv)
+			t += "\nSP: %d" % DB.skill_sp(sel, max(1, lv))
 		if s.has("req"):
 			var rq: Array = []
 			for r in s.req:
@@ -987,10 +1022,291 @@ func _open_skills() -> void:
 			t += "\nVoraussetzung: " + ", ".join(rq)
 		var dl = _lbl(t, 12)
 		dl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		dl.custom_minimum_size.x = 370
-		w.body.add_child(dl)
+		dl.custom_minimum_size = Vector2(300, 64)
+		dl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		box.add_child(dl)
+		var bx = VBoxContainer.new()
+		box.add_child(bx)
+		var sid: String = sel
+		var up = _btn("Lv +", func():
+			Game.learn(sid)
+			Audio.ui("ui_learn", -4.0), 70)
+		up.disabled = not Game.can_learn(sel)
+		bx.add_child(up)
+		if s.type != "passive":
+			var hb = _btn("Auf Leiste", func(): assign_hotbar({"t": "skill", "id": sid}), 70)
+			hb.disabled = lv == 0
+			bx.add_child(hb)
+	else:
+		box.add_child(_lbl("Skill anklicken für Details. Ziehen auf die Leiste oder Doppelklick zum Belegen.", 11, Color(0.65, 0.7, 0.85)))
 	if not w.visible:
 		_show(w)
+
+
+var skill_icons = {}
+
+
+func skill_icon(id: String) -> Texture2D:
+	if not skill_icons.has(id):
+		var p = "res://assets/icons/skills/%s.png" % id
+		skill_icons[id] = load(p) if ResourceLoader.exists(p) else null
+	return skill_icons[id]
+
+
+class SkillTree extends Control:
+	## Skillbaum wie in Ragnarok: festes Raster, Icons mit Stufen, Linien zu Voraussetzungen,
+	## Plus-Knopf zum Steigern, Ziehen auf die Hotkey-Leiste.
+	const CW := 62
+	const CH := 66
+	const COLS := 7
+	const ROWS := 4
+	var ui
+	var job := ""
+	var pos := {}
+	var last_click := {"id": "", "t": 0.0}
+
+	var rows := ROWS
+
+	func _ready() -> void:
+		mouse_filter = Control.MOUSE_FILTER_STOP
+		_layout()
+		rows = 2
+		for id in pos:
+			rows = max(rows, pos[id].y + 2)
+		rows = min(rows, ROWS)
+		custom_minimum_size = Vector2(COLS * CW + 8, rows * CH + 6)
+
+	func _layout() -> void:
+		pos.clear()
+		var used := {}
+		var row0 := 0
+		for id in DB.JOBS[job].skills:
+			var s: Dictionary = DB.SKILLS[id]
+			var cell := Vector2i(-1, -1)
+			if s.has("req"):
+				for r in s.req:
+					if pos.has(r):
+						cell = pos[r] + Vector2i(0, 1)
+						break
+			if cell.x < 0:
+				cell = Vector2i(row0, 0)
+				row0 += 1
+			while used.has(cell) and cell.x < COLS:
+				cell.x += 1
+			if cell.x >= COLS:
+				cell = Vector2i(0, cell.y + 1)
+				while used.has(cell):
+					cell.x += 1
+			pos[id] = cell
+			used[cell] = true
+
+	func _cell_rect(c: Vector2i) -> Rect2:
+		return Rect2(Vector2(4 + c.x * CW + 13, 3 + c.y * CH + 4), Vector2(36, 36))
+
+	func _hit(p: Vector2) -> String:
+		for id in pos:
+			if _cell_rect(pos[id]).grow(4).has_point(p):
+				return id
+		return ""
+
+	func _plus_rect(c: Vector2i) -> Rect2:
+		var r = _cell_rect(c)
+		return Rect2(r.position + Vector2(r.size.x - 6, -6), Vector2(14, 14))
+
+	func _draw() -> void:
+		var f = ThemeDB.fallback_font
+		# Raster-Hintergrund
+		for y in rows:
+			for x in COLS:
+				var r = _cell_rect(Vector2i(x, y))
+				draw_rect(r, Color(0, 0, 0, 0.25))
+				draw_rect(r, Color(0.35, 0.4, 0.6, 0.35), false, 1.0)
+		# Verbindungen zu Voraussetzungen
+		for id in pos:
+			var s: Dictionary = DB.SKILLS[id]
+			if s.has("req"):
+				for r in s.req:
+					if pos.has(r):
+						var a = _cell_rect(pos[r])
+						var b = _cell_rect(pos[id])
+						var ok = Game.skill_lv(r) >= int(s.req[r])
+						var col = Color(1.0, 0.85, 0.4) if ok else Color(0.45, 0.5, 0.65)
+						var p0 = a.position + Vector2(a.size.x / 2, a.size.y)
+						var p1 = b.position + Vector2(b.size.x / 2, 0)
+						var mid = Vector2(p1.x, (p0.y + p1.y) / 2)
+						draw_polyline(PackedVector2Array([p0, Vector2(p0.x, mid.y), mid, p1]), col, 2.0)
+						draw_string(f, Vector2(p1.x + 3, mid.y + 4), str(s.req[r]), HORIZONTAL_ALIGNMENT_LEFT, -1, 9, col)
+		for id in pos:
+			var c: Vector2i = pos[id]
+			var r = _cell_rect(c)
+			var lv = Game.skill_lv(id)
+			var s: Dictionary = DB.SKILLS[id]
+			var tex = ui.skill_icon(id)
+			var mod = Color.WHITE if lv > 0 else (Color(0.8, 0.8, 0.85) if Game.can_learn(id) else Color(0.4, 0.4, 0.48))
+			if tex:
+				draw_texture_rect(tex, Rect2(r.position + Vector2(2, 2), Vector2(32, 32)), false, mod)
+			if ui.skill_sel == id:
+				draw_rect(r.grow(2), Color(1.0, 0.85, 0.4), false, 2.0)
+			var lc = Color(1, 0.9, 0.6) if lv >= int(s.max) else (Color(0.9, 0.93, 1) if lv > 0 else Color(0.55, 0.58, 0.7))
+			draw_string(f, Vector2(r.position.x - 12, r.end.y + 13), "%d/%d" % [lv, s.max], HORIZONTAL_ALIGNMENT_CENTER, r.size.x + 24, 11, lc)
+			if Game.can_learn(id):
+				var pr = _plus_rect(c)
+				draw_rect(pr, Color(0.95, 0.75, 0.3))
+				draw_rect(pr, Color(0.3, 0.2, 0.1), false, 1.0)
+				draw_string(f, pr.position + Vector2(0, 11), "+", HORIZONTAL_ALIGNMENT_CENTER, pr.size.x, 13, Color(0.2, 0.1, 0.05))
+
+	func _gui_input(ev: InputEvent) -> void:
+		if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
+			for id in pos:
+				if Game.can_learn(id) and _plus_rect(pos[id]).has_point(ev.position):
+					Game.learn(id)
+					Audio.ui("ui_learn", -4.0)
+					ui.skill_sel = id
+					accept_event()
+					return
+			var hit = _hit(ev.position)
+			if hit != "":
+				var t = Time.get_ticks_msec() / 1000.0
+				if last_click.id == hit and t - last_click.t < 0.4 and DB.SKILLS[hit].type != "passive" and Game.skill_lv(hit) > 0:
+					ui.assign_hotbar({"t": "skill", "id": hit})
+				last_click = {"id": hit, "t": t}
+				ui.skill_sel = hit
+				Audio.ui("ui_click", -10.0)
+				ui._open_skills()
+			accept_event()
+
+	func _get_drag_data(at: Vector2) -> Variant:
+		var hit = _hit(at)
+		if hit == "" or DB.SKILLS[hit].type == "passive" or Game.skill_lv(hit) <= 0:
+			return null
+		var pv = TextureRect.new()
+		pv.texture = ui.skill_icon(hit)
+		pv.custom_minimum_size = Vector2(32, 32)
+		pv.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		set_drag_preview(pv)
+		return {"t": "skill", "id": hit}
+
+	func _get_tooltip(at: Vector2) -> String:
+		var hit = _hit(at)
+		if hit == "":
+			return ""
+		var s: Dictionary = DB.SKILLS[hit]
+		return "%s (Lv %d/%d)" % [s.name, Game.skill_lv(hit), s.max]
+
+
+# ---------------------------------------------------------------- Lager (Kafra)
+var store_sel = -1
+var inv_store_sel = -1
+
+
+func open_storage() -> void:
+	## Lager wie bei Kafra: 300 Plätze, gemeinsam für alle Karten; Klick = auswählen, Knopf = verschieben
+	if not Game.P.has("storage"):
+		Game.P.storage = []
+	var w = _win("storage", "Lager", Vector2(200, 40))
+	w.clear()
+	var st: Array = Game.P.storage
+	w.body.add_child(_lbl("Lager: %d / 300 Plätze   ·   Klick wählt, Doppelklick verschiebt" % st.size(), 12, Color(0.7, 0.75, 0.9)))
+	var row = HBoxContainer.new()
+	row.add_theme_constant_override("separation", 10)
+	w.body.add_child(row)
+	for side in ["Lager", "Inventar"]:
+		var col = VBoxContainer.new()
+		row.add_child(col)
+		col.add_child(_lbl(side, 13, Color(1, 0.88, 0.55)))
+		var sc = ScrollContainer.new()
+		sc.custom_minimum_size = Vector2(278, 200)
+		sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+		col.add_child(sc)
+		var g = GridContainer.new()
+		g.columns = 6
+		sc.add_child(g)
+		var arr: Array = st if side == "Lager" else Game.P.inv
+		for i in arr.size():
+			var e: Dictionary = arr[i]
+			var b = Button.new()
+			b.focus_mode = Control.FOCUS_NONE
+			b.icon = _icon(e.id)
+			b.expand_icon = true
+			b.custom_minimum_size = Vector2(42, 42)
+			b.tooltip_text = Game.item_label(e)
+			if int(e.n) > 1:
+				var l = _lbl(str(e.n), 11, Color(1, 1, 1))
+				l.position = Vector2(2, 28)
+				b.add_child(l)
+			var sel = store_sel if side == "Lager" else inv_store_sel
+			if i == sel:
+				b.add_theme_stylebox_override("normal", _sb(Color(1, 0.92, 0.65), Color(0.85, 0.6, 0.2), 4, 2, 2))
+			var ii = i
+			var sd: String = side
+			b.gui_input.connect(func(ev):
+				if ev is InputEventMouseButton and ev.double_click and ev.button_index == MOUSE_BUTTON_LEFT:
+					if sd == "Lager":
+						_store_take(ii)
+					else:
+						_store_put(ii))
+			b.pressed.connect(func():
+				if sd == "Lager":
+					store_sel = ii
+					inv_store_sel = -1
+				else:
+					inv_store_sel = ii
+					store_sel = -1
+				open_storage())
+			g.add_child(b)
+	var bar = HBoxContainer.new()
+	w.body.add_child(bar)
+	var put = _btn("Einlagern →", func(): _store_put(inv_store_sel), 120)
+	put.text = "← Einlagern"
+	put.disabled = inv_store_sel < 0
+	bar.add_child(put)
+	var take = _btn("Herausnehmen →", func(): _store_take(store_sel), 120)
+	take.disabled = store_sel < 0
+	bar.add_child(take)
+	if not w.visible:
+		_show(w)
+
+
+func _store_put(i: int) -> void:
+	var inv: Array = Game.P.inv
+	if i < 0 or i >= inv.size():
+		return
+	var e: Dictionary = inv[i]
+	for k in Game.P.equip:
+		if Game.P.equip[k] != null and is_same(Game.P.equip[k], e):
+			return
+	var st: Array = Game.P.storage
+	if st.size() >= 300:
+		Game.msg.emit("Das Lager ist voll.", Color(1, 0.6, 0.4))
+		return
+	var n = int(e.n)
+	if Game.is_stackable(e.id):
+		var found = false
+		for s2 in st:
+			if s2.id == e.id:
+				s2.n = int(s2.n) + n
+				found = true
+		if not found:
+			st.append({"id": e.id, "n": n})
+	else:
+		st.append(e.duplicate(true))
+	Game.remove_index(i, n)
+	inv_store_sel = -1
+	Audio.ui("ui_click", -6.0)
+	open_storage()
+
+
+func _store_take(i: int) -> void:
+	var st: Array = Game.P.storage
+	if i < 0 or i >= st.size():
+		return
+	var e: Dictionary = st[i]
+	var n = int(e.n)
+	if Game.add_item(e.id, n, true, e):
+		st.remove_at(i)
+		store_sel = -1
+		Audio.ui("ui_click", -6.0)
+	open_storage()
 
 
 func _skill_owner(id: String) -> String:
@@ -1048,7 +1364,7 @@ func _open_menu() -> void:
 
 
 func _help() -> void:
-	dialog("Steuerung", "Tippen/Klicken: laufen, Monster angreifen, NPCs ansprechen, Items aufheben.\n1–9: Hotbar (Skills & Tränke)\nC: Status · I: Inventar · E: Ausrüstung · K: Skills\nX: Sitzen (doppelte Regeneration)\nZielskills: Skill wählen, dann Monster antippen. Rechtsklick/Esc bricht ab.\nHotbar-Feld gedrückt halten oder Rechtsklick: Feld leeren.\n\nStatuspunkte & Skillpunkte verteilst du in Status (C) und Skills (K).", [], func(_k): close_dialog())
+	dialog("Steuerung", "Tippen/Klicken: laufen, Monster angreifen, NPCs ansprechen, Items aufheben.\n1–9: Hotbar (Skills & Tränke)\nC: Status · I: Inventar · E: Ausrüstung · K: Skills\nX: Sitzen (doppelte Regeneration)\nZielskills: Skill wählen, dann Monster antippen. Rechtsklick/Esc bricht ab.\nHotbar-Feld gedrückt halten oder Rechtsklick: Feld leeren. Skills aus dem Skillbaum auf die Leiste ziehen.\nKamera: rechte Maustaste halten und ziehen (Shift: Neigung), Mausrad: Zoom, Doppelklick rechts: zurücksetzen.\nEmotes: Alt+1–0 oder /! /? /lv /ho /swt /an /heh /thx /gg /zzz /... /$\nLager: bei Reiseführerin Lia (Kafra-Dienst).\n\nStatuspunkte & Skillpunkte verteilst du in Status (C) und Skills (K).", [], func(_k): close_dialog())
 
 
 # ---------------------------------------------------------------- Dialog
@@ -1322,7 +1638,10 @@ func _chat_submit(text: String) -> void:
 				if parts.size() >= 2:
 					invite("guild", parts[1])
 				return
-		Game.msg.emit("Befehle: /w Name Text · /r Text · /p · /g · /a · /invite Name · /ginvite Name", Color(0.8, 0.8, 0.9))
+		if Player.EMOTES.has(cmd):
+			world.mp.say(cmd, "local")
+			return
+		Game.msg.emit("Befehle: /w Name Text · /r Text · /p · /g · /a · /invite Name · /ginvite Name · Emotes: /! /? /lv /ho /swt /an /heh /thx /gg /zzz /... /$ (oder Alt+1..0)", Color(0.8, 0.8, 0.9))
 		return
 	world.mp.say(text, chat_chan)
 

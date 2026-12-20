@@ -364,7 +364,9 @@ func _unhandled_input(ev: InputEvent) -> void:
 		click_at(mp, _mob_at(mp), npc_hit, it_hit, player.position.distance_to(mp) < 40)
 	elif ev is InputEventKey and ev.pressed and not ev.echo:
 		var k: int = ev.keycode
-		if k >= KEY_1 and k <= KEY_9:
+		if ev.alt_pressed:
+			pass
+		elif k >= KEY_1 and k <= KEY_9:
 			use_hotbar(k - KEY_1)
 		elif k == KEY_X or k == KEY_INSERT:
 			player.toggle_sit()
