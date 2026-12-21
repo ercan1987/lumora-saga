@@ -29,6 +29,7 @@ var bus_amb := 0
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	_load_manifest()
 	_setup_buses()
 	for i in 2:
 		var p := AudioStreamPlayer.new()
@@ -162,23 +163,102 @@ func preload_all() -> void:
 
 
 # ---------------------------------------------------------------- Musik
+# ---------------------------------------------------------------- Musik aus dem Netz (Web)
+# Im Browser steckt die Musik nicht im Spielpaket (halb so groß, schnellerer Start), sondern
+# liegt daneben in music/<name>.<hash>.ogg und wird bei Bedarf geladen und zwischengespeichert.
+var music_manifest := {}
+var fetching := {}
+var fetch_queue: Array = []
+
+
+func _load_manifest() -> void:
+	var f := FileAccess.open("res://assets/audio/music_manifest.json", FileAccess.READ)
+	if f:
+		var d = JSON.parse_string(f.get_as_text())
+		if d is Dictionary:
+			music_manifest = d
+
+
+func _music_stream(file: String, loop: bool) -> AudioStream:
+	var path := MUSIC_DIR + file + ".ogg"
+	if ResourceLoader.exists(path):
+		return _stream(path, loop)
+	if streams.has("net:" + file):
+		return streams["net:" + file]
+	_fetch(file, true)
+	return null
+
+
+func _base_url() -> String:
+	if not OS.has_feature("web"):
+		return ""
+	return str(JavaScriptBridge.eval("location.href.split('?')[0].split('#')[0].replace(/[^/]*$/, '')", true))
+
+
+## Musikstück laden (vorne in die Warteschlange, wenn es gerade gebraucht wird)
+func _fetch(file: String, urgent: bool = false) -> void:
+	if fetching.has(file) or streams.has("net:" + file) or not music_manifest.has(file):
+		return
+	if urgent:
+		fetch_queue.push_front(file)
+	else:
+		fetch_queue.append(file)
+	_next_fetch()
+
+
+func _next_fetch() -> void:
+	if not fetching.is_empty() or fetch_queue.is_empty():
+		return
+	var file: String = fetch_queue.pop_front()
+	if streams.has("net:" + file):
+		_next_fetch()
+		return
+	fetching[file] = true
+	var req := HTTPRequest.new()
+	add_child(req)
+	req.request_completed.connect(func(res: int, code: int, _h, body: PackedByteArray):
+		req.queue_free()
+		fetching.erase(file)
+		if res == HTTPRequest.RESULT_SUCCESS and code == 200:
+			var s := AudioStreamOggVorbis.load_from_buffer(body)
+			if s:
+				s.loop = not file.begins_with("j_")
+				streams["net:" + file] = s
+				if file == cur_music:
+					_start_music(s, 1.2)
+		_next_fetch())
+	req.request(_base_url() + "music/%s.%s.ogg" % [file, music_manifest[file]])
+
+
+## Nach dem Start im Hintergrund nachladen: Stadt, Wiese, Jingles, dann der Rest
+func prefetch_music() -> void:
+	for f in ["town", "field", "j_levelup", "j_jobup", "j_death", "j_jobchange", "j_mvp", "forest", "desert", "cave", "boss"]:
+		_fetch(f)
+	for f in music_manifest:
+		_fetch(f)
+
+
+func _start_music(s: AudioStream, fade: float) -> void:
+	var nw: AudioStreamPlayer = music_players[music_idx]
+	nw.stream = s
+	nw.volume_db = -40.0
+	nw.play()
+	_fade(nw, 0.0, fade, false)
+
+
 func music(name: String, fade: float = 1.6) -> void:
 	if name == cur_music:
 		return
 	cur_music = name
 	var old: AudioStreamPlayer = music_players[music_idx]
 	music_idx = 1 - music_idx
-	var nw: AudioStreamPlayer = music_players[music_idx]
 	_fade(old, -80.0, fade, true)
 	if name == "":
 		return
-	var s := _stream(MUSIC_DIR + name + ".ogg", true)
+	var s := _music_stream(name, true)
 	if s == null:
-		return
-	nw.stream = s
-	nw.volume_db = -40.0
-	nw.play()
-	_fade(nw, 0.0, fade, false)
+		return  # wird geladen und startet dann von selbst
+	_start_music(s, fade)
 
 
 func _fade(p: AudioStreamPlayer, to_db: float, t: float, stop_after: bool) -> void:
@@ -192,7 +272,7 @@ func _fade(p: AudioStreamPlayer, to_db: float, t: float, stop_after: bool) -> vo
 
 
 func jingle(name: String) -> void:
-	var s := _stream(MUSIC_DIR + "j_" + name + ".ogg", false)
+	var s := _music_stream("j_" + name, false)
 	if s == null:
 		return
 	jingle_player.stream = s

@@ -24,7 +24,7 @@ func go_to(target: Vector2) -> bool:
 	if p.is_empty():
 		path.clear()
 		return false
-	path = p
+	path = world.smooth_path(position, p)
 	return true
 
 
@@ -37,10 +37,16 @@ func face_towards(p: Vector2) -> void:
 	var d = p - position
 	if d.length() < 0.5:
 		return
-	if abs(d.x) > abs(d.y):
-		facing = 3 if d.x > 0 else 1
-	else:
-		facing = 0 if d.y > 0 else 2
+	var h: int = 3 if d.x > 0 else 1
+	var v: int = 0 if d.y > 0 else 2
+	# Auf schrägen Wegen nicht zwischen Seiten- und Rückenansicht flackern:
+	# erst wechseln, wenn die andere Achse deutlich überwiegt
+	if abs(d.x) > abs(d.y) * 1.3:
+		facing = h
+	elif abs(d.y) > abs(d.x) * 1.3:
+		facing = v
+	elif facing != h and facing != v:
+		facing = h if abs(d.x) >= abs(d.y) else v
 
 
 func step_path(delta: float, spd: float) -> void:

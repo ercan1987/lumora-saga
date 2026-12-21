@@ -16,6 +16,8 @@ var stolen = false
 var status = {}       # freeze/stun/poison -> Restzeit
 var poison_tick = 0.0
 var hurt_flash = 0.0
+var kick := Vector2.ZERO     # sichtbarer Rückstoß beim Treffer (nur Darstellung)
+var squash := 0.0            # kurzes Stauchen beim Treffer
 var hovered = false
 var label: Label
 var frame_t = 0.0
@@ -100,6 +102,8 @@ func update(delta: float) -> void:
 		if status[k] <= 0:
 			status.erase(k)
 	hurt_flash = max(0.0, hurt_flash - delta)
+	kick = kick.lerp(Vector2.ZERO, 1.0 - exp(-delta * 12.0))
+	squash = max(0.0, squash - delta * 3.5)
 	var col = Color.WHITE
 	if has_status("freeze"):
 		col = Color(0.55, 0.8, 1.3)
@@ -111,8 +115,10 @@ func update(delta: float) -> void:
 		col = Color(0.55, 0.55, 0.6)
 	elif has_status("poison"):
 		col = Color(0.85, 0.6, 1.0)
-	if hurt_flash > 0:
-		col = Color(1.6, 0.7, 0.7)
+	if hurt_flash > 0.1:
+		col = Color(2.6, 2.6, 2.6)      # erst weiß aufblitzen …
+	elif hurt_flash > 0:
+		col = Color(1.6, 0.75, 0.75)    # … dann rötlich abklingen
 	sprite.modulate = col
 	label.visible = hovered or (world.player.target == self)
 	queue_redraw()
@@ -243,7 +249,15 @@ func take_hit(dmg: int, from_player: bool = true) -> void:
 	if dead:
 		return
 	hp -= dmg
-	hurt_flash = 0.12
+	if dmg > 0:
+		hurt_flash = 0.17
+		var src: Vector2 = world.player.position if from_player and world.player else position + Vector2(randf_range(-1, 1), -1)
+		var dir := (position - src).normalized()
+		var big := 1.0 if size_px.y < 60 else 0.45   # große Monster wackeln weniger
+		kick = dir * 7.0 * big
+		squash = 0.28 * big
+		if from_player:
+			world.hitstop(0.035)
 	if from_player:
 		if not aggro_on:
 			world.mob_assist(self)

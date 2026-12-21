@@ -24,6 +24,7 @@ func _ready() -> void:
 	_build_menu()
 	_lang_switch()
 	Audio.music("title", 0.5)
+	Audio.prefetch_music()
 	Audio.ambience("")
 
 

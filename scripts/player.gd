@@ -7,6 +7,8 @@ var target = null          # Monster, das automatisch angegriffen wird
 var action = {}           # ausstehende Aktion: talk/pickup/skill
 var attack_cd = 0.0
 var attack_anim = 0.0
+var chase_tile := Vector2i(-999, -999)
+var pending_hit = {}       # Treffer wartet auf den Aufprall-Frame der Angriffsanimation
 var sitting = false
 var dead = false
 var casting = {}          # {id, lv, target, pos, t, total}
@@ -177,6 +179,13 @@ func update(delta: float) -> void:
 	view.modulate = Color(0.6, 0.8, 1.0) if Game.has_status("freeze") else Color.WHITE
 	attack_cd = max(0.0, attack_cd - delta)
 	attack_anim = max(0.0, attack_anim - delta)
+	if not pending_hit.is_empty():
+		pending_hit.t -= delta
+		if pending_hit.t <= 0.0:
+			var ht = pending_hit.target
+			pending_hit = {}
+			if is_instance_valid(ht) and not ht.dead and dist_tiles(ht) <= int(Game.D.range) + 1:
+				world.player_auto_attack(ht)
 	skill_delay = max(0.0, skill_delay - delta)
 	_regen(delta)
 	if _locked():
@@ -208,10 +217,15 @@ func update(delta: float) -> void:
 						Game.msg.emit("Du bist überladen und kannst nicht angreifen!", Color(1, 0.5, 0.4))
 						target = null
 					else:
-						world.player_auto_attack(target)
+						# Ausholen -> Aufprall -> Ausschwingen: der Schaden kommt erst, wenn die Waffe trifft
 						attack_cd = Game.D.adelay
-						attack_anim = min(0.25, Game.D.adelay * 0.6)
-			elif path.is_empty() or randf() < 0.05:
+						var dur: float = clamp(Game.D.adelay * 0.85, 0.16, 0.34)
+						attack_anim = dur
+						view.attack(0.33 / dur)
+						pending_hit = {"t": dur * 0.36, "target": target}
+			elif path.is_empty() or target.tile() != chase_tile:
+				# nur neu planen, wenn das Ziel tatsächlich die Kachel gewechselt hat (kein Zufalls-Ruckeln)
+				chase_tile = target.tile()
 				go_to(target.position)
 	var spd: float = Game.D.move * (0.6 if Game.has_status("curse") else 1.0)
 	if Game.weight_ratio() >= 0.9:

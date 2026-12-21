@@ -12,6 +12,14 @@ var flip := false
 var col := 0
 var t := 0.0
 var look_key := ""
+var atk_speed := 1.0
+
+
+## Angriff neu starten (auch wenn schon in Angriffspose) – Tempo passend zur ASPD
+func attack(speed: float) -> void:
+	atk_speed = speed
+	kind = 3
+	t = 0.0
 
 
 func setup(sheet_name: String, hair_color: Color, show_hair: bool = true, weapon: String = "", equip: Array = []) -> void:
@@ -62,7 +70,7 @@ func _apply() -> void:
 		1:
 			col = 2 + int(t * 10.0) % 6
 		3:
-			col = 8 + min(5, int(t * 18.0))
+			col = 8 + min(5, int(t * 18.0 * atk_speed))
 		4:
 			col = 14
 		5:

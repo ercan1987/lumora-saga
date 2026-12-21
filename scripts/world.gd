@@ -170,10 +170,36 @@ func load_map(id: String, from_map: String = "", at: Vector2i = Vector2i(-1, -1)
 		Audio.ui("warp", -4.0)
 	if view3d:
 		view3d.build_map()
+		_warmup_fx()
 	if ui:
 		ui.on_map_loaded()
 	Game.msg.emit("Du betrittst: %s" % DB.MAPS[id].name, Color(0.7, 1, 0.8))
 	Game.save_game()
+
+
+var fx_warmed := false
+
+
+## Shader-Vorwärmen: Der Browser übersetzt jede Shader-Variante beim ersten Gebrauch – das gibt
+## einen Ruckler genau im Kampf. Deshalb spielen wir jede Effekt-Variante einmal kurz unter dem
+## Boden ab (verdeckt, aber im Bild), direkt nach dem ersten Kartenaufbau.
+func _warmup_fx() -> void:
+	if fx_warmed or player == null:
+		return
+	fx_warmed = true
+	var p: Vector2 = player.position
+	var under := -260.0
+	for spec in [["burst", 10.0], ["burst", 40.0], ["heal", 0.0], ["buff", 0.0], ["levelup", 0.0], ["slash", 0.0], ["pillar", 0.0], ["proj", 0.3], ["proj", 1.0]]:
+		var f = FX.make(fx_layer, spec[0], Vector3(p.x, p.y, under))
+		f.life = 0.3
+		f.radius = spec[1] if spec[0] == "burst" else 32.0
+		f.size = spec[1] if spec[0] == "proj" else 1.0
+		f.from = p
+		f.to = p + Vector2(4, 0)
+		f.from_h = under
+		f.to_h = under
+	# Schadenszahl / Text einmal zeichnen (Schrift-Atlas füllen)
+	float_text(Vector3(p.x, p.y, 0), "0123456789 MISS", Color(1, 1, 1, 0.0), 0.05)
 
 
 func _nearest_free(t: Vector2i) -> Vector2i:
@@ -256,6 +282,39 @@ func find_path(from: Vector2, to: Vector2) -> Array[Vector2]:
 	return out
 
 
+## Wegglättung: Zwischenpunkte entfallen, solange die gerade Strecke für einen Körper
+## (±7 px) frei ist. Aus der Treppenstufen-Route über Kachelmitten wird eine flüssige Linie.
+func smooth_path(from: Vector2, pts: Array[Vector2]) -> Array[Vector2]:
+	if pts.size() < 2:
+		return pts
+	var out: Array[Vector2] = []
+	var anchor := from
+	var i := 0
+	while i < pts.size():
+		var j := i
+		while j + 1 < pts.size() and _walk_clear(anchor, pts[j + 1]):
+			j += 1
+		out.append(pts[j])
+		anchor = pts[j]
+		i = j + 1
+	return out
+
+
+func _walk_clear(a: Vector2, b: Vector2) -> bool:
+	var seg := a.distance_to(b)
+	if seg > T * 9:
+		return false  # lange Geraden nicht prüfen – Route bleibt dann stückweise
+	var n := int(seg / 6.0) + 1
+	var perp := (b - a).normalized().orthogonal() * 7.0
+	for k in range(n + 1):
+		var p := a.lerp(b, float(k) / n)
+		for q in [p, p + perp, p - perp]:
+			var tt := Vector2i(int(floor(q.x / T)), int(floor(q.y / T)))
+			if not astar.is_in_boundsv(tt) or astar.is_point_solid(tt):
+				return false
+	return true
+
+
 func has_los(a: Vector2i, b: Vector2i) -> bool:
 	var n: int = max(abs(b.x - a.x), abs(b.y - a.y))
 	for i in range(1, n):
@@ -269,7 +328,31 @@ func has_los(a: Vector2i, b: Vector2i) -> bool:
 
 
 # ---------------------------------------------------------------- Schleife
+var hitstop_until := 0
+var hitstop_cool := 0
+
+
+## Treffer-Stopp: das Spiel hält für einen Augenblick fast an, damit Treffer Gewicht bekommen.
+## Gemessen in Echtzeit, damit die Pause unabhängig von der Bildrate gleich lang ist.
+func _exit_tree() -> void:
+	Engine.time_scale = 1.0
+
+
+func hitstop(sec: float) -> void:
+	if not Settings.screen_shake or OS.get_cmdline_user_args().has("--autotest2"):
+		return
+	var now := Time.get_ticks_msec()
+	if now < hitstop_cool and sec < 0.06:
+		return  # Flächenzauber: nicht jeder Einzeltreffer stoppt
+	Engine.time_scale = 0.04
+	hitstop_until = max(hitstop_until, now + int(sec * 1000.0))
+	hitstop_cool = now + 90
+
+
 func _process(delta: float) -> void:
+	if hitstop_until > 0 and Time.get_ticks_msec() >= hitstop_until:
+		hitstop_until = 0
+		Engine.time_scale = 1.0
 	if player == null:
 		return
 	player.update(delta)
@@ -1397,6 +1480,9 @@ func player_auto_attack(m) -> void:
 		m.take_hit(0)
 		return
 	var hs := "hit_crit" if r.crit else hit_snd()
+	if r.crit:
+		hitstop(0.085)
+		view3d.add_shake(0.08)
 	var mm0 = m
 	get_tree().create_timer(0.17 if bow else 0.04).timeout.connect(func():
 		if is_instance_valid(mm0):

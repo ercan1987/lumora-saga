@@ -1080,7 +1080,9 @@ func _sprite(tex: Texture2D, hf: int, vf: int, foot_px: float) -> Sprite3D:
 	s.double_sided = true
 	s.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var fh: float = tex.get_height() / float(vf)
-	s.offset = Vector2(0, fh / 2.0 - foot_px)
+	var fw: float = tex.get_width() / float(hf)
+	# Bei ungerader Breite/Höhe läge das zentrierte Bild einen halben Pixel neben dem Raster
+	s.offset = Vector2(0.5 if int(fw) % 2 == 1 else 0.0, fh / 2.0 - foot_px + (0.5 if int(fh) % 2 == 1 else 0.0))
 	return s
 
 
@@ -1218,6 +1220,15 @@ func _screen_dir(facing: int) -> Array:
 	return [1, true] if sr > 0 else [1, false]
 
 
+## Figuren auf das Pixelraster der Kamera legen: sonst springen sie beim Laufen um ein ganzes
+## Bildpixel hin und her (bei 3-fachem Pixelmaßstab = 3 Bildschirmpixel), während der Boden ruhig bleibt.
+func _snap_px(p: Vector3) -> Vector3:
+	var b: Basis = lr_cam.global_transform.basis if lr_cam else cam.global_transform.basis
+	var pr := p.dot(b.x)
+	var pu := p.dot(b.y)
+	return p + b.x * (round(pr / UPP) * UPP - pr) + b.y * (round(pu / UPP) * UPP - pu)
+
+
 func _sync_entities() -> void:
 	var seen = {}
 	for n in world.entities.get_children():
@@ -1256,7 +1267,11 @@ func _sync_entities() -> void:
 				var mc: Color = m.sprite.modulate * sprite_light
 				mc.a = m.modulate.a
 				r.spr.modulate = mc
-				root.position += Vector3(m.sprite.position.x, 0, m.sprite.position.y) * S
+				root.position += Vector3(m.sprite.position.x + m.kick.x, 0, m.sprite.position.y + m.kick.y) * S
+				if not r.has("bs"):
+					r["bs"] = r.spr.scale
+				var q: float = m.squash
+				r.spr.scale = r.bs * Vector3(1.0 + q * 0.45, 1.0 - q * 0.35, 1.0)
 				r.spr.visible = m.modulate.a > 0.02
 			"pet":
 				var pt: Pet = n
@@ -1268,6 +1283,8 @@ func _sync_entities() -> void:
 			"item":
 				r.spr.position.y = 0.25 + sin(Time.get_ticks_msec() / 400.0 + id) * 0.06
 				r.spr.modulate = n.spr.modulate
+		if r.kind in ["char", "mob", "pet"]:
+			root.position = _snap_px(root.position)
 	for k in reps.keys():
 		if not seen.has(k):
 			_free_rep(k)
