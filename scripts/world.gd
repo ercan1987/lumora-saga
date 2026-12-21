@@ -30,7 +30,19 @@ var duel: Duel
 var pet_t := 0.0
 
 
+var ctx_guard_cb  # JS-Rückruf muss referenziert bleiben
+
+
 func _ready() -> void:
+	if OS.has_feature("web"):
+		# Bei Grafik-Absturz im Browser (WebGL-Kontext verloren) sofort speichern
+		ctx_guard_cb = JavaScriptBridge.create_callback(func(_a):
+			if player:
+				_store_pos()
+			Game.save_game())
+		var g = JavaScriptBridge.get_interface("LumoraGuard")
+		if g:
+			g.setSave(ctx_guard_cb)
 	trade = Trade.new()
 	trade.world = self
 	add_child(trade)

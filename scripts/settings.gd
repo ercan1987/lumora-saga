@@ -9,6 +9,10 @@ var vsync := true
 var show_fps := false
 var fps_cap := 0          # 0 = unbegrenzt
 var screen_shake := true
+var quality := 2         # 0 Niedrig · 1 Mittel · 2 Hoch
+var auto_quality := true  # bei niedriger Bildrate automatisch eine Stufe senken
+const QUALITY_NAMES := ["Niedrig", "Mittel", "Hoch"]
+signal quality_changed
 var fps_label: Label
 
 
@@ -22,6 +26,9 @@ func _ready() -> void:
 	font_title = load("res://assets/fonts/Cinzel-Bold.ttf")
 	ThemeDB.fallback_font = font_ui
 	_load()
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--quality="):
+			quality = clampi(int(a.substr(10)), 0, 2)
 	apply()
 
 
@@ -40,6 +47,7 @@ func apply() -> void:
 		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if vsync else DisplayServer.VSYNC_DISABLED)
 	Engine.max_fps = fps_cap
 	_fps_overlay()
+	quality_changed.emit()
 
 
 func set_value(k: String, v) -> void:
@@ -89,6 +97,8 @@ func _load() -> void:
 	show_fps = c.get_value("display", "show_fps", show_fps)
 	fps_cap = c.get_value("display", "fps_cap", fps_cap)
 	screen_shake = c.get_value("game", "screen_shake", screen_shake)
+	quality = clampi(int(c.get_value("display", "quality", quality)), 0, 2)
+	auto_quality = c.get_value("display", "auto_quality", auto_quality)
 
 
 func _save() -> void:
@@ -98,4 +108,6 @@ func _save() -> void:
 	c.set_value("display", "show_fps", show_fps)
 	c.set_value("display", "fps_cap", fps_cap)
 	c.set_value("game", "screen_shake", screen_shake)
+	c.set_value("display", "quality", quality)
+	c.set_value("display", "auto_quality", auto_quality)
 	c.save(PATH)

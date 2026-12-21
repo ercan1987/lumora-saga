@@ -31,7 +31,20 @@ var _hot_t = 0.0
 var _rotate_hint: PanelContainer
 
 
+## Oberstes offenes Fenster für die Controller-Navigation
+func pad_root() -> Control:
+	if wins.has("dialog") and wins.dialog.visible:
+		return wins.dialog
+	var best: Control = null
+	for k in wins:
+		var w: Control = wins[k]
+		if w.visible and (best == null or w.get_index() > best.get_index()):
+			best = w
+	return best
+
+
 func _ready() -> void:
+	PadNav.add_provider(pad_root)
 	layer = 10
 	_preload_icons()
 	theme = _make_theme()
@@ -405,7 +418,7 @@ func _draw_info() -> void:
 	info.draw_style_box(tex_sb("frame_small", 12), Rect2(Vector2.ZERO, info.size))
 	info.draw_rect(Rect2(8, 21, info.size.x - 16, 1), Color(0.88, 0.74, 0.44, 0.5))
 	info.draw_string(f, Vector2(9, 16), P.name, HORIZONTAL_ALIGNMENT_LEFT, 130, 13, Color(1.0, 0.9, 0.62))
-	info.draw_string(f, Vector2(9, 16), Game.job().name, HORIZONTAL_ALIGNMENT_RIGHT, info.size.x - 18, 12, Color(0.7, 0.8, 1.0))
+	info.draw_string(f, Vector2(9, 16), Tr.t(Game.job().name), HORIZONTAL_ALIGNMENT_RIGHT, info.size.x - 18, 12, Color(0.7, 0.8, 1.0))
 	var y = 26.0
 	_bar(f, y, "HP", int(P.hp), int(D.maxhp), Color(0.3, 0.8, 0.35) if float(P.hp) / D.maxhp > 0.25 else Color(0.9, 0.3, 0.3))
 	y += 17
@@ -425,7 +438,7 @@ func _draw_info() -> void:
 	y += 17
 	var wr = Game.weight_ratio()
 	var wc = Color(0.75, 0.8, 0.95) if wr < 0.5 else (Color(1.0, 0.7, 0.3) if wr < 0.9 else Color(1.0, 0.4, 0.35))
-	info.draw_string(f, Vector2(8, y + 10), "Gewicht %d/%d" % [D.weight, D.maxweight], HORIZONTAL_ALIGNMENT_LEFT, -1, 11, wc)
+	info.draw_string(f, Vector2(8, y + 10), Tr.t("Gewicht %d/%d" % [D.weight, D.maxweight]), HORIZONTAL_ALIGNMENT_LEFT, -1, 11, wc)
 	info.draw_string(f, Vector2(130, y + 10), "%s Gold" % _fmt(int(P.gold)), HORIZONTAL_ALIGNMENT_RIGHT, 100, 11, _tc(Color(0.55, 0.42, 0.05)))
 
 
@@ -486,7 +499,7 @@ func _draw_minimap() -> void:
 	var f = ThemeDB.fallback_font
 	var r = Rect2(0, 18, 150, 112)
 	minimap.draw_style_box(tex_sb("frame_small", 12), Rect2(0, 0, 150, 130))
-	minimap.draw_string(f, Vector2(0, 14), DB.MAPS[world.map_id].name, HORIZONTAL_ALIGNMENT_CENTER, 150, 12, _tc(Color(0.15, 0.2, 0.4)))
+	minimap.draw_string(f, Vector2(0, 14), Tr.t(DB.MAPS[world.map_id].name), HORIZONTAL_ALIGNMENT_CENTER, 150, 12, _tc(Color(0.15, 0.2, 0.4)))
 	var g = world.gen
 	var sc: float = min((r.size.x - 8) / g.w, (r.size.y - 8) / g.h)
 	var off = r.position + (r.size - Vector2(g.w, g.h) * sc) / 2
@@ -601,7 +614,7 @@ func _build_log() -> void:
 
 
 func _on_msg(text: String, col: Color) -> void:
-	log_box.append_text("[color=#%s]%s[/color]\n" % [col.to_html(false), text])
+	log_box.append_text("[color=#%s]%s[/color]\n" % [col.to_html(false), Tr.t(text)])
 	if log_box.get_line_count() > 80:
 		log_box.remove_paragraph(0)
 
@@ -701,7 +714,7 @@ func draw_skill_badge(c: CanvasItem, id: String, r: Rect2) -> void:
 		if w.length() > 0 and ab.length() < 2:
 			ab += w.substr(0, 1)
 	if ab.length() < 2:
-		ab = s.name.substr(0, 2)
+		ab = Tr.t(s.name).substr(0, 2)
 	var f = ThemeDB.fallback_font
 	c.draw_string(f, r.position + Vector2(0, r.size.y / 2 + 6), ab, HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 16, Color.WHITE)
 
@@ -955,7 +968,9 @@ func _char_header(w) -> void:
 		b.custom_minimum_size = Vector2(0, 30)
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b.tooltip_text = "Taste %s" % t[2]
+		b.set_meta("pad_tab", true)
 		if key == char_tab:
+			b.set_meta("pad_tab_cur", true)
 			b.add_theme_stylebox_override("normal", _sb(Color(0.3, 0.24, 0.08), Color(1, 0.85, 0.45), 4, 2, 6))
 			b.add_theme_stylebox_override("hover", _sb(Color(0.34, 0.27, 0.1), Color(1, 0.85, 0.45), 4, 2, 6))
 			b.add_theme_color_override("font_color", Color(1, 0.92, 0.65))
@@ -1664,7 +1679,9 @@ func _open_skills() -> void:
 		var tb = _btn(DB.JOBS[j].name, func():
 			skill_tab = jj
 			_open_skills(), 0)
+		tb.set_meta("pad_tab", true)
 		if j == skill_tab:
+			tb.set_meta("pad_tab_cur", true)
 			tb.add_theme_stylebox_override("normal", _sb(Color(1, 0.92, 0.65), Color(0.85, 0.6, 0.2), 4, 1, 6))
 		top.add_child(tb)
 	var sp = Control.new()
@@ -1781,6 +1798,17 @@ class SkillTree extends Control:
 
 	func _cell_rect(c: Vector2i) -> Rect2:
 		return Rect2(Vector2(4 + c.x * CW + 13, 3 + c.y * CH + 4), Vector2(36, 36))
+
+	## Controller: jeder Skill ist ein anwählbares Feld (A = auswählen, darunter Lv+/Auf Leiste)
+	func pad_items() -> Array:
+		var out: Array = []
+		for id in pos:
+			var sid: String = id
+			out.append({"rect": _cell_rect(pos[id]).grow(3), "key": sid, "cb": func():
+				ui.skill_sel = sid
+				Audio.ui("ui_click", -6.0)
+				ui._open_skills()})
+		return out
 
 	func _hit(p: Vector2) -> String:
 		for id in pos:
@@ -2009,7 +2037,9 @@ func _tab_row(parent: Control, tabs: Array, cur: String, cb: Callable) -> void:
 		var b = _btn(str(t[0]), func(): cb.call(key))
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b.custom_minimum_size.y = 28
+		b.set_meta("pad_tab", true)
 		if key == cur:
+			b.set_meta("pad_tab_cur", true)
 			b.add_theme_stylebox_override("normal", _sb(Color(0.3, 0.24, 0.08), Color(1, 0.85, 0.45), 4, 2, 6))
 			b.add_theme_color_override("font_color", Color(1, 0.92, 0.65))
 		h.add_child(b)
@@ -2043,6 +2073,23 @@ func _open_menu() -> void:
 				w.body.add_child(_btn("Konto-Code kopieren", func():
 					Net.copy_text(account_code())
 					dialog("Konto-Code", "Dein Konto-Code wurde kopiert:\n\n%s\n\nDamit lädst du deinen Charakter auf einem anderen Gerät (Titelbildschirm › Mit Konto-Code laden). Gib ihn niemandem weiter!" % account_code(), [], func(_k): close_dialog())))
+			var lrow = HBoxContainer.new()
+			lrow.add_theme_constant_override("separation", 6)
+			var ll = _lbl("Sprache / Language", 13)
+			ll.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+			ll.custom_minimum_size.x = 140
+			lrow.add_child(ll)
+			for lg in Tr.LANGS:
+				var code: String = lg[0]
+				var lb = _btn(lg[1], func():
+					Tr.set_lang(code)
+					_open_menu())
+				lb.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+				lb.custom_minimum_size.x = 100
+				if Tr.lang == code:
+					lb.add_theme_color_override("font_color", Color(1, 0.86, 0.45))
+				lrow.add_child(lb)
+			w.body.add_child(lrow)
 			if not Settings.is_release():
 				var cb = _btn("Cheats (Testmodus)", func(): _open_cheats())
 				cb.add_theme_color_override("font_color", Color(0.85, 0.7, 1))
@@ -2089,6 +2136,28 @@ func _open_menu() -> void:
 			mute.toggled.connect(func(_on): Audio.toggle_mute())
 			w.body.add_child(mute)
 		"gfx":
+			var qrow = HBoxContainer.new()
+			qrow.add_theme_constant_override("separation", 6)
+			var ql = _lbl("Grafikstufe", 13)
+			ql.custom_minimum_size.x = 100
+			qrow.add_child(ql)
+			for qi in 3:
+				var qv: int = qi
+				var qb = _btn(Settings.QUALITY_NAMES[qi], func():
+					Settings.set_value("quality", qv)
+					_open_menu())
+				qb.custom_minimum_size.x = 86
+				if Settings.quality == qi:
+					qb.add_theme_color_override("font_color", Color(1, 0.86, 0.45))
+					qb.add_theme_color_override("font_focus_color", Color(1, 0.86, 0.45))
+				qrow.add_child(qb)
+			w.body.add_child(qrow)
+			w.body.add_child(_lbl(["Ohne Schatten, Leuchten und Partikel – für ältere Laptops.", "Einfache Schatten, halbe Effekte.", "Alle Effekte: weiche Schatten, Lichtstrahlen, dichtes Gras."][Settings.quality], 11, Color(0.6, 0.62, 0.75)))
+			var acb = CheckBox.new()
+			acb.text = "Bei Ruckeln automatisch anpassen"
+			acb.button_pressed = Settings.auto_quality
+			acb.toggled.connect(func(on): Settings.set_value("auto_quality", on))
+			w.body.add_child(acb)
 			for opt in [["Vollbild (F11)", "fullscreen"], ["VSync", "vsync"], ["FPS anzeigen", "show_fps"], ["Bildschirmwackeln", "screen_shake"]]:
 				var cb = CheckBox.new()
 				cb.text = opt[0]
@@ -2118,7 +2187,7 @@ func _open_menu() -> void:
 		w.reset_size()
 
 
-const HELP_TEXT := "[b][color=#ffd98a]Bewegen & Kämpfen[/color][/b]\nTippen/Klicken: laufen, Monster angreifen, NPCs ansprechen, Items aufheben.\nZielskills: Skill wählen, dann Monster antippen. Rechtsklick/Esc bricht ab.\n\n[b][color=#ffd98a]Tasten[/color][/b]\n1–9 Schnellleiste · X Sitzen (doppelte Regeneration)\nC Status · E Ausrüstung · I Inventar · K Skills · J Haustier (Tab wechselt den Reiter)\nG Sozial · L Auftragsbuch · W Handwagen · Esc Fenster schließen / Menü\nEmotes: Alt+1–0 oder /! /? /lv /ho /swt /an /heh /thx /gg /zzz /... /$\n\n[b][color=#ffd98a]Kamera[/color][/b]\nRechte Maustaste halten und ziehen (Shift: Neigung), Mausrad: Zoom, Doppelklick rechts: zurücksetzen.\n\n[b][color=#ffd98a]Controller[/color][/b]\nLinker Stick laufen · A angreifen/sprechen · B abbrechen · X sitzen · Y Menü\nSteuerkreuz, LB/RB, LT/RT: Schnellleiste · Im Charakterfenster: LB/RB wechselt den Reiter\n\n[b][color=#ffd98a]Wie in Ragnarok[/color][/b]\nZiel antippen: oben stehen Element (Stufe 1–4), Rasse und Größe – wähle passende Elemente, Pfeile und Karten!\nKarten: Waffe = mehr Schaden gegen Rasse/Größe/Element oder Zustand beim Angriff · Schild = weniger Schaden von einer Rasse · Umhang = weniger Elementschaden · Kopf = Immunität · Rüstung = Rüstungselement.\nZustände: Gift, Blindheit (HIT/FLEE −25%), Stille (keine Skills), Schlaf, Fluch (ATK −25%, langsam), Betäubung, Frost. Grüner Trank heilt die meisten.\nKartensets: manche Karten wirken zusammen stärker (siehe Kartenbeschreibung). Drei Kopfplätze: oben, Mitte, unten.\nSchmied und Alchemist: Skill »Schmieden« bzw. »Pharmazie« öffnet die Werkstatt, Material bei Borin.\nBogen braucht Pfeile (bei Mira). Verfeinern bei Schmied Borin – sicher bis +4 (Rüstung) bzw. +7/+6/+5/+4 je Waffenstufe.\n\n[b][color=#ffd98a]Dienste[/color][/b]\nLager & Handwagen: Reiseführerin Lia · Aufträge & Peco-Stall: Wache Tomas · Haustiere: Köder bei Mira."
+const HELP_TEXT := "[b][color=#ffd98a]Bewegen & Kämpfen[/color][/b]\nTippen/Klicken: laufen, Monster angreifen, NPCs ansprechen, Items aufheben.\nZielskills: Skill wählen, dann Monster antippen. Rechtsklick/Esc bricht ab.\n\n[b][color=#ffd98a]Tasten[/color][/b]\n1–9 Schnellleiste · X Sitzen (doppelte Regeneration)\nC Status · E Ausrüstung · I Inventar · K Skills · J Haustier (Tab wechselt den Reiter)\nG Sozial · L Auftragsbuch · W Handwagen · Esc Fenster schließen / Menü\nEmotes: Alt+1–0 oder /! /? /lv /ho /swt /an /heh /thx /gg /zzz /... /$\n\n[b][color=#ffd98a]Kamera[/color][/b]\nRechte Maustaste halten und ziehen (Shift: Neigung), Mausrad: Zoom, Doppelklick rechts: zurücksetzen.\n\n[b][color=#ffd98a]Controller[/color][/b]\nLinker Stick laufen · A angreifen/sprechen · B abbrechen · X sitzen · Y Menü\nSteuerkreuz, LB/RB, LT/RT: Schnellleiste · In Fenstern: Steuerkreuz/Stick bewegt den Rahmen, A wählt, B geht zurück, LB/RB wechselt den Reiter\n\n[b][color=#ffd98a]Wie in Ragnarok[/color][/b]\nZiel antippen: oben stehen Element (Stufe 1–4), Rasse und Größe – wähle passende Elemente, Pfeile und Karten!\nKarten: Waffe = mehr Schaden gegen Rasse/Größe/Element oder Zustand beim Angriff · Schild = weniger Schaden von einer Rasse · Umhang = weniger Elementschaden · Kopf = Immunität · Rüstung = Rüstungselement.\nZustände: Gift, Blindheit (HIT/FLEE −25%), Stille (keine Skills), Schlaf, Fluch (ATK −25%, langsam), Betäubung, Frost. Grüner Trank heilt die meisten.\nKartensets: manche Karten wirken zusammen stärker (siehe Kartenbeschreibung). Drei Kopfplätze: oben, Mitte, unten.\nSchmied und Alchemist: Skill »Schmieden« bzw. »Pharmazie« öffnet die Werkstatt, Material bei Borin.\nBogen braucht Pfeile (bei Mira). Verfeinern bei Schmied Borin – sicher bis +4 (Rüstung) bzw. +7/+6/+5/+4 je Waffenstufe.\n\n[b][color=#ffd98a]Dienste[/color][/b]\nLager & Handwagen: Reiseführerin Lia · Aufträge & Peco-Stall: Wache Tomas · Haustiere: Köder bei Mira."
 
 
 func _help() -> void:
@@ -2136,7 +2205,12 @@ func dialog(title: String, text: String, options: Array, cb: Callable) -> void:
 	l.custom_minimum_size.x = 440
 	w.body.add_child(l)
 	dialog_cb = cb
+	w.set_meta("pad_closable", false)
+	w.set_meta("pad_default_last", options.size() == 2)
+	if w.has_meta("pad_back"):
+		w.remove_meta("pad_back")
 	if options.is_empty():
+		w.set_meta("pad_back", func(): dialog_cb.call(-1))
 		w.body.add_child(_btn("Schließen", func(): dialog_cb.call(-1)))
 	else:
 		for i in options.size():

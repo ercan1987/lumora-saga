@@ -1,0 +1,413 @@
+420	An icy joke: freezes nearby enemies (20–40%).
+421	Unchained Serenade
+422	Off-key notes damage all nearby enemies (80–160%).
+423	Dance Lessons
+424	+3 ATK per Lv with whips.
+425	Slinging Arrow
+426	Whip strike on a distant target (140–300%).
+427	Humming
+428	Dance: HIT +2 per Lv.
+429	Fortune's Kiss
+430	Dance: Crit +11–20.
+431	Service for You
+432	Dance: max SP +11–20% and more SP regeneration.
+433	Scream
+434	A shrill scream stuns nearby enemies (30–50%).
+435	Please Don't Forget Me
+436	Paralyzing dance: curses nearby enemies (slower, weaker).
+437	Iron Fists
+438	+3 ATK per Lv with knuckles or bare fists.
+439	Summon Spirit Sphere
+440	Summons a spirit sphere (up to Lv spheres). Each sphere: ATK +3. Monk skills consume spheres.
+441	Flee
+442	FLEE +1.5 per Lv.
+443	Raging Triple Blow
+444	Normal attacks have a 29–20% chance to become a triple blow (120–300%).
+445	Occult Impaction
+446	Strike that pierces any defense (250–550%). Consumes 1 spirit sphere.
+447	Throw Spirit Sphere
+448	Hurls all spirit spheres (200–400% each).
+449	Mental Strength
+450	Skin like steel: DEF and MDEF +60, but slower. Consumes 5 spirit spheres.
+451	Asura Strike
+452	Consumes all SP and 5 spirit spheres: ATK × (8 + SP/10) + 400–1000. Never misses.
+453	Sword Mastery
+454	+4 ATK per Lv with dagger and sword.
+455	Back Stab
+456	Stabs in the back (340–700%), almost always hits.
+457	Snatcher
+458	Normal attacks steal an item on the side with a 2–11% chance.
+459	Strip Weapon
+460	Takes the target's weapon: attack −25% for 20 s.
+461	Strip Armor
+462	Takes the target's armor: DEF and VIT halved for 20 s.
+463	Raid
+464	Ambushes all enemies around you (180–340%), may stun.
+465	Intimidate
+466	Heavy strike (160–280%), intimidates the target.
+467	Axe Mastery
+468	+3 ATK per Lv with axe and sword.
+469	Potion Research
+470	Potions heal 5% more per Lv. Also raises the brewing rate.
+471	Pharmacy
+472	Brews potions, acid and fire bottles from herbs (requires a medicine bowl).
+473	Acid Terror
+474	Acid eats through any armor (140–300%, ignores DEF). Consumes an acid bottle.
+475	Bomb
+476	Throws a burning bottle (Fire, 140–220%). Consumes a fire bottle.
+477	Potion Pitcher
+478	Drinks an enhanced potion (Lv 1 Red … Lv 4 White, Lv 5 Blue for SP).
+479	Gloria Domini
+480	Holy spear of light (400–1000%).
+481	Pressure
+482	Strike that pierces any defense (400–800%).
+483	Sacrifice
+484	Sacrifices 9% HP for a strike that ignores DEF (240–600%).
+485	Shield Chain
+486	Fivefold shield throw (400–800%). Requires a shield.
+487	Double Casting
+488	Bolt spells are cast twice with a 30–70% chance.
+489	Mind Breaker
+490	MATK +20% per Lv.
+491	Memorize
+492	Cast time −12% per Lv.
+493	Soul Burn
+494	Burns the target's soul (Ghost, 500–900%).
+495	Arrow Vulcan
+496	Ninefold hail of arrows or sound (300–1200%).
+497	Tarot Card of Fate
+498	Draws a card for the target: damage, curse, sleep, stun, strip – or bad luck for you.
+499	Reverberation
+500	Sound explosion at a spot (400–800%).
+501	Moonlight Serenade
+502	Song: MATK +10–30% and more SP regeneration.
+503	Ninefold hail of arrows or whip strikes (300–1200%).
+504	Wink of Charm
+505	A charming glance puts the target to sleep (40–80%).
+506	Lovers' Song
+507	Dance: Crit +8–20 and damage +3% per Lv.
+508	Zen
+509	Instantly summons 5 spirit spheres.
+510	Palm Push
+511	Inner strike that ignores DEF (400–800%). Consumes 1 spirit sphere.
+512	Tiger Cannon
+513	Devastating punch (700–1500%). Costs 10% HP and 2 spirit spheres.
+514	Chain Combo
+515	Four lightning-fast blows (250–450%). Consumes 1 spirit sphere.
+516	Chase Walk
+517	Silently through the shadows: faster, more evasive, more critical.
+518	Full Strip
+519	Takes the target's weapon and armor at once.
+520	Blade Guard
+521	Fends off 10–30% of melee hits (even without a shield).
+522	Shadow Stab
+523	Stab from the shadows (500–900%), almost always hits.
+524	Acid Demonstration
+525	Acid and fire at once: Lv hits that ignore DEF. Consumes an acid bottle.
+526	Full Chemical Protection
+527	Chemically protects all equipment: DEF and MDEF rise.
+528	Slim Potion Pitcher
+529	Drinks a White Potion with 165–300% effect.
+530	Plant Cultivation
+531	Grows 1–5 herbs (Red, Yellow, White, Blue).
+532	Gold
+533	Red Potion
+534	Restores 45–65 HP.
+535	Orange Potion
+536	Restores 105–145 HP.
+537	Yellow Potion
+538	Restores 175–235 HP.
+539	White Potion
+540	Restores 325–405 HP.
+541	Blue Potion
+542	Restores 40–60 SP.
+543	Green Potion
+544	Cures poison, blindness, silence, curse, stun and freezing.
+545	Butterfly Wing
+546	Takes you to your save point.
+547	Fly Wing
+548	Teleports you to a random spot on the map.
+549	Lumen Ore
+550	Rare ore. The smith needs it for refining.
+551	Jellopy
+552	Fluff
+553	Mushroom Spores
+554	Beetle Shell
+555	Thorn Blossom
+556	Wolf Pelt
+557	Bee Sting
+558	Goblin Club
+559	Ancient Moss
+560	Scorpion Claw
+561	Old Bone
+562	Ember Core
+563	Lizard Scale
+564	Bat Wing
+565	Ghost Breath
+566	Shadow Shard
+567	Light Crystal
+568	Wyrm Scale
+569	Arrow
+570	Simple arrow. ATK 25, Neutral.
+571	Burning arrow. ATK 30, Fire.
+572	Crystal Arrow
+573	Ice-cold arrow. ATK 30, Water.
+574	Storm Arrow
+575	Arrow with wind feathers. ATK 30, Wind.
+576	Stone Arrow
+577	Arrow with a stone tip. ATK 30, Earth.
+578	Silver Arrow
+579	Blessed silver arrow. ATK 30, Holy – ideal against undead.
+580	Shadow Arrow
+581	Arrow of shadow wood. ATK 30, Shadow.
+582	Knife
+583	Stiletto
+584	Kris
+585	Crescent Dagger
+586	Short Sword
+587	Scimitar
+588	Broadsword
+589	Rune Sword
+590	Claymore
+591	Flamberge
+592	Glaive
+593	Partisan
+594	Mace
+595	Morning Star
+596	Hatchet
+597	Battle Axe
+598	Double Axe
+599	Wooden Staff
+600	Magic Wand
+601	Arcane Staff
+602	Crystal Staff
+603	Short Bow
+604	Composite Bow
+605	Long Bow
+606	Crossbow
+607	War Bow
+608	Blade Fist
+609	Claw Katar
+610	Storm Katar
+611	Cotton Shirt
+612	Jacket
+613	Adventurer's Suit
+614	Leather Armor
+615	Chain Mail
+616	Full Plate
+617	Silk Robe
+618	Holy Robe
+619	Buckler
+620	Round Shield
+621	Tower Shield
+622	Tiger Claw
+623	Studded Knuckle
+624	Dragon Claw
+625	Spellbook
+626	Tome
+627	Grimoire
+628	Fiddle
+629	Lute
+630	Harp
+631	Rope Whip
+632	Lariat
+633	Wire Whip
+634	Glasses
+635	Eye Patch
+636	HIT +3
+637	Sunglasses
+638	Immune to blindness.
+639	Monocle
+640	Pipe
+641	Rose in Mouth
+642	Iron Mask
+643	Gas Mask
+644	Immune to poison.
+645	Ribbon
+646	Iron Ore
+647	Raw ore. A smith tempers iron from it.
+648	Iron
+649	Tempered iron – base material for weapons.
+650	Coal
+651	Fuel for steel tempering.
+652	Steel
+653	Fine steel for better weapons.
+654	Star Crumb
+655	Sparkling dust. Each grain makes a forged weapon stronger.
+656	Flame Heart
+657	Fire element stone – for forging fire weapons.
+658	Mystic Frozen
+659	Water element stone – for forging water weapons.
+660	Rough Wind
+661	Wind element stone – for forging wind weapons.
+662	Great Nature
+663	Earth element stone – for forging earth weapons.
+664	Red Herb
+665	Healing herb for Red Potions.
+666	Yellow Herb
+667	Healing herb for Yellow Potions.
+668	White Herb
+669	Strong healing herb for White Potions.
+670	Blue Herb
+671	Spirit herb for Blue Potions.
+672	Empty Bottle
+673	For alchemists' potions and bottles.
+674	Medicine Bowl
+675	Consumed with every brewing attempt.
+676	Acid Bottle
+677	For Acid Terror and Acid Demonstration.
+678	For the Bomb skill.
+679	Headband
+680	Leather Cap
+681	Iron Helm
+682	Pointed Hat
+683	Hood
+684	Wool Cape
+685	Rider's Cloak
+686	Sandals
+687	Boots
+688	Feather Boots
+689	Ring of Power
+690	Ring of Wisdom
+691	Clip
+692	Lucky Brooch
+693	LUK +2, Crit +1
+694	Blub!
+695	Blub blub ♥
+696	AGI +1, FLEE +3
+697	*munch*
+698	VIT +1, Max HP +60
+699	Pff!
+700	Shroom-shroom!
+701	DEF +3
+702	Zzz...
+703	ATK +10
+704	Woof!
+705	Awoooo!
+706	HIT +6, Crit +2
+707	Bzzz!
+708	Buzz buzz
+709	INT +2, MDEF +3
+710	Hehehe!
+711	Fire! Fire!
+712	INT +1, Max SP +50
+713	Whooo~
+714	AGI +2, 1% life steal
+715	Kiii!
+716	Kikiki!
+717	Unripe Apple
+718	Tender Carrot
+719	Glow Mushroom
+720	Dewdrop Leaf
+721	Juicy Bone
+722	Honeycomb
+723	Ember Coal
+724	Soul Lantern
+725	Night Fruit
+726	Apple Juice
+727	Pet Food
+728	Blossom Nectar
+729	Fresh Meat
+730	Ether Elixir
+731	Aloof
+732	Shy
+733	Cordial
+734	Loyal
+735	Taming bait for %s. Use it and click the monster – the weaker it is, the better the odds.
+736	A pet egg. Use it to hatch your %s. Loyalty bonus: %s
+737	Pet food. Favorite food of: 
+738	Meadow Friends
+739	Pack Hunt
+740	Golem Armor
+741	Shadow Pact
+742	Desert Wind
+743	Spirit World
+744	Warrior's Bond
+745	Crystal Hoard
+746	Stun
+747	Freeze
+748	Blindness
+749	Silence
+750	Sleep
+751	Curse
+752	Max HP
+753	Max SP
+754	Crit
+755	Perfect Dodge
+757	Max HP %+d%%
+758	Max SP %+d%%
+759	Damage %+d%%
+760	%d%% of damage as HP
+761	Armor element: 
+762	Weapon element: 
+763	+%d%% damage against %s
+764	medium
+765	large
+766	 monsters
+767	+%d%% damage against element %s
+768	−%d%% damage from %s
+769	−%d%% damage from element %s
+770	%d%% chance of %s on attack
+771	Immune to 
+772	+%d%% damage against MVPs
+773	Gelblob
+774	Escape
+775	Meadow Hare
+776	Spore Heal
+777	Mushling
+778	Close Shell
+779	Shell Beetle
+780	Thorn Shot
+781	Thornling
+782	Rending Bite
+783	Forest Wolf
+784	Poison Sting
+785	Stinger Bee
+786	Tantrum
+787	Wood Goblin
+788	Earth Stomp
+789	Moss Golem
+790	Sand Scorpion
+791	Bone Slash
+792	Wrath of the Dead
+793	Skeleton Warrior
+794	Teleport
+795	Fire Imp
+796	Tail Whip
+797	Desert Lizard
+798	Cave Bat
+799	Fade
+800	Will-o'-Wisp
+801	Shadow Leap
+802	Assassin's Stab
+803	Shadow Goblin
+804	Frost Quake
+805	Crystal Heal
+806	Crystal Golem
+807	Call of the Deep
+808	Crystal Shard
+809	Ice Quake
+810	Crystal Regeneration
+811	Primal Wrath
+812	Crystal Wyrm
+814	Lumora Meadows
+815	Whisperwood
+816	Embersand Desert
+817	Crystal Cave 1
+818	Crystal Cave 2
+820	Type: %s   ATK: %d
+822	Element: 
+823	Slot: %s   DEF: %d
+825	Can be compounded into: 
+828	Requires Base Lv %d   Slots: %d
+829	Only: 
+830	Weight: %d
+831	You have mastered the basics, %s. Which path will you choose?
+832	Job Change
+833	Reset stats & skills
+834	Bye
+835	Welcome to Lumora! To choose a job you need job level 10 and the Basic Skill at Lv 9.\n\nTip: you spend skill points in the skill window (K).
+836	Tell me about the jobs
+837	You've come a long way as a %s. Ready for the next step?
+838	From job level 40 you can choose your second job. You are at job level %d.
+839	You have reached the summit, %s – base level 99 and job level 50. Like the legends of Valhalla you can be reborn: you start over as a Novice, but stronger (100 stat points, +25%% HP and SP), and can then advance to %s.

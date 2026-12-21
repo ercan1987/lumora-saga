@@ -12,6 +12,7 @@ uniform vec3 high_tint = vec3(1.06, 1.01, 0.92);
 uniform float sat = 1.1;
 uniform float contrast = 1.06;
 uniform float bloom = 0.35;
+uniform int taps = 12;   // Grafikstufe: 0 / 6 / 12 Abtastpunkte
 
 const vec2 TAPS[12] = vec2[](
 	vec2(-0.326, -0.406), vec2(-0.840, -0.074), vec2(-0.696, 0.457), vec2(-0.203, 0.621),
@@ -30,14 +31,16 @@ void fragment() {
 	vec3 glow = vec3(0.0);
 	float r = max(b * 2.2, 3.0 * res);
 	for (int i = 0; i < 12; i++) {
+		if (i >= taps) { break; }
 		vec3 s = texture(scr, uv + TAPS[i] * SCREEN_PIXEL_SIZE * r).rgb;
 		acc += s;
 		glow += max(s - vec3(0.72), vec3(0.0));
 	}
-	if (b > 0.15) {
-		col = mix(col, acc / 13.0, clamp(b / 2.0, 0.0, 1.0));
+	float nt = float(taps);
+	if (b > 0.15 && taps > 0) {
+		col = mix(col, acc / (nt + 1.0), clamp(b / 2.0, 0.0, 1.0));
 	}
-	col += glow / 12.0 * bloom;
+	col += glow / max(nt, 1.0) * bloom;
 	// Farbabstimmung
 	float l = dot(col, vec3(0.299, 0.587, 0.114));
 	col = mix(vec3(l), col, sat);

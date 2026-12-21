@@ -69,6 +69,7 @@ func _ready() -> void:
 	torch.light_energy = 0.0
 	torch.shadow_enabled = false
 	add_child(torch)
+	Settings.quality_changed.connect(apply_quality)
 	target_ring = _ring(Color(1, 0.3, 0.3))
 	hover_ring = _ring(Color(1, 1, 0.6))
 	# Nachbearbeitung (Tilt-Shift, Vignette, Farbabstimmung) liegt unter Namen/Leisten
@@ -724,6 +725,12 @@ func _build_grass(gen: MapGen) -> void:
 				spots.append(Vector3(x + rng.randf(), 0, y + rng.randf()))
 	if spots.is_empty():
 		return
+	# gemischt, damit eine niedrigere Grafikstufe gleichmäßig ausdünnt statt Kartenteile abzuschneiden
+	for i in range(spots.size() - 1, 0, -1):
+		var j = rng.randi_range(0, i)
+		var tmp = spots[i]
+		spots[i] = spots[j]
+		spots[j] = tmp
 	# Grasbüschel aus 9 schmalen, leicht geneigten Halmen
 	var st = SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -784,6 +791,8 @@ void fragment() {
 	mmi.material_override = m
 	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	map_root.add_child(mmi)
+	grass_mm = mm
+	apply_quality()
 
 
 func _ambient_particles() -> void:
@@ -831,12 +840,62 @@ func _ambient_particles() -> void:
 	ambient_fx.color = c
 	ambient_fx.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	map_root.add_child(ambient_fx)
+	ambient_base = ambient_fx.amount
+	perf_t = 0.0
+	perf_frames = 0
+	perf_time = 0.0
 	_ambient_fall()
 	_god_rays()
+	apply_quality()
 
 
 var fall_fx: CPUParticles3D
 var rays: Node3D
+var grass_mm: MultiMesh
+var ambient_base := 70
+var perf_t := 0.0
+var perf_frames := 0
+var perf_time := 0.0
+
+
+## Grafikstufe anwenden (0 Niedrig · 1 Mittel · 2 Hoch) – sofort, ohne Neuaufbau der Karte
+func apply_quality() -> void:
+	var q: int = Settings.quality
+	if sun:
+		sun.shadow_enabled = q >= 1
+		sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS if q >= 2 else DirectionalLight3D.SHADOW_ORTHOGONAL
+		RenderingServer.directional_shadow_atlas_set_size(4096 if q >= 2 else 2048, true)
+	if env:
+		env.glow_enabled = q >= 1
+	if post and post.material:
+		post.material.set_shader_parameter("taps", [0, 6, 12][q])
+	if grass_mm and is_instance_valid(grass_mm):
+		grass_mm.visible_instance_count = int(grass_mm.instance_count * [0.35, 0.65, 1.0][q])
+	if ambient_fx and is_instance_valid(ambient_fx):
+		ambient_fx.amount = maxi(8, int(ambient_base * [0.3, 0.6, 1.0][q]))
+	if fall_fx and is_instance_valid(fall_fx):
+		fall_fx.visible = q >= 1
+	if rays and is_instance_valid(rays):
+		rays.visible = q >= 2
+
+
+## Automatische Anpassung: bleibt die Bildrate längere Zeit niedrig, eine Stufe tiefer schalten
+func _perf_watch(delta: float) -> void:
+	if not Settings.auto_quality or Settings.quality == 0 or not OS.get_cmdline_user_args().is_empty():
+		return
+	perf_t += delta
+	if perf_t < 3.0:
+		return  # Laden und Aufbau ignorieren
+	perf_frames += 1
+	perf_time += delta
+	if perf_time >= 6.0:
+		var fps = perf_frames / perf_time
+		perf_frames = 0
+		perf_time = 0.0
+		if fps < 38.0:
+			Settings.set_value("quality", Settings.quality - 1)
+			perf_t = 0.0
+			Game.msg.emit("Grafik automatisch auf „%s“ gesenkt (%d FPS) – änderbar unter Menü › Grafik." % [Settings.QUALITY_NAMES[Settings.quality], int(fps)], Color(1, 0.85, 0.5))
 
 
 func _ambient_fall() -> void:
@@ -1640,6 +1699,7 @@ func _sync_pixel_cam() -> void:
 func _process(delta: float) -> void:
 	if world == null or world.player == null or map_root == null:
 		return
+	_perf_watch(delta)
 	var tp = to3(world.player.position)
 	focus = focus.lerp(tp, min(1.0, delta * 8.0))
 	rig.position = focus
@@ -1889,6 +1949,7 @@ func _proj(p: Vector2, h_units: float):
 
 
 func _text(f: Font, pos: Vector2, s: String, size: int, col: Color, outline: Color = Color(0.04, 0.03, 0.08)) -> void:
+	s = Tr.t(s)
 	var wdt = f.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
 	var p = pos - Vector2(wdt / 2, 0)
 	overlay.draw_string_outline(f, p, s, HORIZONTAL_ALIGNMENT_LEFT, -1, size, 4, outline)

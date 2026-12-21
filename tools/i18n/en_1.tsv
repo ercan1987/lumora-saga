@@ -1,0 +1,417 @@
+3	Neutral
+4	Water
+5	Earth
+6	Fire
+7	Wind
+8	Poison
+9	Holy
+10	Shadow
+11	Ghost
+12	Undead
+13	Formless
+14	Brute
+15	Plant
+16	Insect
+17	Demon
+18	Demi-Human
+19	Dragon
+20	Small
+21	Medium
+22	Large
+23	Fist
+24	Dagger
+25	Sword
+26	Two-Handed Sword
+27	Spear
+28	Mace
+29	Axe
+30	Staff
+31	Bow
+32	Katar
+33	Knuckle
+34	Book
+35	Instrument
+36	Whip
+37	Weapon
+38	Shield
+39	Upper Head
+40	Middle Head
+41	Lower Head
+42	Armor
+43	Garment
+44	Shoes
+45	Accessory
+46	Novice
+47	Every adventurer starts out as a Novice.
+48	Swordsman
+49	Sturdy melee fighter with lots of HP. Strong with swords.
+50	Mage
+51	Casts elemental magic from afar. Little HP, lots of SP.
+52	Archer
+53	Ranged fighter with a bow. Relies on dexterity (DEX).
+54	Acolyte
+55	Healer and supporter. Strong against the undead.
+56	Thief
+57	Quick and evasive. Steals items from monsters.
+58	Merchant
+59	Trades cheaper, carries more and strikes with gold.
+60	Knight
+61	Armored elite warrior.
+62	Wizard
+63	Master of area spells.
+64	Hunter
+65	Master archer with falcon and traps.
+66	Priest
+67	Holy magic, protection and destruction of evil.
+68	Assassin
+69	Deadly shadow warrior with katar.
+70	Blacksmith
+71	Weapon expert with powerful buffs.
+72	Crusader
+73	Holy shield bearer: blocks attacks, fights with shield and holy light.
+74	Sage
+75	Learned battle mage: enchants weapons with elements and fights with books.
+76	Bard
+77	Plays songs that empower and strikes with sound waves from afar.
+78	Dancer
+79	Dances spells of encouragement and swings the whip.
+80	Monk
+81	Martial artist with spirit spheres, Triple Attack and the dreaded Asura Strike.
+82	Rogue
+83	Cunning thief: steals on the side, disarms foes and stabs them in the back.
+84	Alchemist
+85	Brews potions and acids, throws fire bottles and heals with potion throws.
+86	Lord Knight
+87	Legendary knight: Berserk, Spiral Pierce and Parry.
+88	High Wizard
+89	Master of arcane power: Gravitation Field and Napalm Vulcan.
+90	Sniper
+91	Infallible marksman with Falcon Assault and Sharp Shooting.
+92	High Priest
+93	Holy guardian: Assumptio and Judex.
+94	Assassin Cross
+95	Shadow of death: Enchant Deadly Poison and Meteor Assault.
+96	Whitesmith
+97	Grand master smith: Cart Termination and Melt Down.
+98	Paladin
+99	Holy avenger: Gloria Domini, Pressure and Shield Chain.
+100	Professor
+101	Master of learning: Double Casting, Mind Breaker and Soul Burn.
+102	Clown
+103	Jester of fate: Arrow Vulcan and Tarot Card of Fate.
+104	Gypsy
+105	Dancer of fate: Arrow Vulcan, Wink of Charm and Lovers' Song.
+106	Champion
+107	Grand master of the fist: Zen, Palm Push and Tiger Cannon.
+108	Stalker
+109	Shadow among shadows: Chase Walk and Full Strip.
+110	Creator
+111	Master of alchemy: Acid Demonstration and Full Chemical Protection.
+112	Basic Skill
+113	Basics of adventuring. From Lv 3: Sit (X). Lv 9 needed for a job change.
+114	First Aid
+115	Heals 5 HP.
+116	Sword Mastery
+117	+4 ATK per Lv with daggers/swords.
+118	Two-Handed Sword Mastery
+119	+4 ATK per Lv with two-handed swords.
+120	Increase HP Recovery
+121	Regenerates an extra 5 HP + 0.2% max HP per Lv every 10 s.
+122	Bash
+123	Powerful strike: 130–400% damage, higher hit chance.
+124	Magnum Break
+125	Fire explosion around you (Fire, 120–300%).
+126	Endure
+127	DEF +2–12 and MDEF +1–10 for 10–37 s.
+128	Vitality
+129	Max HP +2% and HP regeneration +1 per Lv.
+130	Provoke
+131	ATK +5–32, DEF −1–10 for 30 s (battle fury).
+132	Fire Bolt
+133	Fire bolts, 1 hit per Lv (Fire).
+134	Cold Bolt
+135	Ice bolts, 1 hit per Lv (Water).
+136	Lightning Bolt
+137	Lightning, 1 hit per Lv (Wind).
+138	Soul Strike
+139	Ghost bolts, (Lv+1)/2 hits, +5% per Lv against undead.
+140	Frost Diver
+141	Water spell, freezes the target (38–65%).
+142	Napalm Beat
+143	Ghost damage to the target and its surroundings.
+144	Increase SP Recovery
+145	+3 SP regeneration per Lv.
+146	Thunderstorm
+147	Lightning strikes an area: 1 hit (80%) per Lv (Wind).
+148	Fire Wall
+149	Blazing flames (3–12 hits of 50% each), push enemies back (Fire).
+150	Owl's Eye
+151	+1 DEX per Lv.
+152	Vulture's Eye
+153	+1 HIT and +1 range (bow) per Lv.
+154	Double Strafe
+155	Two arrows, 110–200% damage each. Requires a bow.
+156	Arrow Shower
+157	Rain of arrows on the target and its surroundings.
+158	Improve Concentration
+159	Raises AGI and DEX by 3–12.
+160	Bow Mastery
+161	+3 ATK per Lv with bows.
+162	Precision
+163	Crit +1 and HIT +1 per Lv with bows.
+164	Arrow Repel
+165	Heavy arrow (150%), knocks the target back.
+166	Heal
+167	Restores HP. Deals Holy damage to undead. Click yourself or a target.
+168	Divine Protection
+169	+3 DEF per Lv against undead and demons.
+170	Demon Bane
+171	+3 ATK per Lv against undead and demons.
+172	Blessing
+173	Raises STR, INT and DEX by 1–10.
+174	Increase AGI
+175	Raises AGI by 3–12 and movement speed by 25%.
+176	Inner Prayer
+177	SP regeneration +2 and max SP +6 per Lv.
+178	Angelus
+179	DEF +3 per Lv for 60–330 s.
+180	Holy Cross Sign
+181	Holy sign around you (72–180%), double damage against undead/demons.
+182	Double Attack
+183	5% per Lv chance for a double hit with daggers. +1 HIT per Lv.
+184	Improve Dodge
+185	+3 FLEE per Lv.
+186	Steal
+187	Steals an item from a monster (once per monster). Chance rises with Lv and DEX.
+188	Envenom
+189	Poison attack (+15 ATK per Lv), may poison.
+190	Dagger Mastery
+191	+3 ATK per Lv with daggers.
+192	Sand Attack
+193	Throws sand in the face (130%, Earth), may stun.
+194	Survival
+195	Max HP +15 and DEF +1 per Lv.
+196	Backstab Mastery
+197	Critical hit rate +1 per Lv.
+198	Enlarge Weight Limit
+199	+200 carrying capacity per Lv.
+200	Discount
+201	NPC purchase prices 7–25% cheaper.
+202	Overcharge
+203	Selling prices 7–25% higher.
+204	Mammonite
+205	Strike with 150–600% damage. Costs 100 gold per Lv.
+206	Crazy Uproar
+207	STR +4 for 5 minutes.
+208	Pushcart
+209	Allows a pushcart (rent one from Lia): 100 slots, 8000 weight. Speed 55–100%.
+210	Vending
+211	Opens a vending stall with goods from the pushcart (Lv+2 kinds of goods).
+212	Spear Mastery
+213	+4 ATK per Lv with spears.
+214	Pierce
+215	Pierces: 1/2/3 hits against small/medium/large enemies.
+216	Bowling Bash
+217	Whirling strike (140–500%) that also hits bystanders.
+218	Two-Hand Quicken
+219	+30% attack speed.
+220	Brandish Spear
+221	Whirling spear strike from the Peco (120–300%), hits everyone nearby. Requires spear + Peco.
+222	Counter Attack
+223	Crit +10 and FLEE +4 per Lv for 10–18 s.
+224	Peco Peco Riding
+225	Allows riding a Peco (from the stable master at the town guard). +25% speed, +1000 carrying capacity.
+226	Cavalier Mastery
+227	Reduces the attack speed penalty while riding (−50% → 0% at Lv 5).
+228	Aura Blade
+229	Blade of light: ATK +20 per Lv (ignores DEF).
+230	Jupitel Thunder
+231	Ball of lightning with 3–12 hits (Wind).
+232	Heaven's Drive
+233	Earth spikes burst from the ground (Earth, area).
+234	Storm Gust
+235	Mighty ice storm, freezes enemies (Water, large area).
+236	Meteor Storm
+237	Meteors fall from the sky (Fire, large area, stun).
+238	Frost Nova
+239	Wave of ice around you, freezes (Water).
+240	Fire Pillar
+241	A pillar of flame erupts from the ground (3–12 hits, Fire).
+242	Earth Spike
+243	Stone spikes, 1 hit per Lv (Earth).
+244	Sightrasher
+245	Ring of fire around you (120–300%), pushes everyone back.
+246	Magic Amplification
+247	MATK +5% per Lv for 30 s.
+248	Blitz Beat
+249	Your falcon attacks at random during bow attacks (chance: LUK/3 %).
+250	Beast Bane
+251	+4 ATK per Lv against brutes and insects.
+252	Sharp Shooting
+253	Piercing shot (250–450%), +20% critical.
+254	Blast Mine
+255	Exploding trap, damage based on DEX and INT (Fire).
+256	Falcon Strike
+257	Your falcon dives: 1 hit per Lv, damage by DEX and INT, ignores evasion.
+258	Steel Crow
+259	Falcon damage +6 per Lv.
+260	Land Mine
+261	Earth mine, stuns (damage by DEX and INT).
+262	Ankle Snare
+263	Leg trap holds enemies in place (little damage, high bind chance).
+264	Holy Light
+265	Beam of holy light (125%).
+266	Kyrie Eleison
+267	Shield absorbs damage (12–30% of max HP).
+268	Impositio Manus
+269	Weapon ATK +5 per Lv.
+270	Sanctuary
+271	Heals 25 HP per Lv every second for 10 s.
+272	Magnus Exorcismus
+273	Holy field. +50% against undead and demons.
+274	Mace Mastery
+275	+3 ATK and +1 HIT per Lv with maces.
+276	Aspersio
+277	Your weapon becomes holy (Holy element) for 60–180 s.
+278	Turn Undead
+279	Blinding beam (180–450%), double damage against undead and demons.
+280	Gloria
+281	LUK +6 per Lv for 10–30 s.
+282	Katar Mastery
+283	+3 ATK per Lv with katars.
+284	Sonic Blow
+285	8 lightning-fast strikes (350–800%). Requires a katar.
+286	Grimtooth
+287	Ranged attack that hits enemies in the area.
+288	Venom Dust
+289	Poison cloud, poisons enemies in the area.
+290	Enchant Poison
+291	Blade turns poisonous (Poison element), ATK +3 per Lv.
+292	Lethal Precision
+293	Crit +1 per Lv with katars (counts double).
+294	Sonic Acceleration
+295	Damage +2% and HIT +4 per Lv.
+296	Cloaking
+297	FLEE +6 per Lv, faster movement.
+298	Weaponry Research
+299	+2 ATK and +2 HIT per Lv.
+300	Hammer Fall
+301	Shockwave around you, stuns enemies.
+302	Adrenaline Rush
+303	Power Thrust
+304	Damage +5% per Lv.
+305	Skin Tempering
+306	DEF +2 and MDEF +1 per Lv.
+307	Maximize Power
+308	Damage +10–30% and ATK +10 per Lv.
+309	Weapon Perfection
+310	HIT +5 and ATK +4 per Lv.
+311	Greed
+312	Picks up all items within 2 cells at once.
+313	Firm Grip
+314	Firm grip: ATK +4.
+315	Berserk
+316	Double damage, +30% attack speed – but less DEF and FLEE.
+317	Spiral Pierce
+318	Fivefold spiral thrust with the spear (300–700% in total).
+319	Parry
+320	Parry with the two-hander: FLEE +15–60, DEF +6–15.
+321	Spear Dynamo
+322	ATK +15 and HIT +5 per Lv.
+323	Mystical Amplification
+324	MATK +5% and INT +1 per Lv.
+325	Gravitation Field
+326	Gravity field (neutral), multiple hits, may stun.
+327	Napalm Vulcan
+328	Ghost explosions, 1 hit per Lv.
+329	Soul Storage
+330	Max SP +2% and SP regeneration +1 per Lv.
+331	Falcon Assault
+332	Mighty falcon dive (200–400% falcon damage).
+333	True Sight
+334	Crit +2, HIT +3 and ATK +4 per Lv.
+335	Wind Walk
+336	Light-footed: speed +4% and FLEE +1 per Lv.
+337	Sharp Shooting
+338	Arrow pierces everything (300–500%), +30% critical.
+339	Assumptio
+340	Divine shield: DEF and MDEF +8 per Lv.
+341	Meditatio
+342	SP regeneration +3 and max SP +1% per Lv.
+343	Judex
+344	Holy cross (160–340%) on the target.
+345	Basilica
+346	Holy ground: heals every second and protects.
+347	Enchant Deadly Poison
+348	Poison on the blade: damage +75–175%.
+349	Meteor Assault
+350	Leap into the midst of enemies (140–500%), may stun.
+351	Soul Breaker
+352	Ranged attack from blade and soul (200–650%).
+353	Advanced Katar Mastery
+354	Damage with katars +4% per Lv.
+355	Cart Boost
+356	Speeding along with the pushcart: speed +40%.
+357	Melt Down
+358	Glowing weapon: ATK +10 and damage +2% per Lv.
+359	Cart Termination
+360	Rams the target with the pushcart (230–950%). Costs gold, requires a pushcart.
+361	Master Smith
+362	ATK +6 and HIT +2 per Lv. Forging succeeds 5% more often per Lv.
+363	Forging
+364	Opens the forge: make iron, steel and weapons – with element stone and star crumbs.
+365	Iron Tempering
+366	Allows iron from iron ore. +5% success per Lv.
+367	Steel Tempering
+368	Allows steel from iron and coal. +5% success per Lv.
+369	Smith Dagger
+370	Forge daggers. +10% success per Lv.
+371	Smith Sword
+372	Forge swords. +10% success per Lv.
+373	Smith Axe
+374	Forge axes. +10% success per Lv.
+375	Smith Mace
+376	Forge maces. +10% success per Lv.
+377	Smith Spear
+378	Forge spears. +10% success per Lv.
+379	Faith
+380	Max HP +200 and −5% holy damage per Lv.
+381	Spear Mastery
+382	Guard
+383	Blocks 8–35% of all melee hits. Requires a shield.
+384	Smite
+385	Rams with the shield (120–200%), stuns and knocks back.
+386	Shield Boomerang
+387	Throws the shield at distant enemies (130–250%).
+388	Holy Cross
+389	Two holy strikes (135–450%), may blind.
+390	Grand Cross
+391	Holy cross around you (140–500%), costs 20% of your HP. +50% against undead and demons.
+392	Defender
+393	−20–80% damage from ranged attacks, but slower. Requires a shield.
+394	Study
+395	+3 ATK and some attack speed per Lv with books.
+396	Endow Blaze
+397	Your weapon gains the Fire element.
+398	Endow Tsunami
+399	Your weapon gains the Water element.
+400	Endow Tornado
+401	Your weapon gains the Wind element.
+402	Endow Quake
+403	Your weapon gains the Earth element.
+404	Lv hits of earth magic (100% each).
+405	Heaven's Quake
+406	Earthquake in an area (Lv hits of 125% each).
+407	Music Lessons
+408	+3 ATK per Lv with instruments.
+409	Melody Strike
+410	Sends a sound wave at a distant target (140–300%).
+411	A Whistle
+412	Song: FLEE and perfect dodge +1 per Lv.
+413	Assassin Cross of Sunset
+414	Song: attack speed +11–20%.
+415	A Poem of Bragi
+416	Song: cast time −6–33%.
+417	The Apple of Idun
+418	Song: max HP +7–25% and more HP regeneration.
+419	Dumb Joke

@@ -1,0 +1,327 @@
+840	Rebirth
+841	A true %s! With base level 99 and job level 50 you can be reborn with me and become a transcendent hero.
+842	A transcendent %s! The crystal cave east of the desert hides an ancient wyrm. Are you strong enough?
+843	Are you sure? You lose your levels, stats and skills and start over as a Novice. You keep your equipment and your gold.
+844	Yes, I want to be reborn!
+845	Better not
+846	Rebirth!
+847	You have been reborn! Spend your 100 stat points (C).
+848	%s has been reborn!
+849	Welcome back to life, %s. Your path leads you once more through %s – and in the end to %s.
+850	Back
+851	Choose your job:
+852	%s\n\n%s\n\nWeapons: %s\n\nAre you sure? This is final.
+853	Yes, I'll become a %s!
+854	Job change!
+855	You are now a %s! Elva gives you a weapon and potions.
+856	Congratulations, %s! I've put a weapon in your inventory. Equip it in the inventory (I).
+857	 or 
+858	%s, later %s\n\n%s\nWeapons: %s
+859	Next
+860	I can reset your stat points and skill points so you can spend them anew. That costs %d gold.
+861	Reset (%d gold)
+862	You don't have enough gold.
+863	Done! You now have %d stat points and %d skill points to spend.
+864	Potions, wings, feathers – everything an adventurer needs! And for animal lovers: taming bait and food.
+865	Buy
+866	Pet supplies
+867	Sell
+868	How do I tame a pet?
+869	Every tameable monster likes a certain bait – Gelblobs love unripe apples, forest wolves juicy bones. Use the bait and tap the monster. The more exhausted it is, the sooner it trusts you. Your companion then hatches from the egg. Feed it regularly with its favorite food and it becomes loyal and helps you in battle!
+870	Hrmph. Good weapons, solid armor. And with lumen ore I make your gear stronger – if luck is on your side.
+871	Buy equipment
+872	Buy materials
+873	Refine
+874	How do cards work?
+875	Forging & brewing?
+876	Monsters sometimes drop cards. Equipment with free slots [n] can hold cards. Select the card in the inventory and tap »Compound«. Careful: cards stay in for good!\n\nSome cards are stronger together – a card set. Check a card's description.
+877	Smiths temper iron ore into iron, iron and coal into steel – and forge weapons from them. With an element heart the weapon gets an element, each star crumb makes it stronger. Your name then stands on the blade!\n\nAlchemists brew potions, acid and fire bottles with a medicine bowl, herbs and empty bottles.
+878	Welcome to the Lumora travel service – like the Kafra ladies in the kingdom! I save your point, keep your things in storage and take you to places you know.
+879	Save here
+880	Open storage (40 gold)
+881	Rent a pushcart (800 gold)
+882	Your save point is now here in Lumora.
+883	The storage fee is 40 gold.
+884	I only rent pushcarts to merchants who have learned to pull one (skill »Pushcart«).
+885	You already have a pushcart! Open it with W.
+886	Here you go, your pushcart! Take good care of it. You can open it with W.
+887	I can only take you to places you have already visited.
+888	%s (%d gold)
+889	Where would you like to go?
+890	You don't have enough gold for that.
+891	May the light protect you. Shall I heal and bless you?
+892	Yes, please
+893	No thanks
+894	Sana heals you and casts Blessing and Increase AGI.
+895	East of the town lie the Lumora Meadows. Gelblobs and hares are ideal for beginners (Lv 1–10).
+896	Beyond the meadows begins Whisperwood. Forest wolves and stinger bees attack on their own! (Lv 12–25)
+897	South of the town lies the Embersand Desert. Skeleton warriors are undead – Heal and fire hurt them badly. (Lv 25–40)
+898	Elements matter! Fire beats earth, water beats fire, wind beats water, earth beats wind. Ghosts take hardly any normal damage.
+899	Weapon sizes matter too: daggers are good against small monsters, axes and spears against large ones.
+900	While sitting (X) you regenerate twice as fast. You need Basic Skill Lv 3 for that.
+901	Deep inside the crystal cave dwells the Crystal Wyrm – an MVP boss. Take enough potions!
+902	If you are defeated, you lose 1% of your base EXP (not as a Novice) and wake up at your save point.
+903	Another tip
+904	Bounty jobs
+905	Peco stable
+906	Thanks
+907	We only rent Pecos to knights who have learned to ride (skill »Peco Peco Riding«).
+908	A splendid Peco for a knight! Rent: 2,500 gold. On it you move faster and carry more – only striking takes a little longer until you master Cavalier Mastery.
+909	Rent a Peco (2,500 gold)
+910	Mounted! You can dismount and mount again in the menu.
+911	Your Peco is already waiting.
+912	Mount
+913	Dismount
+914	Return the Peco
+915	Thank you, we'll take good care of it.
+916	You are riding your Peco.
+917	You dismounted.
+918	Duels are only possible online.
+919	You are busy right now.
+920	Duels are forbidden in town – go outside the gates.
+921	You challenge %s to a duel!
+922	Duel
+923	%s challenges you to a duel! Whoever drops to 1 HP first loses (no death, no penalty).
+924	Accept
+925	Decline
+926	%s declined the duel.
+927	Duel against %s! Tap them to attack.
+928	You won the duel against %s!
+929	You lost the duel against %s.
+930	Your duel opponent is gone.
+932	%s has worn off.
+933	%s equipped as ammunition (%d).
+934	No arrows! Equip arrows (available from Mira).
+935	Only 50 arrows left.
+936	+%d base EXP, +%d job EXP
+937	Base level %d reached! +%d stat points
+938	Job level %d reached! +1 skill point
+939	You lose %d base EXP.
+940	Too heavy! You can't carry %s.
+941	Your job can't use this weapon.
+942	Requires base level %d.
+943	Your job can't wear that.
+944	Strong 
+945	Very Strong 
+946	Very Very Strong 
+947	Water 
+948	Earth 
+949	Fire 
+950	Wind 
+951	 of 
+954	%s was compounded into %s.
+955	Connected online.
+956	Offline mode (online play only in the browser).
+957	Welcome to Lumora, %s!
+958	Tap to walk and tap monsters to attack. Talk to the NPCs on the square.
+959	The Lumora Meadows lie to the east (portal on the right).
+960	Welcome!
+961	You are a Novice in the town of Lumora.\n\n• Tap/click: walk, attack, talk, pick up\n• Status (C), Items (I), Equipment (E), Skills (K), Social (G)\n• 1–9: hotbar · X: sit · Enter: chat · Alt+1–0: emotes\n• Hold right mouse button + drag: rotate camera · Mouse wheel: zoom · Double right-click: reset camera\n\nGoal: reach job level 10 and Basic Skill Lv 9, then choose a job with job master Elva.\nYou see other players automatically when they are on the same map.
+962	Name taken
+963	The name »%s« is already taken online or invalid. Please choose another one (2–16 characters):
+964	Online sign-in failed – you keep playing offline.
+965	Signed in online as %s.
+967	[MVP] 
+968	%s is here.
+969	%s has left.
+970	(You now control the monsters on this map.)
+972	Party
+973	Guild
+975	[All] %s: %s
+976	[from %s] %s
+977	Offline – only local chat available.
+978	You are not in a party.
+979	[Party] %s: %s
+980	You are not in a guild.
+981	[Guild] %s: %s
+982	[to %s] %s
+983	%s is not online.
+986	Channel %s: %s
+987	Network: %s
+988	Job Master Elva
+989	Merchant Mira
+990	Smith Borin
+991	Guide Lia
+992	Healer Sana
+993	Guard Tomas
+999	Ⓐ Select   Ⓑ Back
+1001	Tabs
+1002	You stand up.
+1003	Sitting requires Basic Skill Lv 3.
+1004	You sit down. (Double regeneration)
+1005	Your vending stall is open. Close it to move on.
+1006	You are overweight and can't attack!
+1008	Hunt %d× %s
+1009	Collect %d× %s
+1010	Job done: %s – report to Guard Tomas!
+1011	You can accept at most %d jobs at once.
+1012	Job accepted: %s (%s)
+1013	Reward: %d base EXP, %d job EXP, %s gold%s
+1014	Job Log
+1015	Bounty jobs – Guard Tomas
+1016	Your jobs (%d/%d) · completed in total: %d
+1017	None yet – choose a job below.
+1019	Turn in
+1020	Cancel
+1021	New jobs and rewards are available from Guard Tomas in Lumora.
+1022	Notice board
+1023	%s  (Lv %d, %s)\n   Reward: %s base · %s job · %s gold%s
+1024	New notices
+1025	Jobs
+1027	Low
+1028	High
+1030	First monster defeated
+1031	First job
+1032	Second job
+1033	Reborn
+1034	Transcendent Hero
+1035	Base level 50
+1036	Base level 99
+1037	Loyal Companion
+1038	Bounty Hunter (10 jobs)
+1039	First Trade
+1040	Duel Winner
+1041	Master Smith (+7)
+1044	not available
+1045	Achievement: %s
+1047	A classic adventure in the spirit of Ragnarok
+1049	Continue
+1050	New Adventure
+1051	Load with account code
+1052	A new character overwrites your\nprevious save. Continue?
+1053	Yes, start over
+1054	Character Creation
+1055	Enter name
+1056	Hero
+1057	Hair:
+1058	Distribute the base stats.\nEach pair adds up to 10.
+1059	STR: melee ATK, carrying capacity\nAGI: attack speed, FLEE\nVIT: HP, defense\nINT: magic, SP\nDEX: hit, ranged, cast time\nLUK: critical, luck
+1060	Begin the adventure!
+1061	Paste your account code (Menu › Copy account code):
+1062	Account Code
+1063	Load
+1064	Invalid code.
+1065	No connection (only available in the browser).
+1066	Loading…
+1067	Loading failed: wrong code?
+1068	Save data corrupted.
+1069	busy
+1070	Trade request
+1071	%s wants to trade with you.
+1072	%s declined the trade%s.
+1073	The trade was cancelled
+1074	Purchase failed: %s
+1075	Your trading partner is gone.
+1076	Trading is only possible online.
+1077	You are already trading or have a stall open.
+1078	You are too far away to trade.
+1079	Trade request sent to %s.
+1080	Trade with %s started.
+1081	At most %d items per trade.
+1082	Item missing
+1083	not enough gold
+1084	too heavy
+1085	Trade with %s completed!
+1086	Trade cancelled
+1087	The rent costs 800 gold.
+1088	You are now pulling a pushcart. (Window: W)
+1089	Empty your pushcart first.
+1090	Pushcart returned.
+1091	The pushcart is full.
+1092	The pushcart is overloaded.
+1093	Too heavy for your inventory.
+1094	You need a pushcart for a vending stall (rent one from Lia).
+1095	Your pushcart is empty – put goods in first (W).
+1096	Select at least one item with a price.
+1097	With Vending Lv %d you can offer %d kinds of goods.
+1098	Not enough SP.
+1099	%s's Shop
+1100	Vending stall »%s« opened.
+1101	Vending stall closed.
+1102	Item no longer available
+1103	Sold: %s x%d to %s for %s gold.
+1104	All sold out!
+1105	Not enough gold.
+1106	Too heavy!
+1107	Bought: %s x%d for %s gold.
+1109	Request trade
+1110	Invite to party
+1111	Whisper
+1112	Challenge to a duel
+1115	Gold: %s
+1116	Trade
+1117	Trade with %s
+1118	You
+1119	Your inventory – tap to offer (tap an offer = take back):
+1120	Amount (0 = all):
+1121	   Gold:
+1122	OK (lock)
+1123	Trade
+1124	Waiting for %s…
+1125	Both ready – now press »Trade«.
+1126	Waiting for %s to press OK…
+1127	You don't have a pushcart. Rent one from Lia.
+1128	Only merchants with the »Pushcart« skill can pull a cart.
+1129	Cart: %d / %d slots · %d / %d weight   ·   double-tap moves
+1130	Cart
+1131	Inventory
+1132	← Into the cart
+1133	Into inventory →
+1134	Vending stall…
+1135	Return cart
+1136	Set up vending stall
+1137	Choose up to %d goods from your pushcart and set prices.
+1138	Name:
+1139	Price:
+1140	Open stall
+1141	My vending stall
+1142	%s  x%d  at %s gold
+1143	Close stall
+1144	Stall: 
+1145	Loading goods…
+1146	%s  (%d left)
+1147	%s gold
+1148	Your gold: %s
+1149	Local
+1150	All
+1151	Please rotate your device to landscape\nto play Lumora Saga.
+1164	Weight %d/%d
+1166	Camera (drag right mouse button: rotate, mouse wheel: zoom)
+1170	Message (Enter) · /w name · /p · /g · /a
+1171	Key %d · Right-click/hold: clear
+1172	Already on key %d.
+1173	Assigned to key %d.
+1175	Equipment
+1177	Social
+1178	Pet
+1179	Sit
+1180	Menu
+1183	Status ailment – Green Potion helps
+1185	Buff
+1187	Spirit spheres: ATK +3 each
+1189	EXP boost (cheat)
+1190	Choose target: %s
+1191	Character
+1193	Key %s
+1194	STR – Strength\nMelee ATK +1 per point (bonus every 10 points)\nCarrying capacity +30
+1195	AGI – Agility\nFLEE +1 per point, attack speed (ASPD) rises
+1196	VIT – Vitality\nMax HP +1%, soft DEF, HP regeneration\nResistance to poison, stun and curse
+1197	INT – Intelligence\nMATK, max SP +1%, SP regeneration, soft MDEF\nResistance to sleep, blindness and silence
+1198	DEX – Dexterity\nHIT +1, ranged ATK, less damage variance\nShorter cast time, slight ASPD bonus
+1199	LUK – Luck\nCrit +0.3, perfect dodge +0.1\nsmall ATK/HIT bonus, resistance to curse
+1200	  (reborn)
+1202	Base Stats
+1204	Costs %d stat points
+1205	Stat points: %d
+1206	Skill points: %d  (Skills tab)
+1207	Combat Stats
+1209	Status ATK + weapon ATK (incl. refinement and mastery)
+1211	Magic damage range from INT and equipment
+1212	Hit value: base level + DEX. Hit chance = 80% + HIT − enemy FLEE
+1213	Evasion: base level + AGI, plus perfect dodge (LUK). From 3 attackers on, FLEE drops 10% per extra enemy
+1214	Crit chance in %. Critical hits deal maximum weapon damage and ignore DEF and FLEE. Enemy LUK lowers it
+1215	hard DEF (equipment + 0.7 per refine, % reduction) + soft DEF (VIT, flat reduction)
+1216	hard MDEF (equipment) + soft MDEF (INT)
+1217	Attack speed (max 190) – depends on job, weapon, AGI and DEX
+1218	 (level %d)
+1219	Weapon type determines the size modifier

@@ -19,7 +19,10 @@ var stat_labels = {}
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	theme = load_theme()
+	set_meta("pad_closable", false)
+	PadNav.add_provider(func(): return self if is_inside_tree() and visible else null)
 	_build_menu()
+	_lang_switch()
 	Audio.music("title", 0.5)
 	Audio.ambience("")
 
@@ -92,9 +95,42 @@ func _draw() -> void:
 		draw_circle(Vector2(cx + side * 214, ly), 3.0, Color(1, 0.85, 0.5))
 	draw_colored_polygon(PackedVector2Array([Vector2(cx, ly - 9), Vector2(cx + 9, ly), Vector2(cx, ly + 9), Vector2(cx - 9, ly)]), Color(1, 0.85, 0.5))
 	draw_colored_polygon(PackedVector2Array([Vector2(cx, ly - 5), Vector2(cx + 5, ly), Vector2(cx, ly + 5), Vector2(cx - 5, ly)]), Color(0.35, 0.7, 1.0))
-	draw_string_outline(fu, Vector2(0, ly + 34), "Ein klassisches Abenteuer im Geiste von Ragnarok", HORIZONTAL_ALIGNMENT_CENTER, vs.x, 18, 6, Color(0.03, 0.03, 0.1, 0.8))
-	draw_string(fu, Vector2(0, ly + 34), "Ein klassisches Abenteuer im Geiste von Ragnarok", HORIZONTAL_ALIGNMENT_CENTER, vs.x, 18, Color(0.88, 0.9, 1))
+	draw_string_outline(fu, Vector2(0, ly + 34), Tr.t("Ein klassisches Abenteuer im Geiste von Ragnarok"), HORIZONTAL_ALIGNMENT_CENTER, vs.x, 18, 6, Color(0.03, 0.03, 0.1, 0.8))
+	draw_string(fu, Vector2(0, ly + 34), Tr.t("Ein klassisches Abenteuer im Geiste von Ragnarok"), HORIZONTAL_ALIGNMENT_CENTER, vs.x, 18, Color(0.88, 0.9, 1))
 	draw_string(fu, Vector2(0, vs.y - 14), "© 2026 Lumora Saga", HORIZONTAL_ALIGNMENT_CENTER, vs.x, 12, Color(0.8, 0.82, 0.95, 0.6))
+
+
+## Sprachwahl oben rechts (Deutsch / English)
+func _lang_switch() -> void:
+	var h := HBoxContainer.new()
+	h.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	h.offset_left = -190
+	h.offset_top = 12
+	h.offset_right = -12
+	h.alignment = BoxContainer.ALIGNMENT_END
+	h.add_theme_constant_override("separation", 4)
+	add_child(h)
+	var btns: Array = []
+	for lg in Tr.LANGS:
+		var b := Button.new()
+		var code: String = lg[0]
+		b.text = lg[1]
+		b.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+		b.focus_mode = Control.FOCUS_NONE
+		b.custom_minimum_size = Vector2(84, 30)
+		b.pressed.connect(func():
+			Tr.set_lang(code)
+			_mark(btns)
+			queue_redraw())
+		h.add_child(b)
+		btns.append(b)
+	_mark(btns)
+
+
+func _mark(btns: Array) -> void:
+	for i in btns.size():
+		var on: bool = Tr.LANGS[i][0] == Tr.lang
+		btns[i].add_theme_color_override("font_color", Color(1, 0.86, 0.45) if on else Color(0.75, 0.78, 0.9))
 
 
 func _center(c: Control, ofs: Vector2, sz: Vector2) -> void:
@@ -206,7 +242,7 @@ func _build_creation() -> void:
 	name_edit = LineEdit.new()
 	name_edit.placeholder_text = "Name eingeben"
 	name_edit.max_length = 16
-	name_edit.text = "Held"
+	name_edit.text = Tr.t("Held")
 	left.add_child(name_edit)
 	var hh = HBoxContainer.new()
 	left.add_child(hh)
@@ -323,7 +359,7 @@ func _begin() -> void:
 	Audio.ui("ui_learn", -2.0)
 	var n = name_edit.text.strip_edges()
 	if n == "":
-		n = "Held"
+		n = Tr.t("Held")
 	Game.new_character(n, hair, stats.duplicate())
 	Game.save_game()
 	start_game.emit()

@@ -67,3 +67,35 @@
     },
   };
 })();
+
+// Grafik-Absturz abfangen: Verliert der Browser den WebGL-Kontext (Speicherdruck, Grafiktreiber,
+// lange im Hintergrund), speichert das Spiel sofort und lädt die Seite neu – statt schwarzem Bild.
+(function () {
+  let saveCb = null;
+  let lost = false;
+  window.LumoraGuard = {
+    setSave(cb) { saveCb = cb; },
+    isLost() { return lost; },
+  };
+  function overlay(text) {
+    const d = document.createElement("div");
+    d.style.cssText = "position:fixed;inset:0;display:flex;align-items:center;justify-content:center;" +
+      "background:rgba(12,14,30,0.92);color:#f3dfa6;font:600 20px sans-serif;z-index:9999;text-align:center;padding:24px";
+    d.textContent = text;
+    document.body.appendChild(d);
+  }
+  function hook() {
+    const c = document.getElementById("canvas");
+    if (!c) { setTimeout(hook, 250); return; }
+    c.addEventListener("webglcontextlost", function (e) {
+      e.preventDefault();
+      if (lost) return;
+      lost = true;
+      try { if (saveCb) saveCb(); } catch (_) {}
+      overlay("Die Grafik wurde vom Browser zurückgesetzt.\nDein Spiel ist gespeichert – Lumora startet neu …");
+      // Godot schreibt den Spielstand im nächsten Durchlauf in den Browser-Speicher, danach neu laden
+      setTimeout(function () { location.reload(); }, 2500);
+    }, false);
+  }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", hook); else hook();
+})();

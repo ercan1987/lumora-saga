@@ -58,10 +58,11 @@ func _draw() -> void:
 			var font = ThemeDB.fallback_font
 			var fs = int(16 * size)
 			var a = 1.0 if p < 0.6 else 1.0 - (p - 0.6) / 0.4
-			var w = font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+			var tx := Tr.t(text)
+			var w = font.get_string_size(tx, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 			for o in [Vector2(-1, 0), Vector2(1, 0), Vector2(0, -1), Vector2(0, 1), Vector2(1, 1)]:
-				draw_string(font, Vector2(-w / 2, 0) + o * 1.5, text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(0.05, 0.03, 0.08, a))
-			draw_string(font, Vector2(-w / 2, 0), text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(color, a))
+				draw_string(font, Vector2(-w / 2, 0) + o * 1.5, tx, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(0.05, 0.03, 0.08, a))
+			draw_string(font, Vector2(-w / 2, 0), tx, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(color, a))
 		"proj":
 			var dir = (to - from).normalized()
 			if size < 0.5:  # Pfeil

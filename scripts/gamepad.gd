@@ -16,11 +16,11 @@ const DEAD := 0.28
 func _input(ev: InputEvent) -> void:
 	if world == null or world.player == null:
 		return
+	if ev is InputEventJoypadButton or ev is InputEventJoypadMotion:
+		PadNav.note_pad()
 	if ev is InputEventJoypadButton and ev.pressed:
-		# Im Charakterfenster blättern LB/RB durch die Reiter
-		if ev.button_index in [JOY_BUTTON_LEFT_SHOULDER, JOY_BUTTON_RIGHT_SHOULDER] and world.ui.wins.has("char") and world.ui.wins.char.visible:
-			world.ui.cycle_tab(-1 if ev.button_index == JOY_BUTTON_LEFT_SHOULDER else 1)
-			get_viewport().set_input_as_handled()
+		# Ist ein Fenster offen, steuert PadNav die Menüs; hier nur Menü-Tasten (Start/Y/Select)
+		if PadNav.menu_open() and not (ev.button_index in [JOY_BUTTON_Y, JOY_BUTTON_START, JOY_BUTTON_BACK]):
 			return
 		match ev.button_index:
 			JOY_BUTTON_A: _primary()
@@ -42,6 +42,12 @@ func _process(delta: float) -> void:
 	if world == null or world.player == null or Input.get_connected_joypads().is_empty():
 		return
 	var pad: int = Input.get_connected_joypads()[0]
+	if PadNav.menu_open():
+		# im Menü läuft die Figur nicht mit dem Stick
+		if was_moving:
+			was_moving = false
+			world.player.stop()
+		return
 	# Trigger als Tasten 7 und 8
 	for i in 2:
 		var v := Input.get_joy_axis(pad, JOY_AXIS_TRIGGER_LEFT if i == 0 else JOY_AXIS_TRIGGER_RIGHT)

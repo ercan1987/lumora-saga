@@ -1,0 +1,336 @@
+1220	Attack
+1221	Element of your attacks (weapon, arrow or enchantment)
+1222	Element of your armor – determines how much elemental damage you take
+1223	Card and equipment effects
+1224	No special effects. Compound cards into equipment with slots.
+1225	+%d%% against %s
+1226	+%d%% against MVPs
+1227	−%d%% from %s
+1228	%d%% %s on attack
+1229	immune: %s
+1230	Card set »%s«
+1231	%d%% block
+1232	−%d%% ranged damage
+1233	Cast time −%d%%
+1234	%d spirit spheres
+1235	Overrefine +1~%d
+1236	%d%% life steal
+1237	\n◆ %s: %s
+1238	\nForged by %s%s%s
+1239	 · element 
+1240	 · %d× star crumb (+%d ATK)
+1241	\nSet »%s« (%s): %s
+1242	Weapon · %s
+1243	Equipment · %s
+1244	Card · for %s
+1245	Consumable
+1246	Ammunition
+1247	Pet egg
+1248	Miscellaneous
+1249	Usable
+1251	Weight %d / %d%s
+1252	  – overweight!
+1253	  – heavy (no regeneration)
+1254	Details
+1255	Tap an item for details.\nDouble-tap: use or equip.\n\nYou compound cards into equipment with free slots (violet dots = occupied).
+1257	Weapon · %s · level %d
+1259	◇ free slot
+1260	As ammunition
+1261	Hatch
+1262	Use
+1263	To hotbar
+1264	Equip
+1265	Compound
+1266	Discard
+1267	Really discard %s ×%d?
+1268	Discarded %s x%d.
+1269	No suitable item with a free slot in the inventory.\nSlot: %s. Unequip equipped items first.
+1270	Compound into which item? (Final!)
+1271	\n\n(Tap to unequip)
+1272	Attack: %s   ·   Armor: %s
+1273	Ammunition:
+1275	no arrows – buy from Mira
+1276	Equip from inventory (tap)
+1277	No equipment in the inventory.
+1278	Skill Tree
+1279	Skill points: %d
+1283	\nRequires: 
+1285	Click a skill for details. Drag it onto the bar or double-click to assign.
+1287	Storage
+1288	Storage: %d / 300 slots   ·   click selects, double-click moves
+1289	Store →
+1290	← Store
+1291	Take out →
+1292	The storage is full.
+1293	Game
+1294	Sound
+1295	Graphics
+1296	Controls
+1297	Save game
+1298	Game saved.
+1299	Mount the Peco
+1300	Job Log (L)
+1301	Copy account code
+1302	Your account code was copied:\n\n%s\n\nUse it to load your character on another device (title screen › Load with account code). Don't give it to anyone!
+1303	Cheats (test mode)
+1304	To title screen
+1305	Monsters defeated
+1306	MVPs defeated
+1307	Master
+1308	Music
+1309	Effects
+1310	Ambience
+1311	Mute
+1312	Graphics level
+1313	No shadows, glow or particles – for older laptops.
+1314	Simple shadows, half the effects.
+1315	All effects: soft shadows, light rays, dense grass.
+1316	Adjust automatically when stuttering
+1317	Fullscreen (F11)
+1318	Show FPS
+1319	Screen shake
+1320	In the browser, fullscreen and VSync are controlled by the browser itself.
+1321	[b][color=#ffd98a]Moving & Fighting[/color][/b]\nTap/click: walk, attack monsters, talk to NPCs, pick up items.\nTarget skills: choose a skill, then tap a monster. Right-click/Esc cancels.\n\n[b][color=#ffd98a]Keys[/color][/b]\n1–9 hotbar · X sit (double regeneration)\nC Status · E Equipment · I Inventory · K Skills · J Pet (Tab switches tabs)\nG Social · L Job Log · W Pushcart · Esc close window / menu\nEmotes: Alt+1–0 or /! /? /lv /ho /swt /an /heh /thx /gg /zzz /... /$\n\n[b][color=#ffd98a]Camera[/color][/b]\nHold right mouse button and drag (Shift: tilt), mouse wheel: zoom, double right-click: reset.\n\n[b][color=#ffd98a]Controller[/color][/b]\nLeft stick walk · A attack/talk · B cancel · X sit · Y menu\nD-pad, LB/RB, LT/RT: hotbar · In windows: D-pad/stick moves the cursor, A selects, B goes back, LB/RB switch tabs\n\n[b][color=#ffd98a]Like in Ragnarok[/color][/b]\nTap a target: the top shows element (level 1–4), race and size – choose matching elements, arrows and cards!\nCards: weapon = more damage against race/size/element or a status on attack · shield = less damage from a race · garment = less elemental damage · head = immunity · armor = armor element.\nStatuses: poison, blindness (HIT/FLEE −25%), silence (no skills), sleep, curse (ATK −25%, slow), stun, freeze. Green Potion cures most of them.\nCard sets: some cards are stronger together (see the card description). Three head slots: upper, middle, lower.\nBlacksmith and Alchemist: the skill »Forging« or »Pharmacy« opens the workshop, materials from Borin.\nBows need arrows (from Mira). Refine with Smith Borin – safe up to +4 (armor) or +7/+6/+5/+4 per weapon level.\n\n[b][color=#ffd98a]Services[/color][/b]\nStorage & pushcart: Guide Lia · Jobs & Peco stable: Guard Tomas · Pets: bait from Mira.
+1322	Close
+1323	Defeated
+1324	You have been defeated...\nReturn to your save point.
+1325	To save point
+1329	Sold: %s x%d for %s gold.
+1330	Refine – Smith Borin
+1331	Cost: 1 lumen ore + gold. Safe up to: armor +4 · weapon level 1 +7 · level 2 +6 · level 3 +5 · level 4 +4.\nBeyond that the item may break – in return weapons gain bonus damage (overrefine).
+1332	Lumen ore in inventory: %d
+1333	 (equipped)
+1334	Maximum
+1336	You need lumen ore.
+1337	Success! %s
+1338	Success!
+1339	Failure... %s broke.
+1340	Broken!
+1341	Commands: /w name text · /r text · /p · /g · /a · /invite name · /ginvite name · Emotes: /! /? /lv /ho /swt /an /heh /thx /gg /zzz /... /$ (or Alt+1..0)
+1342	That name is already taken.
+1343	Already a member of a party/guild.
+1344	Player not found.
+1345	The player is already in a party/guild.
+1346	You are not a member.
+1347	Only the leader may do that.
+1348	The party/guild is full.
+1349	Invalid name (2–20 characters).
+1350	No connection.
+1351	Sign-in failed.
+1352	Error: 
+1353	Offline.
+1354	Invitation sent to %s.
+1355	Invitation
+1356	%s invites you to the %s »%s«.
+1358	Removed.
+1359	Offline – online mode is available in the browser on the game page.
+1360	Online: %d players
+1362	Ranking
+1363	You are not in a party. In a party, EXP is shared evenly (max. 15 levels apart).
+1364	Party name
+1365	Create party
+1366	Party created.
+1367	Party »%s«
+1368	Leave party
+1369	You left the party.
+1370	You are not in a guild. Founding a guild costs 10,000 gold.
+1371	Guild name
+1372	Found guild
+1373	You need 10,000 gold for that.
+1374	Guild »%s« founded!
+1375	Guild »%s«
+1376	Message to the guild
+1377	Save
+1378	Message saved.
+1379	Message: 
+1380	Leave guild
+1381	You left the guild.
+1383	Invite
+1384	Loading ranking…
+1386	Player name
+1388	Items
+1389	Combat
+1390	World
+1392	+1 base
+1393	+10 base
+1394	Base 99
+1395	+1 job
+1396	+10 job
+1398	Points
+1399	+50 stats
+1400	+50 stat points
+1401	+10 skill
+1402	+10 skill points
+1403	Reset stats
+1404	Stats reset (+%d points)
+1405	Reset skills
+1406	Skills reset (+%d points)
+1407	All skills max
+1408	All skills at maximum
+1409	Carrying capacity +10,000
+1410	Change job (current: %s)
+1411	Packs
+1412	Potions
+1413	Potion pack
+1414	Arrows (all)
+1415	500 arrows each
+1416	Ore ×20
+1417	20 lumen ore
+1418	+100,000 gold
+1419	All weapons
+1420	All armor
+1421	Refinement (equipped gear)
+1422	Everything +4
+1423	Everything +7
+1424	Everything +10
+1425	All cards
+1426	Cards (tooltip shows the effect)
+1427	Status
+1428	Full heal
+1429	Fully healed
+1430	Invincible: 
+1431	Invincible 
+1432	One hit: 
+1433	One-hit kill 
+1434	Calculation: 
+1435	Damage calculation in chat 
+1436	Immune to %s (card)
+1437	Status %s for 8 s
+1438	Statuses gone
+1439	All statuses removed
+1440	Test status on me
+1441	Defeat all
+1442	%d monsters defeated
+1443	%s summoned
+1444	Summon monster (next to you)
+1445	EXP boost active: x%d (%d:%02d min left)
+1446	No EXP boost active
+1447	EXP boost (30 min)
+1448	Off
+1449	Card chance
+1450	Cards
+1451	%s Card (%s)\n%s
+1452	Forge
+1453	Alchemy Lab
+1454	Materials are consumed with every attempt – even on failure.
+1455	Every attempt consumes a medicine bowl and the ingredients.
+1456	Element stone:
+1457	Star crumbs (%d):
+1458	+5 ATK per crumb, −10% success · element stone −15%
+1459	Create
+1460	Learn smithing skills (Smith Dagger, Iron Tempering …) to unlock recipes.
+1461	You are missing materials.
+1462	Failed – the materials are lost.
+1463	Failed…
+1464	Created: %s
+1465	Card chance x%d
+1466	Job: %s
+1467	Equipped gear to +%d
+1468	EXP boost x%d for 30 minutes
+1469	EXP boost off
+1471	 received
+1472	You don't have a pet with you right now.
+1473	How to get one (like in Ragnarok):\n1. Buy a taming bait from Mira.\n2. Use it and tap the matching monster –\n    the less HP it has, the better the odds.\n3. Hatch the egg in your inventory.
+1474	Eggs in inventory:
+1475	Hatch: 
+1477	Loyalty: %s (%d/1000)
+1478	Hunger: %s (%d/100)
+1479	Bonus active: 
+1480	Bonus from loyalty »Cordial«: 
+1481	Favorite food: %s (you have %d)
+1482	Feed
+1483	Perform trick
+1484	Back into the egg
+1485	New name (once)
+1486	Rename
+1488	Graphics automatically lowered to “%s” (%d FPS) – change it under Menu › Graphics.
+1490	Blind
+1491	Rage
+1492	Shell
+1493	Disarmed
+1494	Armorless
+1496	Map change
+1497	You enter: %s
+1498	A tremor runs through the cave... The Crystal Wyrm has awakened!
+1499	Tap the monster you want to tame.
+1500	Target: tap a monster.
+1501	You have no %s left.
+1502	 – choose a monster
+1504	Status ailments cured.
+1505	Received: %s x%d
+1506	%s is a passive skill.
+1507	You are silenced and can't use skills.
+1508	%s only works on the Peco.
+1509	%s requires: %s
+1510	%s requires a shield.
+1511	Not enough spirit spheres (%d needed, %d available).
+1512	%s needs: %s
+1513	Not enough HP for %s.
+1514	%s needs a pushcart.
+1515	You are overweight!
+1516	Spirit spheres: %d
+1517	Grown: 
+1518	Double cast!
+1519	%s active (%d s).
+1520	There is nothing left to steal here.
+1521	Stolen: %s!
+1522	Stolen!
+1523	Failed
+1524	[Calc] MISS – hit chance %d%% (HIT %d vs. FLEE %d)
+1525	[Calc] %s%d = (status ATK %d + weapon ATK %d × size %d%%) × skill %d%% × cards %d%%%s → DEF %d%% − VIT %d → + refine/mastery %d → × %s against %s = %d%%
+1526	CRIT 
+1527	 × curse 75%
+1528	Immune
+1529	Disarmed!
+1530	Armor gone!
+1531	Fully stripped!
+1532	The Fool
+1533	The Magician
+1534	The Empress
+1535	The Tower
+1536	The Wheel
+1537	The Moon
+1538	The Sun
+1539	Death
+1540	Frozen!
+1541	Stunned!
+1542	Poisoned!
+1543	Blinded!
+1544	Silenced!
+1545	Asleep!
+1546	Cursed!
+1547	Fell asleep!
+1548	Status: %s
+1549	Triple blow!
+1550	Falcon!
+1552	%s calls for reinforcements!
+1553	A %s Card dropped!
+1554	MVP! You defeated the %s!
+1555	MVP! %s defeated the %s!
+1556	Lucky!
+1557	Blocked!
+1558	Your Kyrie Eleison shattered.
+1559	Frost Breath %d
+1560	You have been defeated...
+1565	Taming failed! (chance %.0f%%)
+1566	Tamed! You received a %s egg. Use it in your inventory to hatch it.
+1567	Tamed!
+1568	You already have a pet with you. Send it back into its egg first.
+1569	%s has hatched! (Pet window: J)
+1570	%s returned to its egg.
+1571	Starving
+1572	Very hungry
+1573	Hungry
+1574	Content
+1575	Full
+1576	Stuffed
+1577	You don't have a pet with you.
+1578	%s only eats %s.
+1579	Mmmh!
+1580	Yummy!
+1581	Too much...
+1582	%s is overfed – loyalty drops!
+1583	Hungry...
+1584	%s is hungry! Feed it %s.
+1585	%s ran away from hunger...
+1586	There is nothing here.
