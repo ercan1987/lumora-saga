@@ -100,8 +100,8 @@ func _process(d: float) -> void:
 				shot("levelup")
 				Game.P.skills["nv_basic"] = 9
 				Game.change_job("mage")
-				Game.P.skills["mg_firebolt"] = 5
-				Game.P.skills["mg_napalm"] = 3
+				Game.P.skills["mg_ember"] = 5
+				Game.P.skills["mg_rain"] = 3
 				Game.P.stats["int"] = 40
 				Game.add_item("wp_rod", 1, false)
 				Game.equip_index(Game.find_item("wp_rod"))
@@ -109,8 +109,8 @@ func _process(d: float) -> void:
 				Game.P.hp = Game.D.maxhp
 				Game.P.sp = Game.D.maxsp
 				w.player.refresh_look()
-				w.ui.assign_hotbar({"t": "skill", "id": "mg_firebolt"})
-				w.ui.assign_hotbar({"t": "skill", "id": "mg_napalm"})
+				w.ui.assign_hotbar({"t": "skill", "id": "mg_ember"})
+				w.ui.assign_hotbar({"t": "skill", "id": "mg_rain"})
 				var best = null
 				for m in w.mobs:
 					if not m.dead and (best == null or m.position.distance_to(w.player.position) < best.position.distance_to(w.player.position)):
@@ -120,7 +120,7 @@ func _process(d: float) -> void:
 				t = 0
 		10:
 			if t > 0.5:
-				w.use_skill("mg_firebolt")
+				w.use_skill("mg_ember")
 				step = 11
 				t = 0
 		11:

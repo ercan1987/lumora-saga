@@ -316,20 +316,17 @@ func _regen(delta: float) -> void:
 	if regen_sp_t >= 8.0:
 		regen_sp_t = 0.0
 		if not over and int(Game.P.sp) < int(Game.D.maxsp):
-			var v: int = 1 + Game.D.maxsp / 100 + Game.D.s.int / 6 + 3 * Game.skill_lv("mg_spregen") + int(Game.D.get("spregen", 0))
+			var v: int = 1 + Game.D.maxsp / 100 + Game.D.s.int / 6 + int(Game.D.get("spregen", 0))
 			Game.P.sp = min(Game.D.maxsp, int(Game.P.sp) + v)
 			Game.changed.emit()
 	if regen_skill_t >= 10.0:
 		regen_skill_t = 0.0
-		var lv = Game.skill_lv("sw_regen")
+		var lv = 0
 		if lv > 0 and int(Game.P.hp) < int(Game.D.maxhp):
 			var v = int(lv * 5 + Game.D.maxhp * 0.002 * lv)
 			Game.P.hp = min(Game.D.maxhp, int(Game.P.hp) + v)
 			world.float_text(Vector3(position.x, position.y, -(-50)), "+%d" % v, Color(0.5, 1, 0.5), 0.8)
 			Game.changed.emit()
-	# Heiliger Grund
-	if Game.buffs.has("pr_sanctuary"):
-		poison_t += 0.0
 	if Game.has_status("poison"):
 		poison_t += delta
 		if poison_t >= 1.0:

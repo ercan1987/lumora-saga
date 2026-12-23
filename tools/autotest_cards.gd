@@ -108,8 +108,8 @@ func _process(d: float) -> void:
 					got = true
 					break
 			chk(got and Game.has_status("silence"), "Stille wirkt")
-			Game.P.skills["sw_bash"] = 1
-			chk(not w._skill_ok("sw_bash", 1), "Stille blockt Skills")
+			Game.P.skills["sw_strike"] = 1
+			chk(not w._skill_ok("sw_strike", 1), "Stille blockt Skills")
 			Game.status.clear()
 			# Statuskarte beim Angriff
 			Game.P.equip.weapon.cards = ["card_pilzling"]

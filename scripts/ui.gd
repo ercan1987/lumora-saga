@@ -846,7 +846,12 @@ func _update_status_row() -> void:
 			var t := "%ds" % int(ceil(left2)) if left2 < 120 else "%dm" % int(ceil(left2 / 60.0))
 			status_row.add_child(_chip("%s %s" % [Game.buffs_name(id), t], Color(0.55, 1, 0.65), "Stärkungseffekt"))
 	if Game.spheres > 0:
-		status_row.add_child(_chip("● × %d" % Game.spheres, Color(0.6, 0.85, 1), "Geistkugeln: je ATK +3"))
+		var cdef: Dictionary = Game.charge_def()
+		var ccol := Color(cdef.col[0], cdef.col[1], cdef.col[2]) if cdef.has("col") else Color(0.6, 0.85, 1)
+		var ctip := "%s: starke Skills entladen sie für mehr Wirkung" % Game.charge_name()
+		if int(cdef.get("atk_per", 0)) > 0:
+			ctip += " · je Ladung ATK +%d" % int(cdef.atk_per)
+		status_row.add_child(_chip("%s %d/%d" % [Game.charge_name(), Game.spheres, Game.charge_max()], ccol, ctip))
 	if Game.exp_boost() > 1.0:
 		status_row.add_child(_chip("EXP x%d" % int(Game.exp_boost()), Color(0.85, 0.7, 1), "EXP-Boost (Cheat)"))
 	blind_fx.visible = Game.has_status("blind")
@@ -1114,7 +1119,7 @@ func _open_status() -> void:
 		var b = _btn("+", func():
 			if Game.raise_stat(kk):
 				Audio.ui("ui_learn", -4.0, 0.9 + randf() * 0.2))
-		b.disabled = int(P.spoints) < cost or int(P.stats[k]) >= 99
+		b.disabled = int(P.spoints) < cost or int(P.stats[k]) >= Game.stat_cap()
 		b.custom_minimum_size = Vector2(30, 28)
 		b.tooltip_text = "Kostet %d Statuspunkte" % cost
 		g.add_child(b)
@@ -1199,7 +1204,7 @@ func _active_effects() -> Array:
 	if float(D.get("cast_red", 0)) > 0:
 		out.append("Zauberzeit −%d%%" % int(D.cast_red))
 	if Game.spheres > 0:
-		out.append("%d Geistkugeln" % Game.spheres)
+		out.append("%s %d/%d" % [Game.charge_name(), Game.spheres, Game.charge_max()])
 	if int(D.get("over_max", 0)) > 0:
 		out.append("Überverfeinerung +1~%d" % D.over_max)
 	if int(D.get("lifesteal", 0)) > 0:
@@ -2063,7 +2068,7 @@ func _open_menu() -> void:
 				Game.save_game()
 				Game.msg.emit("Spiel gespeichert.", Color(0.7, 1, 0.7))))
 			if bool(Game.P.get("has_peco", false)) and Game.skill_lv("kn_riding") > 0:
-				w.body.add_child(_btn("Absitzen" if Game.riding() else "Auf den Peco steigen", func():
+				w.body.add_child(_btn("Absitzen" if Game.riding() else "Auf das Federross steigen", func():
 					world.dialogs.set_riding(not Game.riding())
 					_open_menu()))
 			w.body.add_child(_btn("Auftragsbuch (L)", func():
@@ -2187,7 +2192,7 @@ func _open_menu() -> void:
 		w.reset_size()
 
 
-const HELP_TEXT := "[b][color=#ffd98a]Bewegen & Kämpfen[/color][/b]\nTippen/Klicken: laufen, Monster angreifen, NPCs ansprechen, Items aufheben.\nZielskills: Skill wählen, dann Monster antippen. Rechtsklick/Esc bricht ab.\n\n[b][color=#ffd98a]Tasten[/color][/b]\n1–9 Schnellleiste · X Sitzen (doppelte Regeneration)\nC Status · E Ausrüstung · I Inventar · K Skills · J Haustier (Tab wechselt den Reiter)\nG Sozial · L Auftragsbuch · W Handwagen · Esc Fenster schließen / Menü\nEmotes: Alt+1–0 oder /! /? /lv /ho /swt /an /heh /thx /gg /zzz /... /$\n\n[b][color=#ffd98a]Kamera[/color][/b]\nRechte Maustaste halten und ziehen (Shift: Neigung), Mausrad: Zoom, Doppelklick rechts: zurücksetzen.\n\n[b][color=#ffd98a]Controller[/color][/b]\nLinker Stick laufen · A angreifen/sprechen · B abbrechen · X sitzen · Y Menü\nSteuerkreuz, LB/RB, LT/RT: Schnellleiste · In Fenstern: Steuerkreuz/Stick bewegt den Rahmen, A wählt, B geht zurück, LB/RB wechselt den Reiter\n\n[b][color=#ffd98a]Wie in Ragnarok[/color][/b]\nZiel antippen: oben stehen Element (Stufe 1–4), Rasse und Größe – wähle passende Elemente, Pfeile und Karten!\nKarten: Waffe = mehr Schaden gegen Rasse/Größe/Element oder Zustand beim Angriff · Schild = weniger Schaden von einer Rasse · Umhang = weniger Elementschaden · Kopf = Immunität · Rüstung = Rüstungselement.\nZustände: Gift, Blindheit (HIT/FLEE −25%), Stille (keine Skills), Schlaf, Fluch (ATK −25%, langsam), Betäubung, Frost. Grüner Trank heilt die meisten.\nKartensets: manche Karten wirken zusammen stärker (siehe Kartenbeschreibung). Drei Kopfplätze: oben, Mitte, unten.\nSchmied und Alchemist: Skill »Schmieden« bzw. »Pharmazie« öffnet die Werkstatt, Material bei Borin.\nBogen braucht Pfeile (bei Mira). Verfeinern bei Schmied Borin – sicher bis +4 (Rüstung) bzw. +7/+6/+5/+4 je Waffenstufe.\n\n[b][color=#ffd98a]Dienste[/color][/b]\nLager & Handwagen: Reiseführerin Lia · Aufträge & Peco-Stall: Wache Tomas · Haustiere: Köder bei Mira."
+const HELP_TEXT := "[b][color=#ffd98a]Bewegen & Kämpfen[/color][/b]\nTippen/Klicken: laufen, Monster angreifen, NPCs ansprechen, Items aufheben.\nZielskills: Skill wählen, dann Monster antippen. Rechtsklick/Esc bricht ab.\n\n[b][color=#ffd98a]Tasten[/color][/b]\n1–9 Schnellleiste · X Sitzen (doppelte Regeneration)\nC Status · E Ausrüstung · I Inventar · K Skills · J Haustier (Tab wechselt den Reiter)\nG Sozial · L Auftragsbuch · W Handwagen · Esc Fenster schließen / Menü\nEmotes: Alt+1–0 oder /! /? /lv /ho /swt /an /heh /thx /gg /zzz /... /$\n\n[b][color=#ffd98a]Kamera[/color][/b]\nRechte Maustaste halten und ziehen (Shift: Neigung), Mausrad: Zoom, Doppelklick rechts: zurücksetzen.\n\n[b][color=#ffd98a]Controller[/color][/b]\nLinker Stick laufen · A angreifen/sprechen · B abbrechen · X sitzen · Y Menü\nSteuerkreuz, LB/RB, LT/RT: Schnellleiste · In Fenstern: Steuerkreuz/Stick bewegt den Rahmen, A wählt, B geht zurück, LB/RB wechselt den Reiter\n\n[b][color=#ffd98a]Wie in Ragnarok[/color][/b]\nZiel antippen: oben stehen Element (Stufe 1–4), Rasse und Größe – wähle passende Elemente, Pfeile und Karten!\nKarten: Waffe = mehr Schaden gegen Rasse/Größe/Element oder Zustand beim Angriff · Schild = weniger Schaden von einer Rasse · Umhang = weniger Elementschaden · Kopf = Immunität · Rüstung = Rüstungselement.\nZustände: Gift, Blindheit (HIT/FLEE −25%), Stille (keine Skills), Schlaf, Fluch (ATK −25%, langsam), Betäubung, Frost. Grüner Trank heilt die meisten.\nKartensets: manche Karten wirken zusammen stärker (siehe Kartenbeschreibung). Drei Kopfplätze: oben, Mitte, unten.\nSchmied und Alchemist: Skill »Schmieden« bzw. »Pharmazie« öffnet die Werkstatt, Material bei Borin.\nBogen braucht Pfeile (bei Mira). Verfeinern bei Schmied Borin – sicher bis +4 (Rüstung) bzw. +7/+6/+5/+4 je Waffenstufe.\n\n[b][color=#ffd98a]Dienste[/color][/b]\nLager & Handwagen: Reiseführerin Lia · Aufträge & Federross-Stall: Wache Tomas · Haustiere: Köder bei Mira."
 
 
 func _help() -> void:
@@ -2764,7 +2769,7 @@ func _open_cheats() -> void:
 		"char":
 			sections = [
 				["Level", [
-					["+1 Base", func(): _lv(1, 0)], ["+10 Base", func(): _lv(10, 0)], ["Base 99", func(): _lv(98, 0)],
+					["+1 Base", func(): _lv(1, 0)], ["+10 Base", func(): _lv(10, 0)], ["Base max.", func(): _lv(149, 0)],
 					["+1 Job", func(): _lv(0, 1)], ["+10 Job", func(): _lv(0, 10)], ["Job max", func(): _lv(0, 69)]]],
 				["Punkte", [
 					["+50 Status", func():

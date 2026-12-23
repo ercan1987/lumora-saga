@@ -1,0 +1,426 @@
+Grundausbildung	Basic Training
+Grundlagen des Abenteurerlebens. Ab Lv 3: Sitzen (X). Lv 9 nötig für den Berufswechsel.	Basics of adventuring. From Lv 3: sit (X). Lv 9 is needed for a job change.
+Erste Hilfe	First Aid
+Verbindet kleine Wunden: heilt 12 HP.	Binds small wounds: heals 12 HP.
+Spurt	Dash
+Kurzer Antritt: 6 s lang 25% schneller.	Short burst: 25% faster for 6 s.
+Klingenführung	Blade Handling
++3 ATK und +1 Treffer pro Stufe mit Dolch, Schwert und Zweihänder.	+3 ATK and +1 hit per level with dagger, sword and two-hander.
+Glutherz	Ember Heart
+HP-Regeneration +2 und Glut-Chance +5% pro Stufe.	HP regeneration +2 and ember chance +5% per level.
+Glutschlag	Ember Strike
+Wuchtiger Hieb (101–200%). Entlädt alle Glut: +25% Schaden je Glut.	Mighty blow (101–200%). Releases all embers: +25% damage per ember.
+Bogenhieb	Arc Cleave
+Weiter Schwung um dich herum (74–155%), sammelt 1 Glut.	Wide swing around you (74–155%), gathers 1 ember.
+Eisenhaut	Iron Skin
+DEF +3, MDEF +2 und HP-Regeneration +2 pro Stufe für 24–40 s.	DEF +3, MDEF +2 and HP regeneration +2 per level for 24–40 s.
+Kampfruf	War Cry
+Lockt Gegner im Umkreis von 3 Feldern an, ATK +4 pro Stufe, sammelt 2 Glut.	Draws enemies within 3 cells, ATK +4 per level, gathers 2 embers.
+Sturmlauf	Onrush
+Stürmt auf ein Ziel bis 5 Felder entfernt (150–250%), stößt es zurück, sammelt 1 Glut.	Charges a target up to 5 cells away (150–250%), knocks it back, gathers 1 ember.
+Lanzenführung	Lance Handling
++4 ATK pro Stufe mit Speeren.	+4 ATK per level with spears.
+Sonnenstoß	Sun Thrust
+Glühender Stoß (350–800%, Feuer). Entlädt Glut: +30% je Glut. Speer oder Zweihänder.	Glowing thrust (350–800%, fire). Releases embers: +30% each. Spear or two-hander.
+Sonnenrad	Sun Wheel
+Feuerrad um dich herum (260–620%, Feuer), stößt zurück, sammelt 1 Glut.	Wheel of fire around you (260–620%, fire), knocks back, gathers 1 ember.
+Sonnenbanner	Sun Banner
+ATK +5 und Treffer +2 pro Stufe für 36–60 s.	ATK +5 and hit +2 per level for 36–60 s.
+Federrossreiten	Plumesteed Riding
+Erlaubt das Reiten eines Federrosses (Stall der Stadtwache): +25% Tempo, +1000 Tragkraft.	Allows riding a plumesteed (town guard stable): +25% speed, +1000 carrying capacity.
+Reitkunst	Horsemanship
+Senkt den Tempo-Nachteil beim Reiten (0 bei Stufe 5), Schaden +2% pro Stufe.	Reduces the attack speed penalty while riding (none at Lv 5), damage +2% per level.
+Lanzenansturm	Lance Charge
+Vom Federross auf ein Ziel bis 6 Felder (500–900%). Nur beritten, mit Speer.	From the plumesteed onto a target up to 6 cells away (500–900%). Mounted, with a spear.
+Glutsammler	Ember Gatherer
+Glut-Chance +4% und Kritisch +1 pro Stufe.	Ember chance +4% and crit +1 per level.
+Morgenglaube	Dawn Faith
+Max. HP +2% und MDEF +1 pro Stufe.	Max HP +2% and MDEF +1 per level.
+Schildwall	Shield Wall
+Blockt 3% pro Stufe der Nahkampftreffer. Benötigt einen Schild.	Blocks 3% of melee hits per level. Requires a shield.
+Schildstoß	Shield Bash
+Stößt mit dem Schild (191–380%), betäubt (11–38%), sammelt 1 Glut.	Strikes with the shield (191–380%), stuns (11–38%), gathers 1 ember.
+Morgenröte	Dawnbreak
+Heiliges Licht um dich (120–300%, +50% gegen Untote und Dämonen). Entlädt Glut: +20% je Glut.	Holy light around you (120–300%, +50% against undead and demons). Releases embers: +20% each.
+Schutzgelübde	Guardian Vow
+DEF +4 und −6% Fernschaden pro Stufe für 36–60 s.	DEF +4 and −6% ranged damage per level for 36–60 s.
+Schildwurf	Shield Throw
+Wirft den Schild auf ein Ziel bis 6 Felder (184–320%).	Throws the shield at a target up to 6 cells away (184–320%).
+Glutopfer	Ember Offering
+Verbrennt alle Glut und heilt 3–7% der max. HP je Glut.	Burns all embers and heals 3–7% of max HP per ember.
+Zenitschlag	Zenith Strike
+Schlag aus der Mittagssonne (560–1190%, Feuer). Entlädt Glut: +40% je Glut.	Strike of the noon sun (560–1190%, fire). Releases embers: +40% each.
+Sonnenzorn	Solar Wrath
+Kostet 10% HP: Schaden +8%, Tempo +4% pro Stufe, DEF −4 pro Stufe für 24–40 s.	Costs 10% HP: damage +8%, speed +4% per level, DEF −4 per level for 24–40 s.
+Klingenparade	Blade Parry
+Pariert 2% pro Stufe der Nahkampftreffer mit Zweihänder oder Speer.	Parries 2% of melee hits per level with a two-hander or spear.
+Sonnenspirale	Sun Spiral
+Fünf kreisende Stöße (je 138–250%).	Five circling thrusts (138–250% each).
+Glutherrschaft	Ember Dominion
+Glut-Chance +6% pro Stufe; jede Glut gibt ATK +2 pro Stufe.	Ember chance +6% per level; each ember grants ATK +2 per level.
+Lichtaegis	Aegis of Light
+Lichtschild, der 12–28% der max. HP an Schaden schluckt, DEF +3 pro Stufe.	Shield of light absorbing 12–28% of max HP in damage, DEF +3 per level.
+Strahlengericht	Radiant Verdict
+Lichtsäule bis 7 Felder (173–425%, Heilig). Entlädt Glut: +25% je Glut.	Pillar of light up to 7 cells (173–425%, holy). Releases embers: +25% each.
+Bollwerk	Bulwark
+Blockt zusätzlich 5% pro Stufe, aber 20% langsamer.	Blocks an extra 5% per level, but 20% slower.
+Schildkaskade	Shield Cascade
+Der Schild prallt dreimal ab (je 164–280%).	The shield bounces three times (164–280% each).
+Unbeugsam	Unbending
+Max. HP +3% und HP-Regeneration +3 pro Stufe.	Max HP +3% and HP regeneration +3 per level.
+Glimmfunke	Glimmer Spark
+Feuerfunke (210–525%, Feuer).	Spark of fire (210–525%, fire).
+Reifsplitter	Rime Shard
+Eissplitter (190–460%, Wasser), friert mit 6–24% ein.	Ice shard (190–460%, water), freezes with 6–24% chance.
+Windnadel	Gale Needle
+Zwei schnelle Windnadeln (je 90–225%, Wind).	Two quick wind needles (90–225% each, wind).
+Kieselschlag	Pebble Strike
+Steinschlag (251–575%, Erde), betäubt mit 3–12%.	Stone strike (251–575%, earth), stuns with 3–12% chance.
+Entladung	Discharge
+Entlädt alle Resonanz in einem Geiststrahl (265–485%, +60% je Resonanz).	Releases all resonance as a ghost beam (265–485%, +60% per resonance).
+Funkenregen	Spark Rain
+Funken regnen auf ein Gebiet (2 × 110–245%).	Sparks rain down on an area (2 × 110–245%).
+Stille Quelle	Still Spring
+SP-Regeneration +3 pro Stufe.	SP regeneration +3 per level.
+Funkengedächtnis	Spark Memory
+Zauberzeit −3% pro Stufe.	Cast time −3% per level.
+Sternenfeuer	Starfire
+Brennende Sterne auf ein Gebiet (3 × 35–80%, Feuer).	Burning stars on an area (3 × 35–80%, fire).
+Eiswirbel	Frost Whirl
+Eissturm (4 × 23–50%, Wasser), friert mit 13–40% ein.	Ice storm (4 × 23–50%, water), freezes with 13–40% chance.
+Kugelblitz	Ball Lightning
+Kugelblitz mit 1–6 Treffern (je 35–80%, Wind).	Ball lightning with 1–6 hits (35–80% each, wind).
+Erdbruch	Earth Rift
+Der Boden bricht auf (2 × 36–90%, Erde), betäubt mit 7–25%.	The ground splits (2 × 36–90%, earth), stuns with 7–25% chance.
+Komet	Comet
+Ein Komet schlägt ein (120–200%). Entlädt Resonanz: +40% je Resonanz.	A comet strikes (120–200%). Releases resonance: +40% each.
+Sternenfokus	Star Focus
+MATK +3% pro Stufe für 36–60 s.	MATK +3% per level for 36–60 s.
+Sternenkunde	Star Lore
+MATK +1% pro Stufe.	MATK +1% per level.
+Glutrune	Ember Rune
+Waffe wird feurig (Feuer), ATK +2 pro Stufe, 90–210 s.	Weapon turns fiery (fire), ATK +2 per level, 90–210 s.
+Frostrune	Frost Rune
+Waffe wird eisig (Wasser), ATK +2 pro Stufe, 90–210 s.	Weapon turns icy (water), ATK +2 per level, 90–210 s.
+Sturmrune	Storm Rune
+Waffe wird stürmisch (Wind), ATK +2 pro Stufe, 90–210 s.	Weapon turns stormy (wind), ATK +2 per level, 90–210 s.
+Felsrune	Rock Rune
+Waffe wird steinern (Erde), ATK +2 pro Stufe, 90–210 s.	Weapon turns stony (earth), ATK +2 per level, 90–210 s.
+Buchkunde	Tome Lore
++3 ATK und Zauberzeit −1% pro Stufe mit Büchern.	+3 ATK and cast time −1% per level with books.
+Gegenrune	Counter Rune
+MDEF +4 und −4% Fernschaden pro Stufe für 36–60 s.	MDEF +4 and −4% ranged damage per level for 36–60 s.
+Runenkreis	Rune Circle
+Leuchtender Runenkreis (2 × 114–285%, Geist).	Glowing rune circle (2 × 114–285%, ghost).
+Runenpfeil	Rune Dart
+Drei schnelle Runenpfeile (je 59–140%).	Three quick rune darts (59–140% each).
+Ein Stern birst (258–430%). Entlädt Resonanz: +50% je Resonanz.	A star bursts (258–430%). Releases resonance: +50% each.
+Sternenkette	Star Chain
+Fünf verkettete Blitze (je 48–120%, Wind).	Five chained lightning bolts (48–120% each, wind).
+Zeitfaden	Time Thread
+Zauberzeit −8% pro Stufe für 36–60 s.	Cast time −8% per level for 36–60 s.
+Astralquelle	Astral Well
+Max. SP +2% und SP-Regeneration +2 pro Stufe.	Max SP +2% and SP regeneration +2 per level.
+Echozauber	Echo Spell
+Einzelzauber werden mit 16–40% Chance ein zweites Mal gewirkt.	Single-target spells are cast a second time with 16–40% chance.
+Runenkette	Rune Chain
+Einzelzauber werden mit 20–40% Chance ein zweites Mal gewirkt.	Single-target spells are cast a second time with 20–40% chance.
+Bannbruch	Ward Break
+Bricht Schutzzauber (480–1200%, Geist), verflucht mit 15–60%.	Breaks protective wards (480–1200%, ghost), curses with 15–60% chance.
+Seelenzapfen	Soul Tap
+Zapft das Ziel an (2 × 360–600%, Geist) und sammelt 2 Resonanz.	Taps the target (2 × 360–600%, ghost) and gathers 2 resonance.
+Runenwall	Rune Ward
+−8% Fernschaden und MDEF +5 pro Stufe für 36–60 s.	−8% ranged damage and MDEF +5 per level for 36–60 s.
+Gelehrtengeist	Scholar's Mind
+MATK +2% pro Stufe.	MATK +2% per level.
+Adlerblick	Eagle Sight
+Reichweite +1 und Treffer +2 pro Stufe mit Bogen.	Range +1 and hit +2 per level with a bow.
+Ruhige Hand	Steady Hand
+DEX +1 und Kritisch +0,5 pro Stufe.	DEX +1 and crit +0.5 per level.
+Bogenkunde	Bow Lore
++3 ATK pro Stufe mit Bögen.	+3 ATK per level with bows.
+Nadelschuss	Needle Shot
+Präziser Schuss (51–105%, +10 Kritisch). Entlädt Fokus: +30% je Fokus.	Precise shot (51–105%, +10 crit). Releases focus: +30% each.
+Fächerschuss	Fan Shot
+Pfeilfächer auf ein Gebiet (29–65%).	Fan of arrows on an area (29–65%).
+Zielmarke	Target Mark
+Markiert ein Ziel 15 s: es erleidet 11–23% mehr Schaden. Sammelt 2 Fokus.	Marks a target for 15 s: it takes 11–23% more damage. Gathers 2 focus.
+Rückzugsschuss	Parting Shot
+Schuss, der das Ziel zurückwirft (51–75%).	Shot that knocks the target back (51–75%).
+Falkenbund	Falcon Bond
+Dein Falke greift bei Bogentreffern mit 4–12% Chance (+LUK/5) mit an.	Your falcon joins bow hits with 4–12% chance (+LUK/5).
+Krallenschärfe	Sharp Talons
+Falkenschaden +8 pro Stufe.	Falcon damage +8 per level.
+Sturzflug	Stoop Dive
+Der Falke stößt herab (140–300% Falkenschaden), trifft immer.	The falcon dives down (140–300% falcon damage), never misses.
+Wurzelfalle	Root Snare
+Wurzeln halten Gegner fest (50–90%) bei geringem Schaden.	Roots hold enemies in place (50–90%) with little damage.
+Glutfalle	Ember Trap
+Explodierende Falle (Feuer), Schaden nach DEX und INT.	Exploding trap (fire), damage by DEX and INT.
+Wildkunde	Wild Lore
++4 Schaden pro Stufe gegen Tiere und Insekten.	+4 damage per level against brutes and insects.
+Falkenauge	Hawk Eye
+Treffer +3 und Kritisch +1 pro Stufe für 48–80 s.	Hit +3 and crit +1 per level for 48–80 s.
+Saitenspiel	String Play
++3 ATK pro Stufe mit Instrumenten.	+3 ATK per level with instruments.
+Klangwelle	Sound Wave
+Klangwelle auf ein Ziel bis 7 Felder (125–260%).	Sound wave at a target up to 7 cells (125–260%).
+Lied der Ausdauer	Song of Vigor
+Max. HP +3% und HP-Regeneration +2 pro Stufe für 72–120 s.	Max HP +3% and HP regeneration +2 per level for 72–120 s.
+Lied des Windes	Song of the Wind
+Angriffstempo +2% und Lauftempo +3% pro Stufe für 72–120 s.	Attack speed +2% and move speed +3% per level for 72–120 s.
+Lied der Klarheit	Song of Clarity
+Zauberzeit −3% und SP-Regeneration +1 pro Stufe für 72–120 s.	Cast time −3% and SP regeneration +1 per level for 72–120 s.
+Missklang	Discord
+Schrille Töne um dich (2 × 29–65%).	Shrill tones around you (2 × 29–65%).
+Schlummerweise	Slumber Tune
+Leise Melodie: schläfert Gegner um dich ein (26–50%).	Soft melody: puts enemies around you to sleep (26–50%).
+Schleierkunst	Veil Craft
++3 ATK pro Stufe mit Peitschen.	+3 ATK per level with whips.
+Peitschenschnalzer	Whip Crack
+Peitschenhieb bis 4 Felder (118–235%).	Whip strike up to 4 cells (118–235%).
+Schleier der Anmut	Veil of Grace
+FLEE +3 und perfektes Ausweichen +1 pro Stufe für 72–120 s.	FLEE +3 and perfect dodge +1 per level for 72–120 s.
+Glücksschleier	Veil of Fortune
+Kritisch +2 und LUK +1 pro Stufe für 72–120 s.	Crit +2 and LUK +1 per level for 72–120 s.
+Glutschleier	Veil of Embers
+ATK +4 pro Stufe für 72–120 s.	ATK +4 per level for 72–120 s.
+Wirbeltanz	Whirl Dance
+Drehung mit drei Treffern um dich (je 18–45%).	A spin with three hits around you (18–45% each).
+Taumelblick	Dazing Gaze
+Ein Blick, der blendet (26–50%).	A gaze that blinds (26–50%).
+Schicksalswürfel	Dice of Fate
+Wirft einen Würfel auf das Ziel: von hohem Schaden über Schlaf bis zum Pech für dich.	Rolls a die at the target: anything from heavy damage to sleep to bad luck for you.
+Messerregen	Knife Rain
+Wurfmesser auf ein Gebiet (4 × 81–225%).	Throwing knives on an area (4 × 81–225%).
+Echo der Helden	Echo of Heroes
+ATK +3 und MATK +2% pro Stufe für 72–120 s.	ATK +3 and MATK +2% per level for 72–120 s.
+Jonglage	Juggling
+Angriffstempo +2% und DEX +1 pro Stufe.	Attack speed +2% and DEX +1 per level.
+Lied der Tapferen	Song of the Brave
+DEF +3 und MDEF +2 pro Stufe für 72–120 s.	DEF +3 and MDEF +2 per level for 72–120 s.
+Mondschleier	Moon Veil
+FLEE +4 und MATK +3% pro Stufe für 72–120 s.	FLEE +4 and MATK +3% per level for 72–120 s.
+Bezauberung	Enchantment
+Ein Blick, der einschläfert (38–70%).	A gaze that puts to sleep (38–70%).
+Sichelmondtanz	Crescent Dance
+Mondsicheltanz mit drei Treffern um dich (je 110–290%).	Crescent dance with three hits around you (110–290% each).
+Mondsegen	Moon Blessing
+Mondlicht heilt dich (100–180% einer Heilung).	Moonlight heals you (100–180% of a heal).
+Mondlicht	Moonlight
+SP-Regeneration +2 und Zauberzeit −2% pro Stufe.	SP regeneration +2 and cast time −2% per level.
+Weitschuss	Far Shot
+Schuss aus größter Ferne (85–175%), durchschlägt Rüstung, +20 Kritisch. Entlädt Fokus: +35% je Fokus.	Shot from the farthest distance (85–175%), pierces armor, +20 crit. Releases focus: +35% each.
+Falkensturm	Falcon Storm
+Der Falke stößt mehrfach herab (260–500% Falkenschaden).	The falcon dives again and again (260–500% falcon damage).
+Scharfblick	Keen Sight
+Kritisch +1, Treffer +3 und ATK +2 pro Stufe mit Bogen.	Crit +1, hit +3 and ATK +2 per level with a bow.
+Windläufer	Windrunner
+Lauftempo +5% und FLEE +2 pro Stufe für 72–120 s.	Move speed +5% and FLEE +2 per level for 72–120 s.
+Pfeilhagel	Arrow Hail
+Hagel aus Pfeilen auf ein Gebiet (3 × 42–105%).	A hail of arrows on an area (3 × 42–105%).
+Kerzenschein	Candlelight
+Heilt dich oder ein Ziel; schadet Untoten (Heilig). Sammelt 1 Andacht.	Heals you or a target; hurts the undead (holy). Gathers 1 devotion.
+Kerzenwärme	Candle Warmth
+HP-Regeneration +2, SP-Regeneration +1 und DEF +1 pro Stufe für 132–240 s.	HP regeneration +2, SP regeneration +1 and DEF +1 per level for 132–240 s.
+Flinkes Licht	Swift Light
+Lauftempo +3% und FLEE +2 pro Stufe für 132–240 s.	Move speed +3% and FLEE +2 per level for 132–240 s.
+Läuterung	Purge
+Heiliger Strahl (254–605%, +50% gegen Untote und Dämonen). Entlädt Andacht: +30% je Andacht.	Holy beam (254–605%, +50% against undead and demons). Releases devotion: +30% each.
+Lichtbann	Light Ward
+Gegen Untote und Dämonen: +3 Schaden und −3 erlittener Schaden pro Stufe.	Against undead and demons: +3 damage and −3 damage taken per level.
+Leuchtfeuer	Beacon
+Lichtsäule auf ein Gebiet (184–400%, Heilig).	Pillar of light on an area (184–400%, holy).
+Reinigung	Cleanse
+Entfernt Gift, Blindheit, Stille, Fluch, Betäubung und Frost.	Removes poison, blindness, silence, curse, stun and frost.
+Lichtquelle	Wellspring of Light
+Eine Quelle aus Licht heilt dich 15 s lang jede Sekunde um 8 HP pro Stufe.	A spring of light heals you by 8 HP per level every second for 15 s.
+Lichtschild	Light Shield
+Schild, der 11–23% der max. HP an Schaden schluckt.	Shield absorbing 11–23% of max HP in damage.
+Richtspruch	Verdict
+Heiliges Urteil auf ein Gebiet (330–780%). Entlädt Andacht: +25% je Andacht.	Holy judgment on an area (330–780%). Releases devotion: +25% each.
+Erneuerung	Renewal
+Kräftige Heilung (170–290% einer Heilung).	Strong heal (170–290% of a heal).
+Kolbenweihe	Mace Consecration
++3 ATK und +1 Treffer pro Stufe mit Streitkolben.	+3 ATK and +1 hit per level with maces.
+Heiliger Glanz	Holy Glow
+Waffe wird heilig (Heilig), MATK +2% pro Stufe, 84–180 s.	Weapon becomes holy (holy), MATK +2% per level, 84–180 s.
+Schutzkreis	Circle of Warding
+DEF +3 und MDEF +3 pro Stufe für 72–120 s.	DEF +3 and MDEF +3 per level for 72–120 s.
+Strahlenkranz	Radiant Wreath
+DEF +6 und MDEF +6 pro Stufe für 36–60 s.	DEF +6 and MDEF +6 per level for 36–60 s.
+Sonnengericht	Sun Judgment
+Gleißendes Gericht (336–795%, Heilig). Entlädt Andacht: +35% je Andacht.	Blazing judgment (336–795%, holy). Releases devotion: +35% each.
+Gnadenstrom	Stream of Grace
+Starke Heilung (280–440% einer Heilung).	Powerful heal (280–440% of a heal).
+Heiligenschein	Halo
+Max. SP +3% und SP-Regeneration +2 pro Stufe.	Max SP +3% and SP regeneration +2 per level.
+Morgenstrahl	Dawn Ray
+Ein Strahl der Morgensonne (256–625%, Heilig, großes Gebiet).	A ray of morning sun (256–625%, holy, large area).
+Tiefer Atem	Deep Breath
+Sammelt 1 Atem (höchstens so viele wie die Stufe) und heilt 2% HP. Jeder Atem: ATK +3.	Gathers 1 breath (up to the skill level) and heals 2% HP. Each breath: ATK +3.
+Eisenfaust	Iron Fist
++3 ATK pro Stufe mit Schlagringen oder bloßen Fäusten.	+3 ATK per level with knuckles or bare fists.
+Wirbelfäuste	Whirling Fists
+Grundangriffe werden mit 19–28% Chance zu drei Schlägen (je 95–230%).	Normal attacks become three blows with 19–28% chance (95–230% each).
+Atemstoß	Breath Push
+Stoß, der jede Rüstung durchdringt (70–160%). Verbraucht 1 Atem.	A push that pierces any armor (70–160%). Uses 1 breath.
+Geistwelle	Spirit Wave
+Schleudert allen Atem auf ein Ziel bis 7 Felder (36–60%, +80% je Atem).	Hurls all breath at a target up to 7 cells (36–60%, +80% per breath).
+Innere Ruhe	Inner Calm
+DEF +5, FLEE +2 und SP-Regeneration +1 pro Stufe für 36–60 s.	DEF +5, FLEE +2 and SP regeneration +1 per level for 36–60 s.
+Windschritt	Wind Step
+FLEE +2 pro Stufe.	FLEE +2 per level.
+Sturmatem	Storm Breath
+Füllt allen Atem auf einen Schlag.	Fills all breath at once.
+Donnerschlag	Thunderclap
+Verheerender Schlag (230–545%, Wind), durchdringt Rüstung. Kostet 8% HP und 2 Atem.	Devastating blow (230–545%, wind), pierces armor. Costs 8% HP and 2 breath.
+Donnerkette	Thunder Chain
+Vier blitzschnelle Schläge (je 49–130%). Verbraucht 1 Atem.	Four lightning-fast blows (49–130% each). Uses 1 breath.
+Donnergrollen	Rumble
+Erschütterung um dich (198–310%), betäubt mit 25–45%.	Shockwave around you (198–310%), stuns with 25–45% chance.
+Stahlkörper	Steel Body
+Max. HP +2% und DEF +2 pro Stufe.	Max HP +2% and DEF +2 per level.
+Schattenschritt	Shadowstep
+FLEE +3 pro Stufe.	FLEE +3 per level.
+Zwillingsstich	Twin Stab
+Mit Dolch: 4% pro Stufe Chance auf einen zweiten Stich, Treffer +1 pro Stufe.	With a dagger: 4% per level chance of a second stab, hit +1 per level.
+Langfinger	Light Fingers
+Stiehlt einem Monster einen Gegenstand (einmal pro Monster). Chance steigt mit Stufe und DEX.	Steals an item from a monster (once per monster). Chance rises with level and DEX.
+Hinterhalt	Ambush
+Stich aus dem Verborgenen (364–760%, +20 Kritisch). Entlädt Schatten: +35% je Schatten.	Stab from hiding (364–760%, +20 crit). Releases shadows: +35% each.
+Staubwurf	Dust Throw
+Wirft Staub ins Gesicht (240–320%, Erde), blendet mit 20–40%.	Throws dust in the face (240–320%, earth), blinds with 20–40% chance.
+Rauchwolke	Smoke Cloud
+FLEE +5 und Lauftempo +5% pro Stufe für 12–20 s.	FLEE +5 and move speed +5% per level for 12–20 s.
+Giftklinge	Venom Blade
+Klinge wird giftig (Gift), ATK +2 pro Stufe für 72–120 s.	Blade turns poisonous (poison), ATK +2 per level for 72–120 s.
+Klingenpaar	Blade Pair
++3 ATK und Kritisch +1 pro Stufe mit Kristallklingen (Katar).	+3 ATK and crit +1 per level with crystal blades (katar).
+Dämmerwirbel	Dusk Whirl
+Sechs wirbelnde Hiebe (je 56–155%). Entlädt Schatten: +25% je Schatten.	Six whirling cuts (56–155% each). Releases shadows: +25% each.
+Schattengang	Shade Walk
+FLEE +6 und Kritisch +2 pro Stufe für 18–30 s.	FLEE +6 and crit +2 per level for 18–30 s.
+Dunstwolke	Toxic Fog
+Giftwolke auf ein Gebiet (70–110%, Gift), vergiftet mit 36–60%.	Poison cloud on an area (70–110%, poison), poisons with 36–60% chance.
+Klingenwurf	Blade Throw
+Wirft eine Klinge bis 6 Felder (254–560%).	Throws a blade up to 6 cells (254–560%).
+Dämmerung	Gloaming
+Schaden +1% pro Stufe.	Damage +1% per level.
+Gelegenheit	Opportunity
+Grundangriffe stehlen mit 2–11% Chance nebenbei.	Normal attacks steal on the side with 2–11% chance.
+Entwaffnen	Disarm
+Nimmt dem Ziel die Waffe: Angriff −25% für 20 s.	Takes the target's weapon: attack −25% for 20 s.
+Rüstungsriss	Armor Rend
+Reißt die Rüstung auf: DEF und VIT halbiert für 20 s.	Rips the armor open: DEF and VIT halved for 20 s.
+Messer im Rücken	Knife in the Back
+Gemeiner Stich (195–420%, +30 Kritisch). Entlädt Schatten: +30% je Schatten.	Nasty stab (195–420%, +30 crit). Releases shadows: +30% each.
+Stolperdraht	Tripwire
+Draht lässt Gegner stolpern (38–70% Betäubung).	Wire trips enemies (38–70% stun).
+Finte	Feint
+FLEE +4 und Treffer +2 pro Stufe für 36–60 s.	FLEE +4 and hit +2 per level for 36–60 s.
+Säbelkunst	Sabercraft
++3 ATK pro Stufe mit Dolch und Schwert.	+3 ATK per level with dagger and sword.
+Nachternte	Night Reaping
+Drei Sichelhiebe (je 57–165%). Entlädt Schatten: +40% je Schatten.	Three sickle cuts (57–165% each). Releases shadows: +40% each.
+Nachtschleier	Night Shroud
+Kostet 5% HP: Schaden +4% und FLEE +4 pro Stufe für 24–40 s.	Costs 5% HP: damage +4% and FLEE +4 per level for 24–40 s.
+Sichelmond	Sickle Moon
+Dunkle Sichel um dich (72–180%, Schatten).	Dark sickle around you (72–180%, shadow).
+Todesgift	Deathbane
+Klinge mit Todesgift (Gift): Schaden +5% pro Stufe für 36–60 s.	Blade coated in deathbane (poison): damage +5% per level for 36–60 s.
+Sichelmeister	Sickle Master
+Kritisch +2 pro Stufe mit Kristallklingen.	Crit +2 per level with crystal blades.
+Fuchspfad	Fox Path
+Lauftempo +6%, FLEE +5 und Kritisch +2 pro Stufe für 24–40 s.	Move speed +6%, FLEE +5 and crit +2 per level for 24–40 s.
+Kahlschlag	Clean Sweep
+Nimmt dem Ziel Waffe und Rüstung zugleich.	Takes the target's weapon and armor at once.
+Fuchsbiss	Fox Bite
+Biss aus dem Hinterhalt (245–560%), durchdringt Rüstung. Entlädt Schatten: +30% je Schatten.	Bite from ambush (245–560%), pierces armor. Releases shadows: +30% each.
+Schattenpfeil	Shadow Dart
+Schattengeschoss bis 8 Felder (155–380%, Schatten).	Shadow bolt up to 8 cells (155–380%, shadow).
+Fuchsinstinkt	Fox Instinct
+FLEE +3 und perfektes Ausweichen +1 pro Stufe.	FLEE +3 and perfect dodge +1 per level.
+Packesel	Pack Mule
++200 Tragkraft pro Stufe.	+200 carrying capacity per level.
+Feilschen	Haggling
+Einkaufspreise bei Händlern 7–25% günstiger.	Shop purchase prices 7–25% cheaper.
+Marktschreier	Hawker
+Verkaufspreise 7–25% höher.	Selling prices 7–25% higher.
+Handkarren	Handcart
+Erlaubt einen Handkarren (bei Lia mieten): 100 Plätze, 8000 Gewicht. Tempo 55–100%.	Allows a handcart (rent from Lia): 100 slots, 8000 weight. Speed 55–100%.
+Marktstand	Market Stall
+Eröffnet einen Marktstand mit Waren aus dem Handkarren (Stufe+2 Warenarten).	Opens a market stall with goods from the handcart (level+2 kinds of goods).
+Münzwurf	Coin Toss
+Wirft schwere Münzen bis 6 Felder (139–400%). Kostet 40–220 Gold. Entlädt Schwung: +20% je Schwung.	Hurls heavy coins up to 6 cells (139–400%). Costs 40–220 gold. Releases momentum: +20% each.
+Karrenschwung	Cart Swing
+Schwingt den Handkarren um dich (126–270%), sammelt 1 Schwung.	Swings the handcart around you (126–270%), gathers 1 momentum.
+Goldene Laune	Golden Mood
+ATK +3 und LUK +1 pro Stufe für 72–120 s.	ATK +3 and LUK +1 per level for 72–120 s.
+Waffenkenntnis	Weapon Knowledge
++2 ATK und +2 Treffer pro Stufe; verbessert das Schmieden.	+2 ATK and +2 hit per level; improves forging.
+Ambossschlag	Anvil Strike
+Schlag auf den Boden (230–500%), betäubt mit 19–55%, sammelt 1 Schwung.	Strike on the ground (230–500%), stuns with 19–55%, gathers 1 momentum.
+Glutrausch	Glow Rush
+Angriffstempo +3% und ATK +2 pro Stufe für 72–120 s.	Attack speed +3% and ATK +2 per level for 72–120 s.
+Gehärtete Haut	Tempered Skin
+DEF +2 und MDEF +1 pro Stufe.	DEF +2 and MDEF +1 per level.
+Sammeltrieb	Hoarder
+Hebt alle Gegenstände im Umkreis von 2 Feldern auf einmal auf.	Picks up all items within 2 cells at once.
+Esse	Forge
+Öffnet die Esse: Eisen, Stahl und Waffen schmieden – mit Elementstein und Sternenstaub.	Opens the forge: smelt iron and steel and forge weapons – with element stone and star crumbs.
+Eisenguss	Iron Casting
+Erlaubt Eisen aus Eisenerz. +5% Erfolg pro Stufe.	Allows iron from iron ore. +5% success per level.
+Stahlguss	Steel Casting
+Erlaubt Stahl aus Eisen und Kohle. +5% Erfolg pro Stufe.	Allows steel from iron and coal. +5% success per level.
+Dolchschmiede	Dagger Smithing
+Dolche schmieden. +10% Erfolg pro Stufe.	Forge daggers. +10% success per level.
+Schwertschmiede	Sword Smithing
+Schwerter schmieden. +10% Erfolg pro Stufe.	Forge swords. +10% success per level.
+Axtschmiede	Axe Smithing
+Äxte schmieden. +10% Erfolg pro Stufe.	Forge axes. +10% success per level.
+Kolbenschmiede	Mace Smithing
+Streitkolben schmieden. +10% Erfolg pro Stufe.	Forge maces. +10% success per level.
+Speerschmiede	Spear Smithing
+Speere schmieden. +10% Erfolg pro Stufe.	Forge spears. +10% success per level.
+Elixierkunde	Elixir Craft
+Braut Tränke, Ätz- und Brandphiolen aus Kräutern (braucht eine Mixschale).	Brews potions, acid and fire vials from herbs (needs a mixing bowl).
+Mischkunst	Mixing Art
+Tränke heilen 5% mehr pro Stufe; erhöht die Brau-Chance.	Potions heal 5% more per level; raises the brewing chance.
+Ätzphiole	Acid Vial
+Säure frisst sich durch jede Rüstung (234–495%). Verbraucht eine Ätzphiole.	Acid eats through any armor (234–495%). Uses an acid vial.
+Brandphiole	Fire Vial
+Brennende Phiole auf ein Gebiet (111–255%, Feuer). Verbraucht eine Brandphiole.	Burning vial on an area (111–255%, fire). Uses a fire vial.
+Trankwurf	Potion Toss
+Trinkt einen verstärkten Trank (Stufe 1 Rot … 4 Weiß, 5 Blau für SP).	Drinks an enhanced potion (Lv 1 red … 4 white, 5 blue for SP).
+Beilkunde	Hatchet Lore
++3 ATK pro Stufe mit Axt und Schwert.	+3 ATK per level with axe and sword.
+Schutzlack	Protective Lacquer
+DEF +4 pro Stufe für 72–120 s.	DEF +4 per level for 72–120 s.
+Sternenesse	Star Forge
++4 ATK und +2 Treffer pro Stufe; Schmieden gelingt 5% öfter pro Stufe.	+4 ATK and +2 hit per level; forging succeeds 5% more often per level.
+Himmelsamboss	Sky Anvil
+Ein Amboss stürzt herab (438–1140%). Kostet 150–600 Gold. Entlädt Schwung: +30% je Schwung.	An anvil comes crashing down (438–1140%). Costs 150–600 gold. Releases momentum: +30% each.
+Glutklinge	Glow Blade
+Schaden +3% und ATK +5 pro Stufe für 36–60 s.	Damage +3% and ATK +5 per level for 36–60 s.
+Funkenschlag	Spark Strike
+Funken sprühen um dich (251–575%, Feuer).	Sparks fly around you (251–575%, fire).
+Sternenstaubhaut	Stardust Skin
+Max. HP +2% und MDEF +2 pro Stufe.	Max HP +2% and MDEF +2 per level.
+Kräutergarten	Herb Garden
+Zieht 1–5 Kräuter (Rot, Gelb, Weiß, Blau).	Grows 1–5 herbs (red, yellow, white, blue).
+Essenzbombe	Essence Bomb
+Explodierende Essenz (444–1110%), durchdringt Rüstung. Verbraucht eine Ätzphiole.	Exploding essence (444–1110%), pierces armor. Uses an acid vial.
+Essenzpanzer	Essence Armor
+DEF +6 und MDEF +6 pro Stufe für 72–120 s.	DEF +6 and MDEF +6 per level for 72–120 s.
+Heilnebel	Healing Mist
+Ein Nebel aus Essenzen heilt dich (130–250% einer Heilung).	A mist of essences heals you (130–250% of a heal).
+Essenzkunde	Essence Lore
+Tränke wirken 5% stärker und INT +1 pro Stufe.	Potions are 5% stronger and INT +1 per level.
+Glut	Ember
+Resonanz	Resonance
+Fokus	Focus
+Andacht	Devotion
+Atem	Breath
+Schatten	Shadow
+Schwung	Momentum

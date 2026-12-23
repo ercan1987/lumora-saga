@@ -46,10 +46,10 @@ func _process(d: float) -> void:
 			_shot("win1")
 			Game.P.job = "knight"
 			Game.P.skpoints = 12
-			Game.P.skills["sw_bash"] = 6
+			Game.P.skills["sw_strike"] = 6
 			Game.P.skills["sw_mastery"] = 4
 			Game.P.skills["nv_basic"] = 9
-			w.ui.skill_sel = "sw_flame"
+			w.ui.skill_sel = "sw_cleave"
 			w.ui._open_skills()
 		5:
 			_shot("win2")
@@ -107,7 +107,7 @@ func _process(d: float) -> void:
 			w.ui.wins.cheats.visible = false
 			Game.status["blind"] = Game.now() + 30.0
 			Game.status["poison"] = Game.now() + 30.0
-			Game.add_buff("ac_blessing", 60.0, {"str": 1})
+			Game.add_buff("ac_warmth", 60.0, {"str": 1})
 			w.ui._update_status_row()
 		17:
 			_shot("hud")

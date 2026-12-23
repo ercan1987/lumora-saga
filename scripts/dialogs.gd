@@ -299,14 +299,14 @@ func _sana() -> void:
 			Game.P.hp = Game.D.maxhp
 			Game.P.sp = Game.D.maxsp
 			Game.status.clear()
-			Game.add_buff("ac_blessing", 240, {"str": 3, "int": 3, "dex": 3})
-			Game.add_buff("ac_agiup", 240, {"agi": 5, "move": 25})
+			Game.add_buff("ac_warmth", 240, {"hpregen": 6, "spregen": 3, "def": 3})
+			Game.add_buff("ac_swift", 240, {"move": 15, "flee": 6})
 			FX.make(world.fx_layer, "heal", world.player.position)
 			Audio.ui("heal", -2.0)
 			get_tree_timer(0.6, func(): Audio.ui("buff", -3.0))
 			var f = FX.make(world.fx_layer, "buff", world.player.position)
 			f.color = Color(1, 0.95, 0.6)
-			Game.msg.emit("Sana heilt dich und spricht Segen und Tempo.", Color(0.7, 1, 0.8))
+			Game.msg.emit("Sana heilt dich und schenkt dir Kerzenwärme und flinkes Licht.", Color(0.7, 1, 0.8))
 			Game.changed.emit()
 		ui.close_dialog())
 
@@ -325,7 +325,7 @@ const TIPS := [
 
 
 func _tomas() -> void:
-	ui.dialog(_name("tomas"), TIPS[tip_i % TIPS.size()], ["Noch ein Tipp", "Kopfgeld-Aufträge", "Peco-Stall", "Danke"], func(i):
+	ui.dialog(_name("tomas"), TIPS[tip_i % TIPS.size()], ["Noch ein Tipp", "Kopfgeld-Aufträge", "Federross-Stall", "Danke"], func(i):
 		tip_i += 1
 		if i == 0:
 			_tomas()
@@ -340,10 +340,10 @@ func _tomas() -> void:
 func _stable() -> void:
 	## Peco-Stall der Stadtwache: wie der Pecopeco-Züchter in Prontera.
 	if Game.skill_lv("kn_riding") <= 0:
-		ui.dialog(_name("tomas"), "Pecos vermieten wir nur an Ritter, die das Reiten gelernt haben (Fähigkeit »Pecoreiten«).", [], func(_k): _tomas())
+		ui.dialog(_name("tomas"), "Federrösser vermieten wir nur an Sonnenklingen, die das Reiten gelernt haben (Fähigkeit »Federrossreiten«).", [], func(_k): _tomas())
 		return
 	if not bool(Game.P.get("has_peco", false)):
-		ui.dialog(_name("tomas"), "Ein prächtiger Peco für einen Ritter! Miete: 2.500 Gold. Auf ihm läufst du schneller und trägst mehr – nur das Zuschlagen dauert etwas länger, bis du die Reitkunst beherrschst.", ["Peco mieten (2.500 Gold)", "Zurück"], func(k):
+		ui.dialog(_name("tomas"), "Ein prächtiges Federross für eine Sonnenklinge! Miete: 2.500 Gold. Auf ihm läufst du schneller und trägst mehr – nur das Zuschlagen dauert etwas länger, bis du die Reitkunst beherrschst.", ["Federross mieten (2.500 Gold)", "Zurück"], func(k):
 			if k == 0:
 				if int(Game.P.gold) < 2500:
 					ui.dialog(_name("tomas"), "Dafür reicht dein Gold nicht.", [], func(_k2): _tomas())
@@ -355,7 +355,7 @@ func _stable() -> void:
 			else:
 				_tomas())
 		return
-	ui.dialog(_name("tomas"), "Dein Peco wartet schon.", ["Aufsitzen" if not Game.riding() else "Absitzen", "Peco zurückgeben", "Zurück"], func(k):
+	ui.dialog(_name("tomas"), "Dein Federross wartet schon.", ["Aufsitzen" if not Game.riding() else "Absitzen", "Federross zurückgeben", "Zurück"], func(k):
 		if k == 0:
 			set_riding(not Game.riding())
 			ui.close_dialog()
@@ -373,7 +373,7 @@ func set_riding(on: bool) -> void:
 	Game.P.riding = on
 	Game.calc()
 	Audio.ui("pet_happy" if on else "pet_return", -2.0)
-	Game.msg.emit("Du sitzt auf deinem Peco." if on else "Du bist abgestiegen.", Color(1, 0.9, 0.55))
+	Game.msg.emit("Du sitzt auf deinem Federross." if on else "Du bist abgestiegen.", Color(1, 0.9, 0.55))
 	Game.changed.emit()
 
 

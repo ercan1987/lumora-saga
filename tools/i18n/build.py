@@ -22,6 +22,24 @@ if os.path.exists(ex):
         if line.strip() and '\t' in line:
             de, en = line.split('\t', 1)
             out[unesc(de)] = unesc(en)
+# Skills (tools/skills/build.py) und eigene Berufsnamen (tools/i18n/job_names.py)
+sk = os.path.join(here, 'skills_en.tsv')
+if os.path.exists(sk):
+    for line in open(sk, encoding='utf-8').read().split('\n'):
+        if line.strip() and '\t' in line:
+            de, en = line.split('\t', 1)
+            out[unesc(de)] = unesc(en)
+sys.path.insert(0, here)
+import job_names  # noqa: E402
+for de, en, dde, den in job_names.JOBS.values():
+    out[de] = en
+    out[dde] = den
+out[job_names.MOUNT[0]] = job_names.MOUNT[1]
+# Texte, in denen das Reittier umbenannt wurde: alte Übersetzung übernehmen
+for de, en in list(out.items()):
+    if 'Peco' in de:
+        out[de.replace('Peco', job_names.MOUNT[0])] = en.replace('Peco', job_names.MOUNT[1])
+out['Sana heilt dich und schenkt dir Kerzenwärme und flinkes Licht.'] = 'Sana heals you and grants you Candle Warmth and Swift Light.'
 # Platzhalter-Prüfung: gleiche Anzahl Formatangaben
 ph = re.compile(r'%[-+0-9.]*[dsf]')
 bad = [(k, v) for k, v in out.items() if len(ph.findall(k)) != len(ph.findall(v))]

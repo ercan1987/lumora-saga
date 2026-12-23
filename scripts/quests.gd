@@ -207,7 +207,7 @@ func open_board(only_log: bool = false) -> void:
 		h2.add_theme_constant_override("separation", 6)
 		w.body.add_child(h2)
 		var ic = TextureRect.new()
-		ic.texture = ui._icon(q2.item) if q2.kind == "collect" else ui.skill_icon("sw_bash")
+		ic.texture = ui._icon(q2.item) if q2.kind == "collect" else ui.skill_icon("sw_strike")
 		ic.custom_minimum_size = Vector2(24, 24)
 		ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		h2.add_child(ic)

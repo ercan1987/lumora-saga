@@ -11,6 +11,7 @@ const ACH := {
 	"TRANSCENDENT": "Transzendenter Held",
 	"LEVEL_50": "Basis-Level 50",
 	"LEVEL_99": "Basis-Level 99",
+	"LEVEL_150": "Basis-Level 150",
 	"MVP": "MVP-Bezwinger",
 	"PET": "Treuer Begleiter",
 	"QUESTS_10": "Kopfgeldjäger (10 Aufträge)",

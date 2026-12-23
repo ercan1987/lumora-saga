@@ -392,9 +392,11 @@ func _process(delta: float) -> void:
 	sec_t += delta
 	if sec_t >= 1.0:
 		sec_t = 0.0
-		if Game.buffs.has("pr_sanctuary") and not player.dead:
-			var v = int(Game.buffs.pr_sanctuary.vals.get("regen", 0))
-			if v > 0 and int(Game.P.hp) < int(Game.D.maxhp):
+		var v := 0
+		for bid in Game.buffs:
+			v += int(Game.buffs[bid].vals.get("regen", 0))
+		if v > 0 and not player.dead:
+			if int(Game.P.hp) < int(Game.D.maxhp):
 				Game.P.hp = min(Game.D.maxhp, int(Game.P.hp) + v)
 				float_text(Vector3(player.position.x, player.position.y, -(-50)), "+%d" % v, Color(0.5, 1, 0.5), 0.9)
 				Game.changed.emit()
@@ -709,7 +711,7 @@ func use_skill(id: String) -> void:
 	if not _skill_ok(id, lv):
 		return
 	player.stand_up()
-	if s.get("self_center", false) or id == "bs_greed" or s.get("self", false):
+	if s.get("self_center", false) or id == "bs_greed" or s.get("self", false) or _is_self_special(s):
 		_queue_skill(id, lv, null, player.position)
 		return
 	match s.type:
@@ -730,6 +732,24 @@ func use_skill(id: String) -> void:
 				ui.set_targeting(s.name)
 
 
+## Spezial-Skills ohne Ziel: Ladung sammeln/füllen, Kräutergarten, Sammeltrieb
+func _is_self_special(s: Dictionary) -> bool:
+	return s.type == "special" and (s.has("charge_gain") or s.get("charge_fill", false) or s.has("heal_pct") or s.get("name", "") == DB.SKILLS.get("ct_plant", {}).get("name", "-"))
+
+
+## Sichtbare Rückmeldung, wenn Ladung entsteht
+func _charge_fx(gained: bool) -> void:
+	if not gained or player == null:
+		return
+	var c: Dictionary = Game.charge_def()
+	var col := Color(c.col[0], c.col[1], c.col[2]) if c.has("col") else Color(1, 1, 1)
+	float_text(Vector3(player.position.x, player.position.y, -(-74)), "%s %d" % [Game.charge_name(), Game.spheres], col, 0.7)
+	Game.changed.emit()
+
+
+var charge_mult := 1.0  # Bonus aus entladener Ladung für den gerade ausgeführten Skill
+
+
 func skill_range(id: String, lv: int) -> int:
 	var s: Dictionary = DB.SKILLS[id]
 	if s.has("range_lv"):
@@ -745,7 +765,7 @@ func skill_range(id: String, lv: int) -> int:
 
 func _queue_skill(id: String, lv: int, tgt, pos: Vector2) -> void:
 	var s: Dictionary = DB.SKILLS[id]
-	if s.type in ["buff", "aoe_self"] or (s.type == "heal" and tgt == null) or s.get("self_center", false) or s.get("self", false) or (s.type == "special" and id == "bs_greed"):
+	if s.type in ["buff", "aoe_self"] or (s.type == "heal" and tgt == null) or s.get("self_center", false) or s.get("self", false) or (s.type == "special" and (id == "bs_greed" or _is_self_special(s))):
 		player.stop()
 		player.target = null
 		begin_cast(id, lv, null, player.position)
@@ -769,8 +789,12 @@ func _skill_ok(id: String, lv: int) -> bool:
 		Audio.ui("ui_error", -4.0)
 		float_text(Vector3(player.position.x, player.position.y, -(-60)), "SP!", Color(0.6, 0.7, 1), 0.8)
 		return false
-	if id == "kn_brandish" and not Game.riding():
-		Game.msg.emit("%s geht nur auf dem Peco." % s.name, Color(1, 0.6, 0.5))
+	if s.get("need_mount", false) and not Game.riding():
+		Game.msg.emit("%s geht nur auf dem Federross." % s.name, Color(1, 0.6, 0.5))
+		Audio.ui("ui_error", -4.0)
+		return false
+	if int(s.get("charge_need", 0)) > Game.spheres:
+		Game.msg.emit("%s braucht mindestens %d %s." % [s.name, int(s.charge_need), Game.charge_name()], Color(1, 0.8, 0.5))
 		Audio.ui("ui_error", -4.0)
 		return false
 	if s.has("need") and not s.need.has(Game.D.wtype):
@@ -782,7 +806,7 @@ func _skill_ok(id: String, lv: int) -> bool:
 		Audio.ui("ui_error", -4.0)
 		return false
 	if int(s.get("spheres", 0)) > Game.spheres or (s.get("spheres_hits", false) and Game.spheres <= 0):
-		Game.msg.emit("Zu wenige Geistkugeln (%d nötig, %d vorhanden)." % [max(1, int(s.get("spheres", 1))), Game.spheres], Color(1, 0.8, 0.5))
+		Game.msg.emit("Zu wenig %s (%d nötig, %d vorhanden)." % [Game.charge_name(), max(1, int(s.get("spheres", 1))), Game.spheres], Color(1, 0.8, 0.5))
 		Audio.ui("ui_error", -4.0)
 		return false
 	if s.has("item_cost") and Game.count_item(str(s.item_cost)) <= 0:
@@ -848,6 +872,21 @@ func finish_cast(c: Dictionary) -> void:
 	if s.get("asura", false):
 		asura_sp = int(Game.P.sp)
 		Game.P.sp = 0
+	# Ladung entladen: +X% Wirkung je Ladung
+	charge_mult = 1.0
+	if s.has("charge_use") and Game.spheres > 0:
+		charge_mult = 1.0 + float(s.charge_use) * Game.spheres / 100.0
+		float_text(Vector3(player.position.x, player.position.y, -(-92)), "%s ×%d!" % [Game.charge_name(), Game.spheres], Color(1, 0.85, 0.5), 0.8)
+		Game.spheres = 0
+		Game.calc()
+	# Sturmlauf / Lanzenansturm: an das Ziel heranspringen
+	if s.get("dash", false) and tgt != null and is_instance_valid(tgt):
+		var dirv: Vector2 = (player.position - tgt.position).normalized()
+		player.position = tgt.position + dirv * T
+		player.stop()
+		var df = FX.make(fx_layer, "burst", player.position)
+		df.radius = 18
+		df.life = 0.3
 	if s.has("gold"):
 		Game.P.gold = int(Game.P.gold) - int(DB.skill_val(s.gold, lv))
 	player.skill_delay = max(0.3, DB.skill_val(s.get("delay"), lv) if s.has("delay") else 0.5)
@@ -884,13 +923,23 @@ func finish_cast(c: Dictionary) -> void:
 				_steal(lv, tgt)
 			elif id == "bs_greed":
 				_greed()
-			elif id == "mo_spirits" or id == "ch_zen":
-				Game.spheres = 5 if id == "ch_zen" else min(lv, Game.spheres + 1)
+			elif s.get("charge_fill", false):
+				Game.spheres = Game.charge_max()
 				Game.calc()
-				float_text(Vector3(player.position.x, player.position.y, -(-70)), "Geistkugeln: %d" % Game.spheres, Color(0.7, 0.9, 1), 0.8)
+				_charge_fx(true)
+			elif s.has("charge_gain") and tgt == null and not s.has("mark"):
+				# Tiefer Atem: Ladung (höchstens Skillstufe) und etwas Heilung
+				var gained := Game.add_charge(int(s.charge_gain), lv if s.get("charge_cap_lv", false) else -1)
+				if s.has("heal_pct"):
+					var hv := int(Game.D.maxhp * float(s.heal_pct) / 100.0)
+					Game.P.hp = min(Game.D.maxhp, int(Game.P.hp) + hv)
+					float_text(Vector3(player.position.x, player.position.y, -(-56)), "+%d" % hv, Color(0.5, 1, 0.5))
+				_charge_fx(gained or true)
+			elif s.has("mark"):
+				_mark(lv, tgt, s)
 			elif s.has("status_skill"):
 				_strip(lv, tgt, str(s.status_skill))
-			elif s.get("tarot", false):
+			elif s.get("dice", false) or s.get("tarot", false):
 				_tarot(lv, tgt)
 			elif id == "ct_plant":
 				var herbs := ["m_redherb", "m_yellowherb", "m_whiteherb", "m_blueherb"]
@@ -900,6 +949,14 @@ func finish_cast(c: Dictionary) -> void:
 					Game.add_item(hb, 1, false)
 					got.append(DB.item(hb).name)
 				Game.msg.emit("Gezüchtet: " + ", ".join(got), Color(0.6, 1, 0.6))
+	charge_mult = 1.0
+	# Ladung sammeln: feste Menge aus dem Skill, Zauber (Resonanz), Heilen/Stärken (Andacht)
+	if s.has("charge_gain") and s.type != "special":
+		_charge_fx(Game.add_charge(int(s.charge_gain)))
+	elif s.type in ["magic", "magic_aoe", "bolt"] and not s.has("charge_use"):
+		_charge_fx(Game.try_charge("cast"))
+	elif s.type in ["heal", "buff"]:
+		_charge_fx(Game.try_charge("support"))
 	if tgt != null and is_instance_valid(tgt) and not tgt.dead and s.type != "heal":
 		player.target = tgt  # danach weiter automatisch angreifen
 	Game.changed.emit()
@@ -943,6 +1000,8 @@ func _hits_for(s: Dictionary, lv: int, m) -> int:
 		return int(s.hits_size[m.d.size])
 	if s.get("hits_half", false):
 		return int((lv + 1) / 2)
+	if s.get("hits_lv2", false):
+		return 1 + int(lv / 2)
 	if s.type == "bolt":
 		return lv
 	if s.has("hits"):
@@ -956,7 +1015,7 @@ func _hits_for(s: Dictionary, lv: int, m) -> int:
 func _skill_phys_single(id: String, lv: int, m) -> void:
 	var s: Dictionary = DB.SKILLS[id]
 	var hits = _hits_for(s, lv, m)
-	var mod = DB.skill_val(s.get("mod", [100, 0]), lv)
+	var mod = DB.skill_val(s.get("mod", [100, 0]), lv) * charge_mult
 	var elem: int = s.get("element", -1)
 	var flat = int(DB.skill_val(s.get("flat"), lv))
 	var hb: int = int(s.get("hit_bonus", 0)) * lv
@@ -1011,8 +1070,8 @@ func _skill_phys_single(id: String, lv: int, m) -> void:
 func _skill_magic_single(id: String, lv: int, m) -> void:
 	var s: Dictionary = DB.SKILLS[id]
 	# Doppelzauber (Professor): Bolzen werden mit Chance ein zweites Mal gewirkt
-	var dc := Game.skill_lv("pf_doublecast")
-	if s.type == "bolt" and dc > 0 and not _doublecasting and randf() < 0.2 + 0.1 * dc:
+	var dc: float = float(Game.D.get("doublecast", 0))
+	if s.type in ["bolt", "magic"] and not s.get("falcon", false) and dc > 0 and not _doublecasting and randf() * 100.0 < dc:
 		_doublecasting = true
 		get_tree().create_timer(0.35).timeout.connect(func():
 			if is_instance_valid(m) and not m.dead:
@@ -1020,7 +1079,7 @@ func _skill_magic_single(id: String, lv: int, m) -> void:
 				_skill_magic_single(id, lv, m)
 			_doublecasting = false)
 	var hits = _hits_for(s, lv, m)
-	var mod = DB.skill_val(s.get("mod", [100, 0]), lv)
+	var mod = DB.skill_val(s.get("mod", [100, 0]), lv) * charge_mult
 	var elem: int = s.get("element", 0)
 	var total = 0
 	for i in hits:
@@ -1062,7 +1121,7 @@ func _skill_magic_single(id: String, lv: int, m) -> void:
 func _skill_phys_area(id: String, lv: int, center: Vector2, around_self: bool) -> void:
 	var s: Dictionary = DB.SKILLS[id]
 	var rad = float(s.get("radius", 1)) * T + 16
-	var mod = DB.skill_val(s.get("mod", [100, 0]), lv)
+	var mod = DB.skill_val(s.get("mod", [100, 0]), lv) * charge_mult
 	var elem: int = s.get("element", -1)
 	var b = FX.make(fx_layer, "burst", center)
 	b.radius = rad
@@ -1074,7 +1133,14 @@ func _skill_phys_area(id: String, lv: int, center: Vector2, around_self: bool) -
 	for m in mobs.duplicate():
 		if m.dead or m.position.distance_to(center) > rad:
 			continue
-		var r = phys_damage(m, mod, elem, 0, 0, int(s.get("crit_bonus", 0)), false)
+		# Mehrfachtreffer (Messerregen, Sichelmondtanz …) zählen je Ziel
+		var r = {"miss": true, "dmg": 0, "crit": false}
+		for k in _hits_for(s, lv, m):
+			var rk = phys_damage(m, mod, elem, 0, 0, int(s.get("crit_bonus", 0)), false)
+			if not rk.miss:
+				r.miss = false
+				r.dmg += rk.dmg
+				r.crit = r.crit or rk.crit
 		if r.miss:
 			float_text(Vector3(m.position.x, m.position.y, -(-m.size_px.y)), "MISS", Color(0.8, 0.8, 0.85))
 			m.take_hit(0)
@@ -1105,7 +1171,7 @@ func _skill_magic_area(id: String, lv: int, center: Vector2) -> void:
 					p.color = col
 					p.radius = 14
 					p.life = 0.5)
-	var mod = DB.skill_val(s.get("mod", [100, 0]), lv)
+	var mod = DB.skill_val(s.get("mod", [100, 0]), lv) * charge_mult
 	get_tree().create_timer(0.25).timeout.connect(func():
 		for m in mobs.duplicate():
 			if m.dead or m.position.distance_to(center) > rad:
@@ -1143,10 +1209,26 @@ func _skill_heal(id: String, lv: int, tgt) -> void:
 			float_text(Vector3(player.position.x, player.position.y, -(-66)), "+%d SP" % sv, Color(0.5, 0.7, 1))
 		FX.make(fx_layer, "heal", player.position)
 		return
-	if s.has("heal_fixed"):
+	if s.get("cure", false):
+		for st in ["poison", "blind", "silence", "curse", "stun", "freeze", "sleep"]:
+			Game.clear_status(st)
+		FX.make(fx_layer, "heal", player.position)
+		float_text(Vector3(player.position.x, player.position.y, -(-60)), "Gereinigt!", Color(0.6, 1, 0.7), 0.8)
+		Game.calc()
+		return
+	if s.has("heal_charge_pct"):
+		var n: int = Game.spheres
+		Game.spheres = 0
+		Game.calc()
+		amount = int(Game.D.maxhp * DB.skill_val(s.heal_charge_pct, lv) * n / 100.0)
+		tgt = null
+	elif s.has("heal_fixed"):
 		amount = int(s.heal_fixed)
 	else:
-		amount = int((Game.P.blv + Game.D.s.int) / 8) * (4 + 8 * lv)
+		# Grundheilung nach Basis-Level und INT (Kerzenschein); Vielfache für stärkere Heilungen
+		amount = int((Game.P.blv + Game.D.s.int) / 8) * (4 + 8 * min(lv, 10))
+		if s.has("heal_mult"):
+			amount = int(amount * DB.skill_val(s.heal_mult, lv))
 	if tgt != null and is_instance_valid(tgt):
 		# Heilung schadet Untoten (Heilig)
 		var dmg = int(amount / 2.0 * DB.elem(6, mob_element(tgt)[0], mob_element(tgt)[1]) / 100.0)
@@ -1176,10 +1258,33 @@ func _skill_buff(id: String, lv: int) -> void:
 			if bid != id and Game.buffs[bid].vals.has("welem"):
 				Game.buffs.erase(bid)
 	Game.add_buff(id, dur, vals)
+	if s.has("taunt"):
+		for m in mobs:
+			if not m.dead and m.dist_tiles(player) <= int(s.taunt):
+				m.aggro_on = true
+		var tf = FX.make(fx_layer, "burst", player.position)
+		tf.radius = float(s.taunt) * T
+		tf.color = Color(1, 0.6, 0.3)
+		tf.life = 0.5
 	var f = FX.make(fx_layer, "buff", player.position)
 	f.color = Color(1, 0.9, 0.5)
 	f.life = 0.8
 	Game.msg.emit("%s aktiv (%d s)." % [s.name, int(dur)], Color(1, 0.95, 0.6))
+
+
+## Zielmarke: das Ziel erleidet für einige Sekunden mehr Schaden
+func _mark(lv: int, m, s: Dictionary) -> void:
+	if m == null or not is_instance_valid(m) or m.dead:
+		return
+	m.mark_pct = DB.skill_val(s.mark, lv)
+	m.mark_until = Time.get_ticks_msec() + int(float(s.get("mark_dur", 15)) * 1000.0)
+	m.aggro_on = true
+	float_text(Vector3(m.position.x, m.position.y, -(-m.size_px.y - 10)), "Markiert!", Color(1, 0.9, 0.4), 0.8)
+	var f = FX.make(fx_layer, "burst", m.position)
+	f.radius = 22
+	f.color = Color(1, 0.85, 0.3)
+	f.life = 0.5
+	_charge_fx(Game.add_charge(int(s.get("charge_gain", 0))))
 
 
 func _steal(lv: int, m) -> void:
@@ -1305,10 +1410,7 @@ func phys_damage(m, mod: float = 100.0, elem: int = -1, flat: int = 0, hit_bonus
 	# Verfeinerung, Überverfeinerung und Meisterschaften werden nach der Verteidigung addiert
 	var over: int = randi_range(1, int(D.over_max)) if int(D.get("over_max", 0)) > 0 else 0
 	var post: int = int(D.get("refine_atk", 0)) + over + D.mastery
-	if md.race in ["untot", "daemon"]:
-		post += 3 * Game.skill_lv("ac_demonbane")
-	if md.race in ["tier", "insekt"]:
-		post += 4 * Game.skill_lv("hu_beast")
+	post += int(Game.D.get("post_race", {}).get(md.race, 0))
 	dmg += post
 	var e: int = clamp(D.welem if elem < 0 else elem, 0, 9)
 	var ef: int = DB.elem(e, ee[0], ee[1])
@@ -1490,30 +1592,33 @@ func player_auto_attack(m) -> void:
 			if randf() < 0.55:
 				mob_snd(mm0, "hurt", -5.0))
 	var dmg: int = r.dmg
-	# Dreifachschlag (Mönch): drei schnelle Treffer statt eines
-	var tl := Game.skill_lv("mo_triple")
-	if tl > 0 and Game.D.wtype in ["knuckle", "fist", "mace", "rod"] and randf() * 100.0 < 30 - tl:
-		dmg = 0
-		for k in 3:
-			var r3 = phys_damage(m, 100 + 20 * tl, -1, 0, 0, 0, false)
-			if not r3.miss:
-				dmg += r3.dmg
-		float_text(Vector3(m.position.x, m.position.y, -(-m.size_px.y - 16)), "Dreifachschlag!", Color(1, 0.9, 0.6), 0.8)
-	# Gelegenheitsdieb (Schurke)
-	var sn := Game.skill_lv("rg_snatcher")
-	if sn > 0 and not m.stolen and randf() * 100.0 < 1 + sn:
-		_steal(max(1, Game.skill_lv("th_steal")), m)
-	# Doppelstich (Dieb, Dolch)
+	# Ladung durch Treffer und kritische Treffer
+	_charge_fx(Game.try_charge("hit"))
+	if r.crit:
+		_charge_fx(Game.try_charge("crit"))
+	# Procs aus Passiven (Wirbelfäuste, Zwillingsstich …): zusätzliche Treffer
 	var dbl = false
-	if Game.D.wtype == "dagger" and randf() * 100.0 < 5 * Game.skill_lv("th_double"):
-		var r2 = phys_damage(m, 100, -1, 0, 0, 0, false)
-		if not r2.miss:
-			dmg += r2.dmg
-			dbl = true
+	for pr in Game.D.get("procs", []):
+		if randf() * 100.0 < float(pr.chance):
+			var extra := 0
+			for k in int(pr.hits):
+				var rp = phys_damage(m, float(pr.mod), -1, 0, 0, 0, false)
+				if not rp.miss:
+					extra += rp.dmg
+			if int(pr.hits) == 1:
+				dmg += extra
+				dbl = true
+			else:
+				dmg = extra
+				float_text(Vector3(m.position.x, m.position.y, -(-m.size_px.y - 16)), str(pr.label), Color(1, 0.9, 0.6), 0.8)
+			break
+	# Gelegenheit (Halunke): nebenbei stehlen
+	if float(Game.D.get("proc_steal", 0)) > 0 and not m.stolen and randf() * 100.0 < float(Game.D.proc_steal):
+		_steal(max(1, Game.skill_lv("th_steal")), m)
 	apply_mob_damage(m, dmg, r.crit, false, dbl)
-	# Falke
-	if bow and Game.skill_lv("hu_falcon") > 0 and not m.dead and randf() * 100.0 < 1 + Game.D.s.luk / 3.0:
-		var fd = int((Game.D.s.dex + Game.D.s.int / 2 + 50) * Game.skill_lv("hu_falcon") * 0.8) + 6 * Game.skill_lv("hu_steelcrow")
+	# Falke (Falkenbund)
+	if bow and float(Game.D.get("falcon_chance", 0)) > 0 and not m.dead and randf() * 100.0 < float(Game.D.falcon_chance) + Game.D.s.luk / 5.0:
+		var fd = falcon_damage(m)
 		var mm = m
 		falcon_strike(m)
 		get_tree().create_timer(0.25).timeout.connect(func():
@@ -1525,8 +1630,12 @@ func player_auto_attack(m) -> void:
 func apply_mob_damage(m, dmg: int, crit: bool, silent: bool = false, double: bool = false) -> void:
 	if m.dead:
 		return
+	if dmg > 0 and m.mark_until > Time.get_ticks_msec():
+		dmg = int(dmg * (1.0 + m.mark_pct / 100.0))
 	if ui and ui.one_hit and dmg > 0:
 		dmg = max(dmg, m.hp)
+	if dmg > 0 and m.has_meta("sim"):
+		m.set_meta("sim", int(m.get_meta("sim")) + dmg)  # Balancing-Simulation
 	if not silent:
 		var col = Color(1, 1, 1)
 		var sz = 1.0
@@ -1819,6 +1928,7 @@ func mob_attack(m) -> void:
 	# Perfektes Ausweichen
 	if randf() * 100.0 < Game.D.pdodge:
 		float_text(Vector3(player.position.x, player.position.y, -(-60)), "Glück!", Color(0.6, 1, 0.9))
+		_charge_fx(Game.try_charge("dodge"))
 		return
 	var attackers = 0
 	for o in mobs:
@@ -1834,6 +1944,7 @@ func mob_attack(m) -> void:
 	if randf() * 100.0 >= hit_ch:
 		float_text(Vector3(player.position.x, player.position.y, -(-60)), "MISS", Color(0.7, 0.9, 1))
 		snd("miss", player.position, -6.0)
+		_charge_fx(Game.try_charge("dodge"))
 		return
 	var ranged_mob: bool = md.get("ranged", false) or int(md.range) > 1
 	# Blocken (Wächterhaltung/Klingenabwehr) gegen Nahkampftreffer
@@ -1862,8 +1973,7 @@ func mob_attack(m) -> void:
 	dmg *= (1.0 - min(95, int(Game.D.race_res.get(md.race, 0))) / 100.0) * (1.0 - min(95, int(Game.D.ele_res.get(aen, 0))) / 100.0)
 	if m.has_status("curse"):
 		dmg *= 0.75
-	if md.race in ["untot", "daemon"]:
-		dmg -= 3 * Game.skill_lv("ac_divprot")
+	dmg -= int(Game.D.get("def_race", {}).get(md.race, 0))
 	var out: int = max(1, int(dmg))
 	if Game.barrier > 0:
 		var ab: int = min(Game.barrier, out)
@@ -2184,7 +2294,7 @@ func _pet_tick(delta: float) -> void:
 # ---------------------------------------------------------------- Falke, Gier
 func falcon_damage(m) -> int:
 	## Falkenschlag wie Blitz Beat: Schaden nach DEX/INT, ignoriert FLEE und DEF.
-	var base: int = 80 + Game.D.s.dex / 10 * 2 + Game.D.s.int / 2 * 2 + 6 * Game.skill_lv("hu_steelcrow")
+	var base: int = 80 + Game.D.s.dex / 10 * 2 + Game.D.s.int / 2 * 2 + int(Game.D.get("falcon_atk", 0))
 	return int(base * randf_range(0.9, 1.1) * DB.elem(0, mob_element(m)[0], mob_element(m)[1]) / 100.0)
 
 

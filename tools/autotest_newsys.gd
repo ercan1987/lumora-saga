@@ -101,13 +101,13 @@ func _process(d: float) -> void:
 			w.ui.open_craft("brew")
 			# --- Geistkugeln und Asura
 			Game.P.job = "monk"
-			Game.P.skills = {"nv_basic": 9, "mo_spirits": 5, "mo_asura": 5}
+			Game.P.skills = {"nv_basic": 9, "mo_breath": 5, "mo_spiritwave": 5}
 			Game.spheres = 0
 			Game.calc()
 			var atk0: int = int(Game.D.bonus_atk_buff)
 			for i in 5:
-				w.finish_cast({"id": "mo_spirits", "lv": 5, "target": null, "pos": w.player.position})
-			chk(Game.spheres == 5 and int(Game.D.bonus_atk_buff) == atk0 + 15, "5 Geistkugeln = ATK +15")
+				w.finish_cast({"id": "mo_breath", "lv": 5, "target": null, "pos": w.player.position})
+			chk(Game.spheres == 5 and int(Game.D.bonus_atk_buff) == atk0 + 15, "5 Atem = ATK +15")
 		2:
 			# --- Monster-KI
 			Game.god = false

@@ -76,7 +76,7 @@ func _process(d: float) -> void:
 		3:
 			# Peco + Falke
 			Game.P.job = "knight"
-			Game.P.skills["sw_endure"] = 1
+			Game.P.skills["sw_iron"] = 1
 			Game.P.skills["kn_riding"] = 1
 			Game.P.has_peco = true
 			var mv0 = Game.D.move

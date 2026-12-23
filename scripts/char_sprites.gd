@@ -139,6 +139,9 @@ func _render(key: String, job: String, hair: Color, weapon: String, equip: Array
 			layers.append([_eq_path(e), Color.WHITE])
 	var wtex: Texture2D = null
 	var wm: Dictionary = {}
+	# Spätere Waffen ohne eigenes Bild leihen sich das Bild einer verwandten Waffe ("sprite")
+	if weapon != "" and DB.ITEMS.has(weapon):
+		weapon = str(DB.ITEMS[weapon].get("sprite", weapon))
 	if weapon != "" and ResourceLoader.exists("res://assets/weapons/%s.png" % weapon):
 		wtex = load("res://assets/weapons/%s.png" % weapon)
 		wm = wmeta.get(weapon, {})

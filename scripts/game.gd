@@ -13,7 +13,48 @@ const HAIR_COLORS := [Color(0.42, 0.26, 0.14), Color(0.12, 0.1, 0.12), Color(0.9
 var P = {}        # gespeicherter Zustand
 var D = {}        # abgeleitete Werte
 var buffs = {}    # id -> {until, vals, name}
-var spheres := 0  # Geistkugeln des Mönchs (wie in RO, nicht gespeichert)
+var spheres := 0  # Ladung der Berufslinie (Glut, Resonanz, Fokus, Andacht, Atem, Schatten, Schwung) – nicht gespeichert
+
+
+## Ladung der aktuellen Berufslinie (oder leeres Dictionary für den Spross)
+func charge_def() -> Dictionary:
+	var line: String = str(DB.CHARGE_OF.get(str(P.get("job", "novice")), ""))
+	return DB.CHARGES.get(line, {})
+
+
+func charge_name() -> String:
+	var c := charge_def()
+	if c.is_empty():
+		return ""
+	return str(c.en) if Tr.is_en() else str(c.de)
+
+
+func charge_max() -> int:
+	return int(charge_def().get("max", 0))
+
+
+## Ladung hinzufügen (mit Obergrenze); gibt true zurück, wenn sich etwas geändert hat
+func add_charge(n: int, cap: int = -1) -> bool:
+	var mx := charge_max()
+	if cap >= 0:
+		mx = min(mx, cap)
+	if mx <= 0 or spheres >= mx:
+		return false
+	spheres = min(mx, spheres + n)
+	calc()
+	return true
+
+
+## Chance auf Ladung nach Ereignis ("hit", "cast", "support", "dodge", "crit")
+func try_charge(event: String) -> bool:
+	var c := charge_def()
+	var base: float = float(c.get(event, 0))
+	if base <= 0.0:
+		return false
+	var pct: float = base * (1.0 + float(D.get("charge_gain_pct", 0)) / 100.0) if event == "hit" else base
+	if randf() * 100.0 < pct:
+		return add_charge(1)
+	return false
 var status = {}   # poison/freeze/stun -> until
 var barrier = 0
 var exp_mult = 1.0      # Cheat: EXP-Boost
@@ -150,15 +191,19 @@ func calc() -> void:
 		if all_in:
 			_add_fx(bonus, cs.fx)
 			active_sets.append(cs.name)
-	# Geistkugeln (Mönch): je Kugel ATK +3
+	# Ladung: je nach Linie ATK pro Ladung (Atem: +3), dazu Passive mit "charge_atk"
 	if spheres > 0:
-		bonus["atk"] = bonus.get("atk", 0) + 3 * spheres
+		bonus["atk"] = bonus.get("atk", 0) + int(charge_def().get("atk_per", 0)) * spheres
 	# Haustier-Bonus ab Treue "Herzlich" (750)
 	var pet: Dictionary = P.get("pet", {})
 	if not pet.is_empty() and int(pet.get("int", 0)) >= 750 and DB.PETS.has(str(pet.get("mob", ""))):
 		_add_fx(bonus, DB.PETS[pet.mob].bonus)
 	# Passive Skills (datengetrieben: "passive": {wert: [basis, pro_lv], "weapon": [...]})
+	# Passive Skills (datengetrieben): Werte [Basis, pro Stufe]; Sonderformen für Procs und Rassenboni
 	var wt0 := weapon_type()
+	var procs: Array = []
+	var post_race := {}
+	var def_race := {}
 	for sk in P.skills:
 		var sdef: Dictionary = DB.SKILLS.get(sk, {})
 		if not sdef.has("passive"):
@@ -166,11 +211,25 @@ func calc() -> void:
 		var pv: Dictionary = sdef.passive
 		if pv.has("weapon") and not pv.weapon.has(wt0):
 			continue
+		if pv.get("shield", false) and not has_shield():
+			continue
 		var slv := int(P.skills[sk])
 		for k in pv:
-			if k != "weapon":
-				bonus[k] = bonus.get(k, 0) + DB.skill_val(pv[k], slv)
-	bonus["dex"] = bonus.get("dex", 0) + skill_lv("ar_owl")
+			match k:
+				"weapon", "shield":
+					pass
+				"proc":
+					var pr: Dictionary = pv.proc
+					if not pr.has("weapon") or pr.weapon.has(wt0):
+						procs.append({"chance": DB.skill_val(pr.chance, slv), "hits": int(pr.get("hits", 1)), "mod": DB.skill_val(pr.mod, slv), "label": str(pr.get("label", ""))})
+				"post_race", "def_race":
+					var tgt: Dictionary = post_race if k == "post_race" else def_race
+					for r in pv[k].races:
+						tgt[r] = tgt.get(r, 0) + DB.skill_val(pv[k].val, slv)
+				_:
+					bonus[k] = bonus.get(k, 0) + DB.skill_val(pv[k], slv)
+	if spheres > 0 and bonus.has("charge_atk"):
+		bonus["atk"] = bonus.get("atk", 0) + int(bonus.charge_atk) * spheres
 	# Buffs
 	var t = now()
 	for id in buffs.keys():
@@ -235,54 +294,53 @@ func calc() -> void:
 	D["watk"] = D.watk_base + int(D.refine_atk)
 	D["welem"] = welem
 	# Status-ATK
-	var mastery = 0
-	if wt in ["dagger", "sword"]:
-		mastery += 4 * skill_lv("sw_mastery")
-	if wt == "2hsword":
-		mastery += 4 * skill_lv("sw_2hmastery")
-	if wt == "spear":
-		mastery += 4 * skill_lv("kn_spear")
-	if wt == "katar":
-		mastery += 3 * skill_lv("as_katar")
-	mastery += 2 * skill_lv("bs_weaponry")
+	# Meisterschaften kommen aus den Passiven ("mastery" mit Waffenfilter) und zählen nach der Verteidigung
+	var mastery: int = int(bonus.get("mastery", 0))
 	D["mastery"] = mastery
+	D["procs"] = procs
+	D["post_race"] = post_race
+	D["def_race"] = def_race
+	D["proc_steal"] = float(bonus.get("proc_steal", 0))
+	D["falcon_chance"] = float(bonus.get("falcon_chance", 0))
+	D["falcon_atk"] = int(bonus.get("falcon_atk", 0))
+	D["doublecast"] = float(bonus.get("doublecast", 0))
+	D["charge_gain_pct"] = float(bonus.get("charge_gain_pct", 0))
 	if wt == "bow":
 		D["satk"] = s.dex + int(pow(s.dex / 10, 2)) + s.str / 5 + s.luk / 5
 	else:
 		D["satk"] = s.str + int(pow(s.str / 10, 2)) + s.dex / 5 + s.luk / 5
 	D["atk"] = D.satk + D.watk + mastery + int(bonus.get("atk", 0))
 	var mpct: float = 1.0 + bonus.get("matk_pct", 0) / 100.0
-	D["matk_min"] = int((s.int + int(pow(s.int / 7, 2)) + eq.matk + int(bonus.get("matk", 0))) * mpct)
-	D["matk_max"] = int((s.int + int(pow(s.int / 5, 2)) + eq.matk + int(bonus.get("matk", 0))) * mpct)
+	# Flachere Kurve als RO (INT + (INT/5)²): Magie wächst sonst zu den hohen Levels viel schneller als Waffenschaden
+	D["matk_min"] = int((s.int * 1.4 + int(pow(s.int / 10, 2)) + eq.matk + int(bonus.get("matk", 0))) * mpct)
+	D["matk_max"] = int((s.int * 1.4 + int(pow(s.int / 8, 2)) + eq.matk + int(bonus.get("matk", 0))) * mpct)
 	# RO (Pre-Renewal): jede Rüstungsverfeinerung gibt 0,7 harte DEF
 	D["def"] = eq.def + int(round(ref_def * 0.7)) + int(bonus.get("def", 0))
 	D["vdef"] = s.vit / 2 + max(0, s.vit - 10) / 4
 	D["mdef"] = eq.mdef + int(bonus.get("mdef", 0))
 	D["smdef"] = s.int
-	D["hit"] = blv + s.dex + int(bonus.get("hit", 0)) + skill_lv("ar_vulture") + skill_lv("th_double") + 2 * skill_lv("bs_weaponry")
-	D["flee"] = blv + s.agi + eq.flee + int(bonus.get("flee", 0)) + 3 * skill_lv("th_flee")
+	D["hit"] = blv + s.dex + int(bonus.get("hit", 0))
+	D["flee"] = blv + s.agi + eq.flee + int(bonus.get("flee", 0))
 	D["pdodge"] = 1 + s.luk / 10 + int(bonus.get("pdodge", 0))
 	var crit = 1.0 + s.luk * 0.3 + bonus.get("crit", 0)
 	if wt == "katar":
-		crit *= 2.0
+		crit *= 1.25
 	D["crit"] = crit
 	# ASPD
 	# RO: ASPD = 200 − (WD − (WD×AGI/25 + WD×DEX/100)/10) × (1 − SM), WD aus der Beruf/Waffen-Tabelle
 	var wd: float = float(roj.aspd.get(wt, roj.aspd.get("fist", 50.0)))
 	var red = wd - (round(wd * s.agi / 25.0) + round(wd * s.dex / 100.0)) / 10.0
 	var speedmod = bonus.get("aspd", 0) / 100.0
-	if wt in ["axe", "mace"] and buffs.has("bs_adrenaline"):
-		pass
 	D["aspd"] = clamp(200.0 - red * (1.0 - speedmod), 100.0, 190.0)
 	if riding():
-		# Auf dem Peco greift man langsamer an – "Reitkunst" gleicht das aus
+		# Auf dem Federross greift man langsamer an – "Reitkunst" gleicht das aus
 		var pen: float = 0.5 * (1.0 - 0.2 * skill_lv("kn_cavalier"))
 		D["aspd"] = clamp(200.0 - (200.0 - D.aspd) * (1.0 + pen), 100.0, 190.0)
 	D["adelay"] = (200.0 - D.aspd) * 20.0 / 1000.0
 	# Reichweite
 	var rng = 1
 	if wt == "bow":
-		rng = 9 + skill_lv("ar_vulture")
+		rng = 9 + int(bonus.get("range", 0))
 	elif wt == "spear":
 		rng = 2
 	D["range"] = rng
@@ -324,6 +382,16 @@ func calc() -> void:
 	P.hp = min(int(P.hp), D.maxhp)
 	P.sp = min(int(P.sp), D.maxsp)
 	changed.emit()
+
+
+## Höchstes Base-Level: 99, nach der Wiedergeburt 150
+func max_blv() -> int:
+	return 150 if bool(P.get("reborn", false)) else 99
+
+
+## Höchster Statuswert: 99, wiedergeborene Helden 120
+func stat_cap() -> int:
+	return 120 if bool(P.get("reborn", false)) else 99
 
 
 func can_rebirth() -> bool:
@@ -438,18 +506,20 @@ func gain_exp(b: int, j: int) -> void:
 	var mult := exp_boost()
 	b = int(b * mult)
 	j = int(j * mult)
-	if int(P.blv) < 99:
+	if int(P.blv) < max_blv():
 		P.bexp = int(P.bexp) + b
 	if int(P.jlv) < int(job().job_max):
 		P.jexp = int(P.jexp) + j
 	msg.emit("+%d Base-EXP, +%d Job-EXP" % [b, j], Color(0.75, 0.85, 1.0))
-	while int(P.blv) < 99 and int(P.bexp) >= base_need():
+	while int(P.blv) < max_blv() and int(P.bexp) >= base_need():
 		P.bexp = int(P.bexp) - base_need()
 		P.blv = int(P.blv) + 1
 		if int(P.blv) >= 50:
 			SteamApi.unlock("LEVEL_50")
 		if int(P.blv) >= 99:
 			SteamApi.unlock("LEVEL_99")
+		if int(P.blv) >= 150:
+			SteamApi.unlock("LEVEL_150")
 		var pts = int(P.blv) / 5 + 3
 		P.spoints = int(P.spoints) + pts
 		calc()
@@ -457,7 +527,7 @@ func gain_exp(b: int, j: int) -> void:
 		P.sp = D.maxsp
 		msg.emit("Base-Level %d erreicht! +%d Statuspunkte" % [P.blv, pts], Color(1, 0.9, 0.3))
 		level_up.emit("base")
-	if int(P.blv) >= 99:
+	if int(P.blv) >= max_blv():
 		P.bexp = 0
 	while int(P.jlv) < int(job().job_max) and int(P.jexp) >= job_need():
 		P.jexp = int(P.jexp) - job_need()
@@ -486,7 +556,7 @@ static func stat_cost(v: int) -> int:
 
 func raise_stat(k: String) -> bool:
 	var v = int(P.stats[k])
-	if v >= 99:
+	if v >= stat_cap():
 		return false
 	var c = stat_cost(v)
 	if int(P.spoints) < c:
@@ -882,6 +952,10 @@ func has_status(s: String) -> bool:
 	return status.has(s) and status[s] > now()
 
 
+func clear_status(s: String) -> void:
+	status.erase(s)
+
+
 # ---------------------------------------------------------------- Speichern
 func has_save() -> bool:
 	return FileAccess.file_exists(SAVE_PATH)
@@ -918,8 +992,16 @@ func apply_data(data) -> bool:
 		P[k] = int(P.get(k, 0))
 	for k in P.stats:
 		P.stats[k] = int(P.stats[k])
-	for k in P.skills:
-		P.skills[k] = int(P.skills[k])
+	var refund := 0
+	for k in P.skills.keys():
+		if not DB.SKILLS.has(k):
+			refund += int(P.skills[k])
+			P.skills.erase(k)
+		else:
+			P.skills[k] = int(P.skills[k])
+	if refund > 0:
+		P.skpoints = int(P.get("skpoints", 0)) + refund
+		P["skill_refund"] = refund
 	for e in P.inv:
 		e.n = int(e.n)
 		if e.has("ref"):
@@ -932,6 +1014,10 @@ func apply_data(data) -> bool:
 			P.equip[s].n = 1
 	while P.hotbar.size() < 9:
 		P.hotbar.append(null)
+	for hi in P.hotbar.size():
+		var he = P.hotbar[hi]
+		if he is Dictionary and str(he.get("t", "")) == "skill" and not DB.SKILLS.has(str(he.get("id", ""))):
+			P.hotbar[hi] = null
 	if not P.has("storage") or typeof(P.storage) != TYPE_ARRAY:
 		P["storage"] = []
 	if not P.has("pet") or typeof(P.pet) != TYPE_DICTIONARY:
@@ -963,7 +1049,7 @@ func delete_save() -> void:
 # ---------------------------------------------------------------- Cheats (Testmodus)
 func cheat_base_levels(n: int) -> void:
 	for i in n:
-		if int(P.blv) >= 99:
+		if int(P.blv) >= max_blv():
 			break
 		var keep = exp_mult
 		exp_mult = 1.0
