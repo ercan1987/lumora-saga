@@ -44,6 +44,18 @@ Hintergrund, löst die Waffe heraus und speichert ihre Griffposition als Hand-An
 damit Haarfarbe und Berufsfarben frei wählbar sind. Ein eigenes Sheet je Beruf kann als
 `assets/chars_hd/<beruf>.png` (+ `_hair`, `_cloth`) abgelegt werden.
 
+### Neue Figuren mit 8 Richtungen (chars8)
+Stand 24.12.2026: Testfiguren der Sonnenklinge (weiblich/männlich) aus PixelLab, dazu Wache Tomas (PixelLab) und Fechtmeister Rado (SpriteCook).
+Alle anderen Berufe nutzen noch die alten Figuren (`Chars.set8()` fällt automatisch zurück).
+
+- Rohdaten: `tools/chars8/raw/<set>/{rotations,walk,attack}` (PixelLab: Export → ZIP, Ordner umbenennen)
+- Bauen: `python3 tools/chars8/build.py` → `assets/chars8/<set>.png` (21 Spalten × 8 Richtungen) + `sets.json`
+- Waffen sind eigene Sprites; Handpunkte und Klingenwinkel je Bild stehen in `tools/chars8/anchors.py`
+- Fehlt ein gezeichneter Angriff (Mann), wird ein Ersatz aus dem Standbild erzeugt; fehlende Westrichtungen werden gespiegelt
+- Set-Namen: `<beruf>_f` / `<beruf>_m`, z. B. `knight_f`; ein neues Set wird ohne Codeänderung benutzt
+- Test: `-- --autotest_chars8 --sex=f|m [--wpn=wp_glaive]` (Bilder in /tmp); im Spiel: Menü → Cheats → „Neue Figuren“
+- Offen: Haarfarbe und Kopfschmuck wirken auf neue Figuren noch nicht; Figuren 64 px (Gratis-Grenze), Ziel 80 px
+
 ### Eigene Waffen-Sprites
 
 Jede Waffe hat ihr eigenes Bild `assets/weapons/<item_id>.png` (Spitze nach oben, 1 Kunstpixel =

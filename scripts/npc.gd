@@ -7,11 +7,13 @@ const INFO := {
 	"borin": {"name": "Schmied Borin", "sheet": "npc_smith", "hair": Color(0.25, 0.18, 0.12)},
 	"lia": {"name": "Reiseführerin Lia", "sheet": "npc_guide", "hair": Color(0.95, 0.8, 0.45)},
 	"sana": {"name": "Heilerin Sana", "sheet": "npc_healer", "hair": Color(0.55, 0.75, 1.0)},
-	"tomas": {"name": "Wache Tomas", "sheet": "npc_guard", "hair": Color(0.3, 0.2, 0.15)},
+	"tomas": {"name": "Wache Tomas", "sheet": "npc_captain", "hair": Color(0.3, 0.2, 0.15)},
+	"rado": {"name": "Fechtmeister Rado", "sheet": "npc_fencer", "hair": Color(0.8, 0.4, 0.2)},
 }
 
 var npc_id = ""
 var view: CharacterView
+var act_t := 2.0
 
 
 func setup(id: String) -> void:
@@ -31,6 +33,21 @@ func setup(id: String) -> void:
 	l.size = Vector2(180, 16)
 	l.position = Vector2(-90, -78)
 	add_child(l)
+
+
+## Neue Figuren (8 Richtungen) wenden sich dem Spieler zu; der Fechtmeister übt seine Hiebe.
+func _process(delta: float) -> void:
+	if view == null or view.set8 == "":
+		return
+	if npc_id == "rado":
+		act_t -= delta
+		if act_t <= 0.0:
+			act_t = randf_range(2.2, 4.5)
+			view.attack(0.42)
+		elif view.kind == 3 and view.t > 0.95:
+			view.set_pose(0, 0)
+	elif world and world.player and position.distance_to(world.player.position) < T * 4.5:
+		heading = (world.player.position - position).normalized()
 
 
 func display_name() -> String:

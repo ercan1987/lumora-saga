@@ -6,6 +6,7 @@ signal start_game
 const PAIRS := [["str", "int"], ["agi", "luk"], ["vit", "dex"]]
 var stats = {"str": 5, "int": 5, "agi": 5, "luk": 5, "vit": 5, "dex": 5}
 var hair = 0
+var sex := "f"
 var name_edit: LineEdit
 var preview: CharacterView
 var bg_tex: Texture2D
@@ -239,7 +240,7 @@ func _build_creation() -> void:
 	preview.scale = Vector2(1.2, 1.2)
 	pv.clip_contents = true
 	pv.add_child(preview)
-	preview.setup("novice", Game.HAIR_COLORS[hair], true, "wp_knife")
+	_preview()
 	name_edit = LineEdit.new()
 	name_edit.placeholder_text = "Name eingeben"
 	name_edit.max_length = 16
@@ -267,8 +268,24 @@ func _build_creation() -> void:
 		var ii = i
 		b.pressed.connect(func():
 			hair = ii
-			preview.setup("novice", Game.HAIR_COLORS[hair], true, "wp_knife"))
+			_preview())
 		hg.add_child(b)
+	# Geschlecht: Figur im Spiel (neue Figuren gibt es zuerst für die Sonnenklinge)
+	var sh = HBoxContainer.new()
+	left.add_child(sh)
+	var grp := ButtonGroup.new()
+	for sx in [["f", "Weiblich"], ["m", "Männlich"]]:
+		var sb2 = Button.new()
+		sb2.text = sx[1]
+		sb2.toggle_mode = true
+		sb2.button_group = grp
+		sb2.button_pressed = sx[0] == sex
+		sb2.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var sv: String = sx[0]
+		sb2.pressed.connect(func():
+			sex = sv
+			_preview())
+		sh.add_child(sb2)
 	# Mitte: Stat-Paare
 	var mid = VBoxContainer.new()
 	h.add_child(mid)
@@ -356,12 +373,16 @@ func _draw_hex() -> void:
 		hexa.draw_string(f, p + Vector2(-16, 5), order[i].to_upper(), HORIZONTAL_ALIGNMENT_CENTER, 32, 11, Color(0.85, 0.88, 1.0))
 
 
+func _preview() -> void:
+	preview.setup("novice#" + sex, Game.HAIR_COLORS[hair], true, "wp_knife")
+
+
 func _begin() -> void:
 	Audio.ui("ui_learn", -2.0)
 	var n = name_edit.text.strip_edges()
 	if n == "":
 		n = Tr.t("Held")
-	Game.new_character(n, hair, stats.duplicate())
+	Game.new_character(n, hair, stats.duplicate(), sex)
 	Game.save_game()
 	start_game.emit()
 

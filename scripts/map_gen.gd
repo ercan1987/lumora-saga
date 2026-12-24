@@ -514,6 +514,7 @@ func _town() -> void:
 		{"id": "lia", "tx": cx + 3, "ty": cy + 2},
 		{"id": "sana", "tx": cx - 4, "ty": cy + 2},
 		{"id": "tomas", "tx": w - 6, "ty": h / 2 - 2},
+		{"id": "rado", "tx": w - 9, "ty": h / 2 - 2},
 	]
 
 

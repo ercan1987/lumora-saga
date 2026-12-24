@@ -1109,7 +1109,7 @@ func _make_rep(n: Node) -> Dictionary:
 	var r = {"n": root, "kind": ""}
 	if n is Player or n is RemotePlayer or n is NPC:
 		r.kind = "char"
-		var spr = _sprite(n.view.body.texture, Chars.COLS, Chars.ROWS, float(Chars.FH - Chars.FOOT))
+		var spr = _sprite(n.view.body.texture, n.view.body.hframes, n.view.body.vframes, float(Chars.FH - Chars.FOOT))
 		root.add_child(spr)
 		spr.pixel_size = CHAR_PIX
 		r.spr = spr
@@ -1220,6 +1220,18 @@ func _screen_dir(facing: int) -> Array:
 	return [1, true] if sr > 0 else [1, false]
 
 
+## Wie _screen_dir, aber mit 8 Richtungen (0 Süd, 1 Südost, 2 Ost … 7 Südwest). Die alte Richtung
+## bleibt, bis die neue klar überwiegt – sonst flackert die Figur auf Grenzwinkeln.
+func _screen_dir8(h: Vector2, last: int) -> int:
+	var y = deg_to_rad(yaw)
+	var sd := h.dot(Vector2(sin(y), cos(y)))
+	var sr := h.dot(Vector2(cos(y), -sin(y)))
+	var a := fposmod(rad_to_deg(atan2(sr, sd)), 360.0)
+	if last >= 0 and abs(wrapf(a - last * 45.0, -180.0, 180.0)) < 30.0:
+		return last
+	return int(round(a / 45.0)) % 8
+
+
 ## Figuren auf das Pixelraster der Kamera legen: sonst springen sie beim Laufen um ein ganzes
 ## Bildpixel hin und her (bei 3-fachem Pixelmaßstab = 3 Bildschirmpixel), während der Boden ruhig bleibt.
 func _snap_px(p: Vector3) -> Vector3:
@@ -1248,14 +1260,26 @@ func _sync_entities() -> void:
 				var v: CharacterView = n.view
 				if v and v.body:
 					if r.spr.texture != v.body.texture:
+						r.spr.frame = 0
+						r.spr.hframes = v.body.hframes
+						r.spr.vframes = v.body.vframes
 						_set_sprite_tex(r.spr, v.body.texture)
 					var sd = _screen_dir(n.facing)
 					var col: int = v.col
 					var riding := _is_riding(n)
-					if riding and not (col >= 8 and col <= 13):
-						col = 14  # Sitzpose auf dem Peco
-					r.spr.frame = sd[0] * Chars.COLS + col
-					r.spr.flip_h = sd[1]
+					if v.set8 != "":
+						r["d8"] = _screen_dir8(n.heading if n is Actor else Vector2(0, 1), int(r.get("d8", -1)))
+						if riding and v.kind != 3:
+							col = Chars.SIT8
+						r.spr.frame = int(r.d8) * Chars.COLS8 + col
+						r.spr.flip_h = false
+						# Reittier hat drei Ansichten: Süd, Nord und Seite – passend zur Richtung der Figur
+						sd = [0, false] if r.d8 == 0 else ([2, false] if r.d8 == 4 else [1, r.d8 < 4])
+					else:
+						if riding and not (col >= 8 and col <= 13):
+							col = 14  # Sitzpose auf dem Federross
+						r.spr.frame = sd[0] * Chars.COLS + col
+						r.spr.flip_h = sd[1]
 					_update_mount(r, n, riding, sd)
 					_update_falcon(r, n, sd)
 				r.spr.modulate = (v.modulate if v else Color.WHITE) * sprite_light
@@ -2241,7 +2265,9 @@ func _update_mount(r: Dictionary, n, riding: bool, sd: Array) -> void:
 	var seat: Vector2 = PECO_SEAT[row]
 	var dx: float = (seat.x - PECO_FW / 2.0) * (-1.0 if sd[1] else 1.0)
 	var bob := 1.0 if (moving and f % 2 == 1) else 0.0
-	r.spr.offset = r.base_off + Vector2(dx, float(PECO_GROUND) - seat.y + 6.0 - bob)
+	# Neue Figuren sind kleiner gezeichnet: höher setzen, damit sie nicht hinter dem Hals verschwinden
+	var lift: float = [14.0, -2.0, -5.0][row] if n.view.set8 != "" else 0.0
+	r.spr.offset = r.base_off + Vector2(dx, float(PECO_GROUND) - seat.y + 6.0 + lift - bob)
 
 
 func _update_falcon(r: Dictionary, n, sd: Array) -> void:

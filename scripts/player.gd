@@ -64,7 +64,7 @@ func _ready() -> void:
 func refresh_look() -> void:
 	var we = Game.weapon_entry()
 	var wid: String = str(we.id) if we != null else ""
-	view.setup(Game.P.job, Game.HAIR_COLORS[int(Game.P.hair) % Game.HAIR_COLORS.size()], true, wid, Game.visible_equip())
+	view.setup(Game.look_name(), Game.HAIR_COLORS[int(Game.P.hair) % Game.HAIR_COLORS.size()], true, wid, Game.visible_equip())
 
 
 func _draw() -> void:

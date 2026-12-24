@@ -7,6 +7,7 @@ var world  # world.gd
 var path: Array[Vector2] = []
 var speed = 150.0
 var facing = 0  # 0 runter, 1 links, 2 hoch, 3 rechts
+var heading := Vector2(0, 1)  # genaue Blickrichtung in der Welt (für Figuren mit 8 Richtungen)
 var moving = false
 var anim_t = 0.0
 
@@ -37,6 +38,7 @@ func face_towards(p: Vector2) -> void:
 	var d = p - position
 	if d.length() < 0.5:
 		return
+	heading = d.normalized()
 	var h: int = 3 if d.x > 0 else 1
 	var v: int = 0 if d.y > 0 else 2
 	# Auf schrägen Wegen nicht zwischen Seiten- und Rückenansicht flackern:

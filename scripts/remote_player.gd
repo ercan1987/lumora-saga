@@ -58,13 +58,14 @@ func setup(id: String, inf: Dictionary) -> void:
 
 func apply_info(inf: Dictionary) -> void:
 	info = inf
-	var lk := "%s|%s|%s|%s" % [inf.get("job", "novice"), inf.get("hair", 0), inf.get("wpn", ""), inf.get("eq", "")]
+	var sex := "f" if str(inf.get("sex", "m")) == "f" else "m"
+	var lk := "%s#%s|%s|%s|%s" % [inf.get("job", "novice"), sex, inf.get("hair", 0), inf.get("wpn", ""), inf.get("eq", "")]
 	if lk != look:
 		look = lk
 		var job: String = str(inf.get("job", "novice"))
 		if not DB.JOBS.has(job):
 			job = "novice"
-		view.setup(job, Game.HAIR_COLORS[int(inf.get("hair", 0)) % Game.HAIR_COLORS.size()], true, str(inf.get("wpn", "")), Array(str(inf.get("eq", "")).split(",", false)))
+		view.setup(job + "#" + sex, Game.HAIR_COLORS[int(inf.get("hair", 0)) % Game.HAIR_COLORS.size()], true, str(inf.get("wpn", "")), Array(str(inf.get("eq", "")).split(",", false)))
 	var pk := str(inf.get("pet", ""))
 	if pk != pet_key:
 		pet_key = pk

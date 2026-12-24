@@ -324,6 +324,14 @@ const TIPS := [
 ]
 
 
+func _rado() -> void:
+	ui.dialog(_name("rado"), "Arm locker, Blick nach vorn – und dann aus der Hüfte! Wer die Klinge führt, sammelt mit jedem Treffer Ladung. Heb sie dir für den starken Schlag auf.", ["Wie funktioniert Ladung?", "Ich übe weiter"], func(i):
+		if i == 0:
+			ui.dialog(_name("rado"), "Jede Berufslinie hat ihre eigene: Glut, Resonanz, Fokus, Andacht, Atem, Schatten oder Schwung. Bis zu fünf Ladungen siehst du oben bei deinen Werten. Skills wie der Glutschlag verbrauchen sie alle auf einmal und treffen dafür viel härter.", [], func(_k): ui.close_dialog())
+		else:
+			ui.close_dialog())
+
+
 func _tomas() -> void:
 	ui.dialog(_name("tomas"), TIPS[tip_i % TIPS.size()], ["Noch ein Tipp", "Kopfgeld-Aufträge", "Federross-Stall", "Danke"], func(i):
 		tip_i += 1

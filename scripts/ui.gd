@@ -1034,7 +1034,7 @@ func _preview(sz: Vector2, sc: float) -> Control:
 	cv.scale = Vector2(sc, sc)
 	pv.add_child(cv)
 	var we = Game.weapon_entry()
-	cv.setup(Game.P.job, Game.HAIR_COLORS[int(Game.P.hair) % Game.HAIR_COLORS.size()], true, str(we.id) if we != null else "", Game.visible_equip())
+	cv.setup(Game.look_name(), Game.HAIR_COLORS[int(Game.P.hair) % Game.HAIR_COLORS.size()], true, str(we.id) if we != null else "", Game.visible_equip())
 	cv.set_pose(0, 0)
 	return pv
 
@@ -2818,6 +2818,13 @@ func _open_cheats() -> void:
 					if int(DB.JOBS[j].tier) == tier:
 						var jj: String = j
 						jl.append([DB.JOBS[j].name, func(): _cheat_job(jj)])
+			sections.push_front(["Neue Figuren (8 Richtungen)", [
+				["Sonnenklinge ♀", func(): _cheat_figure("f")],
+				["Sonnenklinge ♂", func(): _cheat_figure("m")],
+				["Geschlecht wechseln", func():
+					Game.P.sex = "m" if str(Game.P.get("sex", "m")) == "f" else "f"
+					world.player.refresh_look()
+					_cheat_msg("Geschlecht: %s" % ("Weiblich" if Game.P.sex == "f" else "Männlich"))]]])
 			sections.append(["Beruf wechseln (aktuell: %s)" % Game.job().name, jl])
 		"items":
 			sections = [
@@ -3070,6 +3077,26 @@ func _do_craft(id: String, stone: String, stars: int) -> void:
 func _card_boost(m: float) -> void:
 	cheat_card_rate = m
 	_cheat_msg("Kartenchance x%d" % int(m))
+	_open_cheats()
+
+
+## Neue Figur sofort ausprobieren: Sonnenklinge mit passender Waffe
+func _cheat_figure(sx: String) -> void:
+	Game.P.sex = sx
+	if Game.P.job != "knight":
+		_cheat_job("knight")
+	if int(Game.P.blv) < 60:
+		Game.cheat_base_levels(60 - int(Game.P.blv))
+	if Game.find_item("wp_runesword") < 0 and Game.D.wtype != "sword":
+		Game.add_item("wp_runesword", 1, false)
+	var wi: int = Game.find_item("wp_runesword")
+	if wi >= 0:
+		Game.equip_index(wi)
+	Game.calc()
+	Game.P.hp = Game.D.maxhp
+	Game.P.sp = Game.D.maxsp
+	world.player.refresh_look()
+	_cheat_msg("Neue Figur: Sonnenklinge (%s)" % ("Weiblich" if sx == "f" else "Männlich"))
 	_open_cheats()
 
 

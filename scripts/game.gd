@@ -81,9 +81,9 @@ func now() -> float:
 	return Time.get_ticks_msec() / 1000.0
 
 
-func new_character(pname: String, hair: int, stats: Dictionary) -> void:
+func new_character(pname: String, hair: int, stats: Dictionary, sex: String = "m") -> void:
 	P = {
-		"name": pname, "hair": hair, "job": "novice", "blv": 1, "jlv": 1, "bexp": 0, "jexp": 0,
+		"name": pname, "hair": hair, "sex": sex, "job": "novice", "blv": 1, "jlv": 1, "bexp": 0, "jexp": 0,
 		"stats": stats, "spoints": 48, "skpoints": 0, "skills": {"nv_firstaid": 1},
 		"hp": 1, "sp": 1, "gold": 300, "inv": [], "equip": {},
 		"hotbar": [null, null, null, null, null, null, null, null, null],
@@ -107,6 +107,11 @@ func new_character(pname: String, hair: int, stats: Dictionary) -> void:
 
 
 # ---------------------------------------------------------------- Werte
+## Aussehen für die Figurendarstellung: Beruf + Geschlecht ("knight#f")
+func look_name() -> String:
+	return "%s#%s" % [P.job, P.get("sex", "m")]
+
+
 func job() -> Dictionary:
 	return DB.JOBS[P.job]
 
@@ -987,6 +992,7 @@ func apply_data(data) -> bool:
 	for k in ["net_id", "net_secret", "party_id", "guild_id", "guild_name"]:
 		P[k] = str(P.get(k, ""))
 	P["saved_at"] = int(P.get("saved_at", 0))
+	P["sex"] = "f" if str(P.get("sex", "m")) == "f" else "m"
 	# JSON liefert floats -> zurück in int
 	for k in ["blv", "jlv", "bexp", "jexp", "spoints", "skpoints", "hp", "sp", "gold", "x", "y", "save_x", "save_y", "kills", "mvp", "hair", "tut"]:
 		P[k] = int(P.get(k, 0))

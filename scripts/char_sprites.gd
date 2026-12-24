@@ -31,6 +31,17 @@ const CLOTH := {
 ## Standardwaffen für NPCs
 const NPC_WEAPON := {"npc_guard": "wp_spear", "npc_smith": "wp_hatchet", "npc_healer": "wp_wand", "npc_elder": "wp_arcane"}
 
+## Neue Figuren ("chars8"): 8 gezeichnete Richtungen je Beruf und Geschlecht.
+## Bildbogen assets/chars8/<look>_<f|m>.png aus tools/chars8/build.py, Zeilen = Richtungen,
+## Spalten = Stehen (2), Gehen (bis 9), Angriff (bis 9), Sitzen. Fehlt ein Bogen, gilt die alte Figur.
+const COLS8 := 21
+const ROWS8 := 8
+const DIRS8 := ["s", "se", "e", "ne", "n", "nw", "w", "sw"]
+const WALK8 := 2
+const ATK8 := 11
+const SIT8 := 20
+
+var sets8: Dictionary = {}
 var meta: Dictionary = {}
 var wmeta: Dictionary = {}
 var cache: Dictionary = {}
@@ -41,6 +52,7 @@ var busy := false
 func _ready() -> void:
 	meta = _json("res://assets/chars_hd/base.json")
 	wmeta = _json("res://assets/weapons/weapons.json")
+	sets8 = _json("res://assets/chars8/sets.json")
 
 
 func _json(p: String) -> Dictionary:
@@ -55,13 +67,27 @@ func weapon_for(job_or_sheet: String) -> String:
 	return NPC_WEAPON.get(job_or_sheet, "")
 
 
+## Name der 8-Richtungen-Figur für ein Aussehen ("knight#f") oder "" für die alte Darstellung
+func set8(look_name: String) -> String:
+	var parts := look_name.split("#")
+	var look: String = str(DB.JOBS.get(parts[0], {}).get("base", parts[0]))
+	var id := look + ("_" + parts[1] if parts.size() > 1 else "")
+	return id if sets8.has(id) else ""
+
+
+## Anzahl der Geh- bzw. Angriffsbilder einer 8-Richtungen-Figur
+func count8(id: String, what: String) -> int:
+	return int(sets8.get(id, {}).get(what, 1))
+
+
 func sheet(job: String, hair: Color, weapon: String = "", equip: Array = []) -> ImageTexture:
 	## Liefert sofort eine Textur; ihr Inhalt wird gefüllt, sobald das Rendern fertig ist.
 	## equip: sichtbare Ausrüstung (Kopf, Umhang, Schild) – wie die Headgears in Ragnarok
 	var key = "%s|%s|%s|%s" % [job, hair.to_html(), weapon, ",".join(equip)]
 	if cache.has(key):
 		return cache[key]
-	var img = Image.create(FW * COLS, FH * ROWS, false, Image.FORMAT_RGBA8)
+	var is8 := set8(job) != ""
+	var img = Image.create(FW * (COLS8 if is8 else COLS), FH * (ROWS8 if is8 else ROWS), false, Image.FORMAT_RGBA8)
 	var t = ImageTexture.create_from_image(img)
 	cache[key] = t
 	queue.append([key, job, hair, weapon, equip.duplicate()])
@@ -82,7 +108,10 @@ func _work() -> void:
 	busy = true
 	while not queue.is_empty():
 		var q = queue.pop_front()
-		await _render(q[0], q[1], q[2], q[3], q[4])
+		if set8(q[1]) != "":
+			await _render8(q[0], set8(q[1]), q[3])
+		else:
+			await _render(q[0], str(q[1]).split("#")[0], q[2], q[3], q[4])
 	busy = false
 
 
@@ -177,6 +206,70 @@ func _render(key: String, job: String, hair: Color, weapon: String, equip: Array
 	# Halbtransparente Kanten (aus gedrehten Waffen) hart machen
 	cache[key].set_image(img)
 	vp.queue_free()
+
+
+## 8-Richtungen-Figur: Körperbild + Waffe an der Hand (Anker aus sets.json: x, y ab Fußpunkt, Winkel, hinten)
+func _render8(key: String, id: String, weapon: String) -> void:
+	var st: Dictionary = sets8[id]
+	var bw: int = int(st.cell[0])
+	var bh: int = int(st.cell[1])
+	var body: Texture2D = load("res://assets/chars8/%s.png" % id)
+	var vp = SubViewport.new()
+	vp.size = Vector2i(FW * COLS8, FH * ROWS8)
+	vp.transparent_bg = true
+	vp.disable_3d = true
+	vp.canvas_item_default_texture_filter = Viewport.DEFAULT_CANVAS_ITEM_TEXTURE_FILTER_NEAREST
+	vp.render_target_update_mode = SubViewport.UPDATE_ONCE
+	add_child(vp)
+	var wtex: Texture2D = null
+	var wm: Dictionary = {}
+	if weapon != "" and DB.ITEMS.has(weapon):
+		weapon = str(DB.ITEMS[weapon].get("sprite", weapon))
+	if weapon != "" and ResourceLoader.exists("res://assets/weapons/%s.png" % weapon):
+		wtex = load("res://assets/weapons/%s.png" % weapon)
+		wm = wmeta.get(weapon, {})
+	var anchors: Dictionary = st.get("anchors", {})
+	for r in ROWS8:
+		for c in COLS8:
+			var origin := Vector2(c * FW + CX, r * FH + FOOT)
+			var an = anchors.get("%s_%d" % [DIRS8[r], c])
+			var ws: Sprite2D = null
+			if wtex and an is Array:
+				ws = _weapon8(wtex, wm, an, origin, c >= ATK8 and c < SIT8, r)
+			if ws and int(an[3]) == 1:
+				vp.add_child(ws)
+				ws = null
+			var s = Sprite2D.new()
+			s.texture = body
+			s.centered = false
+			s.region_enabled = true
+			s.region_rect = Rect2(c * bw, r * bh, bw, bh)
+			s.position = origin - Vector2(bw / 2, int(st.foot))
+			vp.add_child(s)
+			if ws:
+				vp.add_child(ws)
+	await RenderingServer.frame_post_draw
+	var img: Image = vp.get_texture().get_image()
+	img.convert(Image.FORMAT_RGBA8)
+	cache[key].set_image(img)
+	vp.queue_free()
+
+
+func _weapon8(tex: Texture2D, wm: Dictionary, an: Array, origin: Vector2, attack: bool, r: int) -> Sprite2D:
+	var s = Sprite2D.new()
+	s.texture = tex
+	s.centered = false
+	s.offset = -Vector2(float(wm.get("px", tex.get_width() / 2.0)), float(wm.get("py", tex.get_height() - 6)))
+	var a: float = float(an[2])
+	var hold: String = str(wm.get("hold", "blade"))
+	var side := -1.0 if r >= 5 else 1.0
+	if not attack and hold == "pole":
+		a = 8.0 * side
+	elif hold == "bow":
+		a = 12.0 * side
+	s.rotation = deg_to_rad(a)
+	s.position = origin + Vector2(float(an[0]), float(an[1]))
+	return s
 
 
 func _weapon_sprite(tex: Texture2D, wm: Dictionary, an: Dictionary, r: int, c: int, hand_origin: Vector2) -> Sprite2D:

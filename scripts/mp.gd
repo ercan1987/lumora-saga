@@ -59,7 +59,7 @@ func is_host() -> bool:
 
 func my_pres() -> Dictionary:
 	var P: Dictionary = Game.P
-	return {"id": Net.my_id, "name": P.name, "job": P.job, "hair": int(P.hair), "blv": int(P.blv),
+	return {"id": Net.my_id, "name": P.name, "job": P.job, "hair": int(P.hair), "sex": str(P.get("sex", "m")), "blv": int(P.blv),
 		"wpn": str(Game.weapon_entry().id) if Game.weapon_entry() != null else "",
 		"eq": ",".join(Game.visible_equip()),
 		"pet": ("%s|%s" % [P.pet.mob, P.pet.get("name", "")]) if not P.get("pet", {}).is_empty() else "",
