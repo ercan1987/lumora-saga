@@ -126,6 +126,15 @@ func _draw() -> void:
 		draw_rect(Rect2(-w / 2, 35, w * clamp(float(hp) / max(1, maxhp), 0, 1), 3), Color(0.3, 0.85, 0.4))
 
 
+## Schlagbewegung ohne eigenes Ausholen (Skills, Mitspieler): neue Figuren steigen kurz vor dem Hieb ein
+func swing() -> void:
+	if view.rig:
+		attack_anim = 0.34
+		view.strike(0.45, 0.24)
+	else:
+		attack_anim = 0.25
+
+
 func update(delta: float) -> void:
 	attack_anim = max(0.0, attack_anim - delta)
 	if bubble_t > 0:

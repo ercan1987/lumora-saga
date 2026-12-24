@@ -423,7 +423,7 @@ func _remote_act(r, p: Dictionary) -> void:
 		if m and world.view3d:
 			world.view3d.falcon_dive_to(r, m.position)
 		return
-	r.attack_anim = 0.25
+	r.swing()
 	match k:
 		"atk":
 			var job: String = str(r.info.get("job", "novice"))

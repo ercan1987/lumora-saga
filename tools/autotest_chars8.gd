@@ -51,7 +51,7 @@ func _run() -> void:
 	await _wait(1.5)
 	print("SET8 player=", w.player.view.set8, " npc=", rado.view.set8)
 	await _shot("town_" + sex)
-	# Bildbogen mit Waffe sichern
+	# Figur (ohne Waffe) sichern
 	w.player.view.body.texture.get_image().save_png("/tmp/c8_sheet_%s.png" % sex)
 	if OS.get_cmdline_user_args().has("--sheet"):
 		get_tree().quit()
@@ -76,6 +76,40 @@ func _run() -> void:
 			var img := get_viewport().get_texture().get_image()
 			var c := Vector2i(img.get_width() / 2, img.get_height() / 2)
 			img.get_region(Rect2i(c - Vector2i(150, 190), Vector2i(300, 300))).save_png("/tmp/c8p_%d_%d.png" % [kind, i])
+	# Echter Kampf: Laufen, Anhalten, Hiebe gegen ein Monster (Bildfolge)
+	w.player.set_process(true)
+	w.set_process(true)
+	w.player.position = spot
+	w.load_map("wiese", "stadt")
+	await _wait(1.2)
+	var mob = null
+	for m in w.mobs:
+		if not m.dead and (mob == null or m.position.distance_to(w.player.position) < mob.position.distance_to(w.player.position)):
+			mob = m
+	# Freie Stelle auf dem Weg, das Monster steht reihum in vier Richtungen
+	var base: Vector2 = w.player.position + Vector2(96, 0)
+	mob.d = mob.d.duplicate()
+	mob.label.visible = false
+	for k in 4:
+		mob.hp = 999999
+		w.player.target = null
+		w.player.stop()
+		w.player.position = base
+		mob.position = base + [Vector2(32, 0), Vector2(0, 32), Vector2(-32, 0), Vector2(32, -32)][k]
+		if k == 0:
+			await _wait(1.0)
+			mob.position = base + Vector2(32, 0)
+		w.player.attack(mob)
+		w.player.attack_cd = 0.0
+		for i in 30:
+			await RenderingServer.frame_post_draw
+			var im2 := get_viewport().get_texture().get_image()
+			var c2 := Vector2i(im2.get_width() / 2, im2.get_height() / 2)
+			im2.get_region(Rect2i(c2 - Vector2i(130, 170), Vector2i(260, 240))).save_png("/tmp/c8f_%d_%02d.png" % [k, i])
+	w.player.target = null
+	w.load_map("stadt", "wiese")
+	await _wait(1.0)
+	w.player.position = spot
 	# Sitzen und Reiten
 	w.player.position = spot
 	w.player.heading = Vector2(0, 1)

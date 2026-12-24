@@ -890,7 +890,7 @@ func finish_cast(c: Dictionary) -> void:
 	if s.has("gold"):
 		Game.P.gold = int(Game.P.gold) - int(DB.skill_val(s.gold, lv))
 	player.skill_delay = max(0.3, DB.skill_val(s.get("delay"), lv) if s.has("delay") else 0.5)
-	player.attack_anim = 0.25
+	player.swing()
 	float_text(Vector3(player.position.x, player.position.y, -(-80)), s.name + "!", Color(1, 1, 0.75), 0.75)
 	var pos: Vector2 = c.pos if tgt == null else tgt.position
 	_skill_sound(id, s, pos)

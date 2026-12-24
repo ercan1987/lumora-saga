@@ -89,7 +89,7 @@ func on_msg(from: String, e: String, p: Dictionary) -> void:
 				_take_hit(r, int(p.get("d", 0)), bool(p.get("c", false)), str(p.get("s", "")))
 		"du_miss":
 			if foe == from and r:
-				r.attack_anim = 0.25
+				r.swing()
 				r.face_towards(world.player.position)
 				world.float_text(Vector3(world.player.position.x, world.player.position.y, 60), "MISS", Color(0.8, 0.8, 0.85))
 		"du_hp":
@@ -217,7 +217,7 @@ func _deal(r, dmg: int, crit: bool, sname: String) -> void:
 
 func _take_hit(r, dmg: int, crit: bool, sname: String) -> void:
 	if r:
-		r.attack_anim = 0.25
+		r.swing()
 		r.face_towards(world.player.position)
 	var out := dmg
 	if Game.barrier > 0:

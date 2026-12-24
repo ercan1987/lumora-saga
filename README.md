@@ -50,7 +50,10 @@ Alle anderen Berufe nutzen noch die alten Figuren (`Chars.set8()` fällt automat
 
 - Rohdaten: `tools/chars8/raw/<set>/{rotations,walk,attack}` (PixelLab: Export → ZIP, Ordner umbenennen)
 - Bauen: `python3 tools/chars8/build.py` → `assets/chars8/<set>.png` (21 Spalten × 8 Richtungen) + `sets.json`
-- Waffen sind eigene Sprites; Handpunkte und Klingenwinkel je Bild stehen in `tools/chars8/anchors.py`
+- Waffen sind eigene Objekte: `scripts/weapon_rig.gd` rechnet Haltung, Schwung, Trägheit und Rückprall als gedämpfte Feder in 3D (Werte je Waffenart in `STYLE`, Hiebwege in `PATHS`); der Schaden fällt genau auf `CONTACT` (40 % der Schlagdauer)
+- Handpunkte je Bild und die führende Hand stehen in `tools/chars8/anchors.py`; `build.py` erzeugt daraus auch `<set>_fist.png` (Finger liegen über dem Griff)
+- Geglättete Waffenbilder zum freien Drehen: `python3 tools/weapons/build_hd.py` → `assets/weapons_hd/` (nach jeder Änderung in `assets/weapons/` neu bauen)
+- Waffentest ohne Spielwelt: `-- --autotest_weapons --wpn=wp_runesword,wp_spear --mode=hold,hit,run --sex=f,m` (Tafeln in /tmp/wp_*.png)
 - Fehlt ein gezeichneter Angriff (Mann), wird ein Ersatz aus dem Standbild erzeugt; fehlende Westrichtungen werden gespiegelt
 - Set-Namen: `<beruf>_f` / `<beruf>_m`, z. B. `knight_f`; ein neues Set wird ohne Codeänderung benutzt
 - Test: `-- --autotest_chars8 --sex=f|m [--wpn=wp_glaive]` (Bilder in /tmp); im Spiel: Menü → Cheats → „Neue Figuren“

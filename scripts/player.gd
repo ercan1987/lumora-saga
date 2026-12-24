@@ -186,6 +186,7 @@ func update(delta: float) -> void:
 			pending_hit = {}
 			if is_instance_valid(ht) and not ht.dead and dist_tiles(ht) <= int(Game.D.range) + 1:
 				world.player_auto_attack(ht)
+				view.weapon_hit()
 	skill_delay = max(0.0, skill_delay - delta)
 	_regen(delta)
 	if _locked():
@@ -219,10 +220,12 @@ func update(delta: float) -> void:
 					else:
 						# Ausholen -> Aufprall -> Ausschwingen: der Schaden kommt erst, wenn die Waffe trifft
 						attack_cd = Game.D.adelay
-						var dur: float = clamp(Game.D.adelay * 0.85, 0.16, 0.34)
+						var new8: bool = view.rig != null
+						# Neue Figuren schwingen die Waffe mit Gewicht: etwas mehr Zeit für Ausholen und Ausschwingen
+						var dur: float = clamp(Game.D.adelay * 0.85, 0.16, 0.50 if new8 else 0.34)
 						attack_anim = dur
 						view.attack(0.33 / dur)
-						pending_hit = {"t": dur * 0.36, "target": target}
+						pending_hit = {"t": dur * (WeaponRig.CONTACT if new8 else 0.36), "target": target}
 			elif path.is_empty() or target.tile() != chase_tile:
 				# nur neu planen, wenn das Ziel tatsächlich die Kachel gewechselt hat (kein Zufalls-Ruckeln)
 				chase_tile = target.tile()
@@ -280,6 +283,15 @@ func _do_action(delta: float) -> void:
 				if not go_to(tp):
 					action = {}
 	step_path(delta, Game.D.move * (0.6 if Game.has_status("curse") else 1.0))
+
+
+## Schlagbewegung ohne eigenes Ausholen (Skills, Mitspieler): neue Figuren steigen kurz vor dem Hieb ein
+func swing() -> void:
+	if view.rig:
+		attack_anim = 0.34
+		view.strike(0.45, 0.24)
+	else:
+		attack_anim = 0.25
 
 
 func _pose() -> void:
