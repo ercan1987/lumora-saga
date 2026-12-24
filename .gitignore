@@ -3,3 +3,4 @@
 export_credentials.cfg
 tools/audio/
 build/
+__pycache__/
