@@ -89,17 +89,6 @@ def graft(idle, walk, cut):
     return out
 
 
-def fist(c, x, y):
-    """Nur die Faust (Finger) rund um den Handanker: liegt im Spiel über dem Waffengriff."""
-    o = np.zeros_like(c)
-    cx, cy = CELL // 2 + x, FOOT + y
-    for dy in range(-3, 4):
-        for dx in range(-3, 4):
-            if dx * dx + dy * dy <= 8 and 0 <= cy + dy < CELL and 0 <= cx + dx < CELL:
-                o[cy + dy, cx + dx] = c[cy + dy, cx + dx]
-    return o
-
-
 def frames(name, kind, d):
     fs = sorted(glob.glob(os.path.join(RAW, name, kind, d, "frame_*.png")))
     return [load(f) for f in fs]
@@ -161,14 +150,6 @@ def main():
         an = compute(name, cells, nwalk, natk, moves, CELL, FOOT, WALK, ATK, SIT)
         meta[name] = {"cell": [CELL, CELL], "foot": FOOT, "walk": nwalk, "attack": natk, "anchors": an,
                       "side": [SIDE.get(name, {}).get(d, 1) for d in SHORT]}
-        if an:
-            fs = np.zeros_like(sheet)
-            for key, (x, y, _a, back) in an.items():
-                d, c = key.split("_")
-                r, c = SHORT.index(d), int(c)
-                if not back:
-                    fs[r * CELL:(r + 1) * CELL, c * CELL:(c + 1) * CELL] = fist(cells[(r, c)], x, y)
-            Image.fromarray(fs).save(os.path.join(OUT, name + "_fist.png"))
         print(name, "Gehen", nwalk, "Angriff", natk, "Anker", len(meta[name]["anchors"]))
     json.dump(meta, open(os.path.join(OUT, "sets.json"), "w"), indent=0)
 

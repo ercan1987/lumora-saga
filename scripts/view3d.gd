@@ -1031,10 +1031,7 @@ shader_type spatial;
 render_mode unshaded, cull_disabled, shadows_disabled;
 uniform sampler2D tex : source_color, filter_nearest;
 uniform float depth_bias = 0.7;
-uniform vec4 xf = vec4(1.0, 0.0, 0.0, 1.0);   // Drehung/Verkürzung in der Bildebene (Waffen)
-uniform vec2 at = vec2(0.0);
 void vertex() {
-	VERTEX.xy = vec2(xf.x * VERTEX.x + xf.z * VERTEX.y, xf.y * VERTEX.x + xf.w * VERTEX.y) + at;
 	vec3 sc = vec3(length(MODEL_MATRIX[0].xyz), length(MODEL_MATRIX[1].xyz), length(MODEL_MATRIX[2].xyz));
 	MODELVIEW_MATRIX = VIEW_MATRIX * mat4(INV_VIEW_MATRIX[0] * sc.x, INV_VIEW_MATRIX[1] * sc.y, INV_VIEW_MATRIX[2] * sc.z, MODEL_MATRIX[3]);
 	MODELVIEW_NORMAL_MATRIX = mat3(MODELVIEW_MATRIX);
@@ -1286,6 +1283,10 @@ func _sync_entities() -> void:
 							col = 14  # Sitzpose auf dem Federross
 						r.spr.frame = sd[0] * Chars.COLS + col
 						r.spr.flip_h = sd[1]
+						r["d8"] = 0 if sd[0] == 0 else (4 if sd[0] == 2 else (2 if sd[1] else 6))
+						v.cam_d8 = r.d8
+						v.yaw = deg_to_rad(yaw)
+						v.riding = riding
 					_update_mount(r, n, riding, sd)
 					_update_weapon(r, v, col)
 					_update_falcon(r, n, sd)
@@ -1333,6 +1334,33 @@ func _fx_mat(c: Color, additive: bool = true) -> StandardMaterial3D:
 	m.albedo_color = c
 	m.cull_mode = BaseMaterial3D.CULL_DISABLED
 	return m
+
+
+var hit_tex: ImageTexture
+
+
+## Vier Bilder: Funke, voller Stern, aufgebrochener Stern, letzte Splitter (je 25x25)
+func _hit_tex() -> ImageTexture:
+	if hit_tex:
+		return hit_tex
+	var im := Image.create(100, 25, false, Image.FORMAT_RGBA8)
+	var cw := Color(1.0, 0.98, 0.90)
+	var cy := Color(1.0, 0.80, 0.36)
+	var cr := Color(0.92, 0.42, 0.18)
+	for f in 4:
+		for y in 25:
+			for x in 25:
+				var q := Vector2(x - 12, y - 12)
+				var r := q.length()
+				var a := atan2(q.y, q.x) + 0.35
+				var ray := pow(absf(cos(a * 2.0)), 6.0)
+				var len: float = [4.0, 11.5, 12.0, 12.0][f] * (0.30 + 0.70 * ray)
+				var inner: float = [0.0, 0.0, 6.0, 9.5][f]
+				if r <= len and r >= inner:
+					var u := r / maxf(len, 0.1)
+					im.set_pixel(f * 25 + x, y, cw if u < [0.75, 0.55, 0.62, 0.0][f] else (cy if u < 0.85 else cr))
+	hit_tex = ImageTexture.create_from_image(im)
+	return hit_tex
 
 
 func _burst_particles(c: Color, amount: int, speed: float, up: float, size: float) -> CPUParticles3D:
@@ -1418,13 +1446,13 @@ func _make_fx(f: FX) -> Node3D:
 			l2.name = "light"
 			root.add_child(l2)
 		"slash":
-			# Funken statt weißem Ball: von Anfang an verteilt, damit der Hieb selbst sichtbar bleibt
-			var p3 = _burst_particles(Color(1, 0.86, 0.55, 0.85), 8, 4.5, -7.0, 0.075)
-			p3.lifetime = 0.32
-			p3.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
-			p3.emission_sphere_radius = 0.22
-			p3.position.y = f.h * S
-			root.add_child(p3)
+			# Kurzer, gezeichneter Treffer-Stern statt Partikelwolke: verdeckt weder Klinge noch Gegner
+			var hs := _sprite(_hit_tex(), 4, 1, 12.0)
+			hs.pixel_size = CHAR_PIX
+			hs.name = "star"
+			hs.flip_h = randf() < 0.5
+			hs.material_override.set_shader_parameter("depth_bias", 1.1)
+			root.add_child(hs)
 		"pillar":
 			var cyl2 = MeshInstance3D.new()
 			var cm2 = CylinderMesh.new()
@@ -1514,6 +1542,9 @@ func _sync_fx() -> void:
 					pl.scale = Vector3(1, min(1.0, p * 3), 1)
 			_:
 				n.position = to3(f.position, f.h * S)
+				var stn = n.get_node_or_null("star")
+				if stn:
+					stn.frame = mini(3, int(p * 4.0))
 				var pl2 = n.get_node_or_null("pillar")
 				if pl2:
 					pl2.material_override.albedo_color.a = 0.35 * (1.0 - p)
@@ -1527,7 +1558,7 @@ func _sync_fx() -> void:
 			if is_instance_valid(n2):
 				# Partikel noch ausklingen lassen
 				for c in n2.get_children():
-					if c is MeshInstance3D or c is OmniLight3D:
+					if c is MeshInstance3D or c is OmniLight3D or c is Sprite3D:
 						c.visible = false
 					elif c is CPUParticles3D and not c.one_shot:
 						c.emitting = false  # sonst sprüht der Schweif eines Geschosses am Einschlag weiter
@@ -1585,7 +1616,7 @@ func _spawn_life(gen: MapGen) -> void:
 	if map_kind == "town" and not paths.is_empty():
 		for i in 7:
 			var v = VILLAGERS[i % VILLAGERS.size()]
-			var tex = Chars.sheet(v[0], v[1], "")
+			var tex = Chars.sheet(v[0], v[1])
 			var spr = _life_sprite(tex, Chars.COLS, Chars.ROWS, float(Chars.FH - Chars.FOOT), CHAR_PIX)
 			var sh = _shadow_blob(0.36)
 			map_root.add_child(sh)
@@ -2283,80 +2314,99 @@ func _update_mount(r: Dictionary, n, riding: bool, sd: Array) -> void:
 	r.spr.offset = r.base_off + Vector2(dx, float(PECO_GROUND) - seat.y + 6.0 + lift - bob)
 
 
-## Waffe der 8-Richtungen-Figuren: eigenes Bild hinter oder vor dem Körper, die Faust liegt über dem Griff
+## Waffe einer Figur: eigenes Objekt hinter oder vor dem Körper, die Faust liegt über dem Griff
 func _update_weapon(r: Dictionary, v: CharacterView, col: int) -> void:
 	if v.rig == null:
 		if r.has("wp"):
 			for k in ["wp", "fist", "trail"]:
 				r[k].queue_free()
 				r.erase(k)
+			r.erase("wtex")
 		return
 	if not r.has("wp"):
-		r.wp = _sprite(v.wpn.texture, 1, 1, 0.0)
-		r.wp.centered = false
-		r.wp.pixel_size = CHAR_PIX / 4.0
-		r.fist = _sprite(v.fist.texture, Chars.COLS8, Chars.ROWS8, float(Chars.sets8[v.set8].cell[1]) - float(Chars.sets8[v.set8].foot))
+		r.wp = MeshInstance3D.new()
+		r.wp.mesh = _wp_quad()
+		r.wp.material_override = WeaponDraw.mat3d()
+		r.fist = _sprite(v.fist.texture, v.fist.hframes, v.fist.vframes, 0.0)
 		r.fist.pixel_size = CHAR_PIX
-		r.fist_off = r.fist.offset
 		r.trail = MeshInstance3D.new()
 		r.trail.mesh = ImmediateMesh.new()
-		r.trail.material_override = _sprite_mat(_white_tex())
-		r.trail.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		r.trail.material_override = WeaponDraw.mat_trail()
 		for sp in [r.wp, r.fist, r.trail]:
+			sp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			sp.custom_aabb = AABB(Vector3(-3, -3, -3), Vector3(6, 6, 6))
 			r.n.add_child(sp)
-	if r.wp.texture != v.wpn.texture:
-		_set_sprite_tex(r.wp, v.wpn.texture)
+	var m: ShaderMaterial = r.wp.material_override
+	if r.get("wtex") != v.wpn_data.tex:
+		r["wtex"] = v.wpn_data.tex
+		WeaponDraw.set_weapon(m, v.wpn_data)
 	if r.fist.texture != v.fist.texture:
+		r.fist.frame = 0
+		r.fist.hframes = v.fist.hframes
+		r.fist.vframes = v.fist.vframes
 		_set_sprite_tex(r.fist, v.fist.texture)
 	v.place_weapon(int(r.d8), col)
 	r.wp.visible = v.wpn.visible
-	r.wp.offset = Vector2(-v.wpn_piv.x, v.wpn_piv.y - v.wpn.texture.get_height() / 4.0) * 4.0
 	var shift: Vector2 = r.spr.offset - r.base_off
 	var x: Transform2D = v.wpn_xf
-	var m: ShaderMaterial = r.wp.material_override
-	# 2D rechnet nach unten, 3D nach oben
-	m.set_shader_parameter("xf", Vector4(x.x.x, -x.x.y, -x.y.x, x.y.y))
-	m.set_shader_parameter("at", Vector2(x.origin.x + shift.x, -x.origin.y + shift.y) * CHAR_PIX)
-	var base: float = r.spr.material_override.get_shader_parameter("depth_bias") if r.has("mb") else 0.7
+	WeaponDraw.set_pose(m, x, v.rig, v.wpn_data)
+	m.set_shader_parameter("center", Vector2(x.origin.x + shift.x, -x.origin.y + shift.y))
+	m.set_shader_parameter("tint", r.spr.modulate)
+	var base: float = 0.7
 	m.set_shader_parameter("depth_bias", base + (0.02 if v.rig.front else -0.02))
-	r.wp.modulate = r.spr.modulate
 	r.fist.visible = v.fist.visible
-	r.fist.frame = int(r.d8) * Chars.COLS8 + col
-	r.fist.offset = r.fist_off + shift
+	r.fist.frame = v.fist.frame
+	r.fist.flip_h = v.fist.flip_h
+	r.fist.offset = Vector2(v.fist.position.x, -v.fist.position.y) + shift
 	r.fist.modulate = r.spr.modulate
 	r.fist.material_override.set_shader_parameter("depth_bias", base + 0.03)
-	_draw_trail(r, v.rig.trail, shift, base + (0.015 if v.rig.front else -0.03))
+	_draw_trail(r, v.rig.trail, shift, base + (0.015 if v.rig.front else -0.03), v.wpn_data.trail)
 
 
-var white_tex: ImageTexture
+var wp_quad: ArrayMesh
 
 
-func _white_tex() -> ImageTexture:
-	if white_tex == null:
-		var im := Image.create(4, 4, false, Image.FORMAT_RGBA8)
-		im.fill(Color.WHITE)
-		white_tex = ImageTexture.create_from_image(im)
-	return white_tex
+func _wp_quad() -> ArrayMesh:
+	if wp_quad == null:
+		var ar := []
+		ar.resize(Mesh.ARRAY_MAX)
+		ar[Mesh.ARRAY_VERTEX] = PackedVector3Array([Vector3(-0.5, -0.5, 0), Vector3(0.5, -0.5, 0), Vector3(0.5, 0.5, 0), Vector3(-0.5, 0.5, 0)])
+		ar[Mesh.ARRAY_INDEX] = PackedInt32Array([0, 1, 2, 0, 2, 3])
+		wp_quad = ArrayMesh.new()
+		wp_quad.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, ar)
+	return wp_quad
 
 
-## Kurzer Schweif hinter der Klinge: gerastert wie der Rest des Bildes, verblasst in 0,1 s
-func _draw_trail(r: Dictionary, tr: Array, shift: Vector2, bias: float) -> void:
+## Schweif hinter der Klinge: weiche Sichel in der Farbe der Waffe, außen hell, verblasst in 0,12 s
+func _draw_trail(r: Dictionary, tr: Array, shift: Vector2, bias: float, tint: Color) -> void:
 	var im: ImmediateMesh = r.trail.mesh
 	im.clear_surfaces()
-	if tr.size() < 3:
+	if tr.size() < 4:
 		return
 	r.trail.material_override.set_shader_parameter("depth_bias", bias)
-	im.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
+	# Kurve glätten: Handbilder springen, der Schweif soll es nicht
+	var pts: Array = []
 	for i in tr.size():
-		var q: Array = tr[i]
-		var fade: float = clampf(1.0 - q[0] / 0.10, 0.0, 1.0)
-		var tip: Vector2 = q[1]
-		var mid: Vector2 = tip.lerp(q[2], fade * 0.9 + 0.1)
-		im.surface_set_color(Color(1.0, 0.98, 0.9, 0.75 * fade))
-		im.surface_add_vertex(Vector3(tip.x + shift.x, -tip.y + shift.y, 0) * CHAR_PIX)
-		im.surface_set_color(Color(0.85, 0.92, 1.0, 0.25 * fade))
-		im.surface_add_vertex(Vector3(mid.x + shift.x, -mid.y + shift.y, 0) * CHAR_PIX)
+		var a: Array = tr[maxi(0, i - 2)]
+		var b: Array = tr[i]
+		var c: Array = tr[mini(tr.size() - 1, i + 2)]
+		pts.append([b[0], (a[1] + b[1] * 2.0 + c[1]) * 0.25, (a[2] + b[2] * 2.0 + c[2]) * 0.25])
+	im.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in pts.size() - 1:
+		var q0: Array = pts[i]
+		var q1: Array = pts[i + 1]
+		var f0: float = clampf(1.0 - q0[0] / 0.12, 0.0, 1.0)
+		var f1: float = clampf(1.0 - q1[0] / 0.12, 0.0, 1.0)
+		var o0: Vector2 = q0[1] + shift * Vector2(1, -1)
+		var o1: Vector2 = q1[1] + shift * Vector2(1, -1)
+		var i0: Vector2 = o0.lerp(q0[2] + shift * Vector2(1, -1), 0.15 + 0.85 * f0)
+		var i1: Vector2 = o1.lerp(q1[2] + shift * Vector2(1, -1), 0.15 + 0.85 * f1)
+		var c0 := Color(tint, 0.95 * f0)
+		var c1 := Color(tint, 0.95 * f1)
+		var n0 := Color(tint, 0.12 * f0)
+		for e in [[o0, c0], [o1, c1], [i1, n0], [o0, c0], [i1, n0], [i0, n0]]:
+			im.surface_set_color(e[1])
+			im.surface_add_vertex(Vector3(e[0].x, -e[0].y, 0) * CHAR_PIX)
 	im.surface_end()
 
 

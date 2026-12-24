@@ -221,7 +221,7 @@ func update(delta: float) -> void:
 						# Ausholen -> Aufprall -> Ausschwingen: der Schaden kommt erst, wenn die Waffe trifft
 						attack_cd = Game.D.adelay
 						var new8: bool = view.rig != null
-						# Neue Figuren schwingen die Waffe mit Gewicht: etwas mehr Zeit für Ausholen und Ausschwingen
+						# Mit Waffe: etwas mehr Zeit für Ausholen und Ausschwingen
 						var dur: float = clamp(Game.D.adelay * 0.85, 0.16, 0.50 if new8 else 0.34)
 						attack_anim = dur
 						view.attack(0.33 / dur)
@@ -285,7 +285,7 @@ func _do_action(delta: float) -> void:
 	step_path(delta, Game.D.move * (0.6 if Game.has_status("curse") else 1.0))
 
 
-## Schlagbewegung ohne eigenes Ausholen (Skills, Mitspieler): neue Figuren steigen kurz vor dem Hieb ein
+## Schlagbewegung ohne eigenes Ausholen (Skills, Mitspieler): mit Waffe steigt die Bewegung kurz vor dem Hieb ein
 func swing() -> void:
 	if view.rig:
 		attack_anim = 0.34

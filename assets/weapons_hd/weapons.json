@@ -1,0 +1,729 @@
+{
+"res": 8,
+"items": {
+"wp_knife": {
+"piv": [
+35.0,
+130.0
+],
+"tip": 15.2,
+"tail": 5.2,
+"half": 4.4,
+"trail": "dadce0"
+},
+"wp_stiletto": {
+"piv": [
+43.0,
+162.0
+],
+"tip": 19.2,
+"tail": 5.5,
+"half": 5.4,
+"trail": "eaeff4"
+},
+"wp_kris": {
+"piv": [
+41.0,
+162.0
+],
+"tip": 19.2,
+"tail": 5.5,
+"half": 5.1,
+"trail": "e9eef3"
+},
+"wp_moondagger": {
+"piv": [
+43.0,
+162.0
+],
+"tip": 19.2,
+"tail": 5.6,
+"half": 5.4,
+"trail": "eaebfa"
+},
+"wp_starshard": {
+"piv": [
+44.0,
+170.0
+],
+"tip": 20.2,
+"tail": 5.6,
+"half": 5.5,
+"trail": "f9f2d0"
+},
+"wp_zeniththorn": {
+"piv": [
+46.0,
+186.0
+],
+"tip": 22.2,
+"tail": 5.9,
+"half": 5.8,
+"trail": "feebc3"
+},
+"wp_shortsword": {
+"piv": [
+47.0,
+202.0
+],
+"tip": 24.2,
+"tail": 6.1,
+"half": 5.9,
+"trail": "d2d5da"
+},
+"wp_saber": {
+"piv": [
+44.0,
+242.0
+],
+"tip": 29.2,
+"tail": 6.2,
+"half": 6.2,
+"trail": "dee5ec"
+},
+"wp_broadsword": {
+"piv": [
+57.0,
+250.0
+],
+"tip": 30.2,
+"tail": 6.6,
+"half": 7.1,
+"trail": "e0e6ed"
+},
+"wp_runesword": {
+"piv": [
+57.0,
+266.0
+],
+"tip": 32.2,
+"tail": 6.6,
+"half": 7.1,
+"trail": "d5ecfa"
+},
+"wp_dawnblade": {
+"piv": [
+59.0,
+274.0
+],
+"tip": 33.2,
+"tail": 6.6,
+"half": 7.4,
+"trail": "feecc5"
+},
+"wp_skyedge": {
+"piv": [
+61.0,
+290.0
+],
+"tip": 35.2,
+"tail": 6.9,
+"half": 7.6,
+"trail": "e4f8fb"
+},
+"wp_greatsword": {
+"piv": [
+69.0,
+362.0
+],
+"tip": 44.2,
+"tail": 9.9,
+"half": 8.6,
+"trail": "e1e7ee"
+},
+"wp_flamberge": {
+"piv": [
+69.0,
+370.0
+],
+"tip": 45.2,
+"tail": 9.9,
+"half": 8.6,
+"trail": "fed6a1"
+},
+"wp_glacierbreaker": {
+"piv": [
+71.0,
+378.0
+],
+"tip": 46.2,
+"tail": 9.9,
+"half": 8.9,
+"trail": "def6fc"
+},
+"wp_sunfall": {
+"piv": [
+73.0,
+386.0
+],
+"tip": 47.2,
+"tail": 9.9,
+"half": 9.1,
+"trail": "feecc5"
+},
+"wp_spear": {
+"piv": [
+32.0,
+376.0
+],
+"tip": 46.0,
+"tail": 16.9,
+"half": 4.0,
+"trail": "dee1e4"
+},
+"wp_glaive": {
+"piv": [
+37.0,
+416.0
+],
+"tip": 51.0,
+"tail": 16.9,
+"half": 4.9,
+"trail": "e1e7ed"
+},
+"wp_partisan": {
+"piv": [
+45.0,
+408.0
+],
+"tip": 50.0,
+"tail": 16.9,
+"half": 5.6,
+"trail": "dee4eb"
+},
+"wp_stormlance": {
+"piv": [
+35.0,
+416.0
+],
+"tip": 51.0,
+"tail": 16.9,
+"half": 4.4,
+"trail": "d7f1c7"
+},
+"wp_cometpike": {
+"piv": [
+45.0,
+432.0
+],
+"tip": 53.0,
+"tail": 16.9,
+"half": 5.6,
+"trail": "f1e7d6"
+},
+"wp_club": {
+"piv": [
+40.0,
+200.0
+],
+"tip": 24.0,
+"tail": 6.9,
+"half": 5.0,
+"trail": "c3ab96"
+},
+"wp_mace": {
+"piv": [
+44.0,
+252.0
+],
+"tip": 30.5,
+"tail": 6.9,
+"half": 5.5,
+"trail": "dde3ea"
+},
+"wp_morningstar": {
+"piv": [
+63.0,
+256.0
+],
+"tip": 31.0,
+"tail": 6.9,
+"half": 7.9,
+"trail": "c1c3c9"
+},
+"wp_bellmace": {
+"piv": [
+54.0,
+263.0
+],
+"tip": 31.9,
+"tail": 6.9,
+"half": 6.8,
+"trail": "e6d1ac"
+},
+"wp_starmaul": {
+"piv": [
+61.0,
+260.0
+],
+"tip": 31.5,
+"tail": 6.9,
+"half": 7.6,
+"trail": "c4b4bf"
+},
+"wp_hatchet": {
+"piv": [
+68.0,
+181.0
+],
+"tip": 21.6,
+"tail": 7.9,
+"half": 8.5,
+"trail": "cfd2d7"
+},
+"wp_battleaxe": {
+"piv": [
+80.0,
+229.0
+],
+"tip": 27.6,
+"tail": 7.9,
+"half": 10.0,
+"trail": "dce2e9"
+},
+"wp_doubleaxe": {
+"piv": [
+81.0,
+296.0
+],
+"tip": 36.0,
+"tail": 7.9,
+"half": 10.1,
+"trail": "c8d0da"
+},
+"wp_basaltaxe": {
+"piv": [
+82.0,
+269.0
+],
+"tip": 32.6,
+"tail": 7.9,
+"half": 10.2,
+"trail": "b8b2b1"
+},
+"wp_volcanocleaver": {
+"piv": [
+92.0,
+304.0
+],
+"tip": 37.0,
+"tail": 7.9,
+"half": 11.5,
+"trail": "f7b98d"
+},
+"wp_rod": {
+"piv": [
+41.0,
+268.0
+],
+"tip": 32.5,
+"tail": 16.9,
+"half": 5.1,
+"trail": "c2b190"
+},
+"wp_wand": {
+"piv": [
+40.0,
+244.0
+],
+"tip": 29.5,
+"tail": 8.9,
+"half": 5.0,
+"trail": "e8b990"
+},
+"wp_arcane": {
+"piv": [
+45.0,
+356.0
+],
+"tip": 43.5,
+"tail": 17.9,
+"half": 5.6,
+"trail": "d3b4c1"
+},
+"wp_crystalstaff": {
+"piv": [
+38.0,
+384.0
+],
+"tip": 47.0,
+"tail": 17.9,
+"half": 4.8,
+"trail": "bde3f3"
+},
+"wp_moonstaff": {
+"piv": [
+57.0,
+365.0
+],
+"tip": 44.6,
+"tail": 17.9,
+"half": 7.1,
+"trail": "cdd1ed"
+},
+"wp_aeonstaff": {
+"piv": [
+54.0,
+379.0
+],
+"tip": 46.4,
+"tail": 17.9,
+"half": 6.8,
+"trail": "f2cd8f"
+},
+"wp_bow": {
+"piv": [
+21.0,
+155.0
+],
+"tip": 18.4,
+"tail": 18.2,
+"half": 7.6,
+"trail": "c6b4a3",
+"bow": [
+17,
+5.4
+]
+},
+"wp_compbow": {
+"piv": [
+21.0,
+163.0
+],
+"tip": 19.4,
+"tail": 19.2,
+"half": 6.5,
+"trail": "c8b7a5",
+"bow": [
+18,
+4.199999999999999
+]
+},
+"wp_longbow": {
+"piv": [
+21.0,
+211.0
+],
+"tip": 25.4,
+"tail": 25.2,
+"half": 7.9,
+"trail": "ebdbbd",
+"bow": [
+24,
+5.6
+]
+},
+"wp_warbow": {
+"piv": [
+21.0,
+203.0
+],
+"tip": 24.4,
+"tail": 24.2,
+"half": 6.0,
+"trail": "f1af9c",
+"bow": [
+23,
+3.8000000000000003
+]
+},
+"wp_mistbow": {
+"piv": [
+21.0,
+203.0
+],
+"tip": 24.4,
+"tail": 24.2,
+"half": 6.9,
+"trail": "c9f1e7",
+"bow": [
+23,
+4.6
+]
+},
+"wp_polarbow": {
+"piv": [
+21.0,
+211.0
+],
+"tip": 25.4,
+"tail": 25.2,
+"half": 6.0,
+"trail": "ddf5f9",
+"bow": [
+24,
+3.8000000000000003
+]
+},
+"wp_crossbow": {
+"piv": [
+91.0,
+157.0
+],
+"tip": 18.6,
+"tail": 12.9,
+"half": 11.4,
+"trail": "ded9d0"
+},
+"wp_jur": {
+"piv": [
+39.0,
+160.0
+],
+"tip": 19.0,
+"tail": 5.9,
+"half": 4.9,
+"trail": "e0e6ed"
+},
+"wp_clawkatar": {
+"piv": [
+45.0,
+168.0
+],
+"tip": 20.0,
+"tail": 5.9,
+"half": 5.6,
+"trail": "c5cbd8"
+},
+"wp_stormkatar": {
+"piv": [
+53.0,
+176.0
+],
+"tip": 21.0,
+"tail": 5.9,
+"half": 6.6,
+"trail": "e2f4bf"
+},
+"wp_twilightclaw": {
+"piv": [
+45.0,
+176.0
+],
+"tip": 21.0,
+"tail": 5.9,
+"half": 5.6,
+"trail": "bbb1dd"
+},
+"wp_nighthawk": {
+"piv": [
+53.0,
+184.0
+],
+"tip": 22.0,
+"tail": 5.9,
+"half": 6.6,
+"trail": "dcc1f5"
+},
+"wp_waghnak": {
+"piv": [
+52.0,
+88.0
+],
+"tip": 10.0,
+"tail": 2.9,
+"half": 6.5,
+"trail": "d0d3d8"
+},
+"wp_knuckle": {
+"piv": [
+52.0,
+46.0
+],
+"tip": 4.8,
+"tail": 2.9,
+"half": 6.5,
+"trail": "c9cdd2"
+},
+"wp_studded": {
+"piv": [
+52.0,
+58.0
+],
+"tip": 6.2,
+"tail": 2.9,
+"half": 6.5,
+"trail": "dbdfea"
+},
+"wp_claw": {
+"piv": [
+52.0,
+88.0
+],
+"tip": 10.0,
+"tail": 2.9,
+"half": 6.5,
+"trail": "fed49e"
+},
+"wp_anvilfist": {
+"piv": [
+52.0,
+52.0
+],
+"tip": 5.5,
+"tail": 2.9,
+"half": 6.5,
+"trail": "bfc5d3"
+},
+"wp_titangrip": {
+"piv": [
+52.0,
+88.0
+],
+"tip": 10.0,
+"tail": 2.9,
+"half": 6.5,
+"trail": "f7dfa7"
+},
+"wp_book": {
+"piv": [
+53.0,
+104.0
+],
+"tip": 12.0,
+"tail": 1.9,
+"half": 6.6,
+"trail": "ebb09a"
+},
+"wp_tome": {
+"piv": [
+53.0,
+104.0
+],
+"tip": 12.0,
+"tail": 1.9,
+"half": 6.6,
+"trail": "b5bad2"
+},
+"wp_grimoire": {
+"piv": [
+53.0,
+104.0
+],
+"tip": 12.0,
+"tail": 1.9,
+"half": 6.6,
+"trail": "d5bae5"
+},
+"wp_staratlas": {
+"piv": [
+57.0,
+112.0
+],
+"tip": 13.0,
+"tail": 1.9,
+"half": 7.1,
+"trail": "c3b4c4"
+},
+"wp_tidecodex": {
+"piv": [
+57.0,
+112.0
+],
+"tip": 13.0,
+"tail": 1.9,
+"half": 7.1,
+"trail": "c2e7db"
+},
+"wp_violin": {
+"piv": [
+60.0,
+200.0
+],
+"tip": 24.0,
+"tail": 12.5,
+"half": 7.5,
+"trail": "d4bc9a"
+},
+"wp_lute": {
+"piv": [
+60.0,
+248.0
+],
+"tip": 30.0,
+"tail": 12.5,
+"half": 7.5,
+"trail": "decdb1"
+},
+"wp_harp": {
+"piv": [
+69.0,
+181.0
+],
+"tip": 21.6,
+"tail": 8.0,
+"half": 8.6,
+"trail": "f3daa3"
+},
+"wp_windharp": {
+"piv": [
+69.0,
+181.0
+],
+"tip": 21.6,
+"tail": 8.0,
+"half": 8.6,
+"trail": "c4eadf"
+},
+"wp_spherelute": {
+"piv": [
+60.0,
+248.0
+],
+"tip": 30.0,
+"tail": 12.5,
+"half": 7.5,
+"trail": "dad7d1"
+},
+"wp_rope": {
+"piv": [
+21.0,
+285.0
+],
+"tip": 34.6,
+"tail": 8.0,
+"half": 2.6,
+"trail": "e3d0b0"
+},
+"wp_lariat": {
+"piv": [
+21.0,
+317.0
+],
+"tip": 38.6,
+"tail": 8.0,
+"half": 2.6,
+"trail": "b89583"
+},
+"wp_wire": {
+"piv": [
+21.0,
+344.0
+],
+"tip": 42.0,
+"tail": 8.0,
+"half": 2.6,
+"trail": "d6dde6"
+},
+"wp_silvercord": {
+"piv": [
+21.0,
+360.0
+],
+"tip": 44.0,
+"tail": 8.0,
+"half": 2.6,
+"trail": "e1e7ed"
+},
+"wp_comettail": {
+"piv": [
+21.0,
+376.0
+],
+"tip": 46.0,
+"tail": 8.0,
+"half": 2.6,
+"trail": "f7cfa7"
+}
+}
+}

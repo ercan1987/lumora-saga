@@ -1012,6 +1012,13 @@ func refine_rate(id: String, cur: int) -> int:
 	return int(REFINE_RATE[refine_group(id)][clamp(cur, 0, 9)])
 
 
+
+## Symbol eines Gegenstands; Waffen haben eigene Bilder (tools/weapons/icons.py)
+func icon_path(id: String) -> String:
+	var w := "res://assets/icons/weapons/%s.png" % id
+	return w if id.begins_with("wp_") and ResourceLoader.exists(w) else "res://assets/icons/%s.png" % item(id).icon
+
+
 func item(id: String) -> Dictionary:
 	if ITEMS.has(id):
 		return ITEMS[id]

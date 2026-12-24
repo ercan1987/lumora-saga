@@ -12,7 +12,7 @@ func setup(id: String, n: int) -> void:
 	item_id = id
 	amount = n
 	spr = Sprite2D.new()
-	spr.texture = load("res://assets/icons/%s.png" % DB.item(id).icon)
+	spr.texture = load(DB.icon_path(id))
 	spr.offset = Vector2(0, -12)
 	add_child(spr)
 	spr.position = Vector2(0, -20)

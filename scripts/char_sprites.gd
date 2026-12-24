@@ -44,6 +44,8 @@ const SIT8 := 20
 var sets8: Dictionary = {}
 var meta: Dictionary = {}
 var wmeta: Dictionary = {}
+var fists: Dictionary = {}       # Bogen-Textur -> kleine Textur mit den Fäusten (Zelle FIST x FIST je Bild)
+const FIST := 9
 var cache: Dictionary = {}
 var queue: Array = []
 var busy := false
@@ -51,7 +53,7 @@ var busy := false
 
 func _ready() -> void:
 	meta = _json("res://assets/chars_hd/base.json")
-	wmeta = _json("res://assets/weapons/weapons.json")
+	wmeta = _json("res://assets/weapons_hd/weapons.json").get("items", {})
 	sets8 = _json("res://assets/chars8/sets.json")
 
 
@@ -80,53 +82,107 @@ func count8(id: String, what: String) -> int:
 	return int(sets8.get(id, {}).get(what, 1))
 
 
-## Hand der Waffe in einem Bild: [x, y ab Fußpunkt, –, verdeckt] oder null (Figur ohne Handpunkte)
-func anchor8(id: String, dir: int, c: int):
-	return sets8.get(id, {}).get("anchors", {}).get("%s_%d" % [DIRS8[dir], c])
+## Hand der Waffe in einem Bild: [Punkt (Pixelmitte, ab Fußpunkt), verdeckt] oder leer.
+## id: 8-Richtungen-Figur oder "" (alte Figur: Spalte nach COL_NAMES, 3 Zeilen, rechts gespiegelt)
+const LUNGE := [Vector2(0, 1), Vector2(0, -3), Vector2(0, -4), Vector2(0, 2), Vector2(0, 3), Vector2(0, 1)]
 
 
-## 1 = rechte Hand, -1 = linke Hand
-func side8(id: String, dir: int) -> float:
+## Seitenangriff der alten Figuren: vordere Faust je Bild (sie führt die Waffe durchgehend)
+const SIDE_ATK := [Vector2(-14, -32), Vector2(-27, -28), Vector2(-30, -40), Vector2(-18, -29), Vector2(-25, -37), Vector2(-19, -35)]
+
+
+func hand(id: String, dir: int, c: int) -> Array:
+	if id != "":
+		var an = sets8.get(id, {}).get("anchors", {}).get("%s_%d" % [DIRS8[dir], c])
+		return [] if an == null else [Vector2(an[0] + 0.5, an[1] + 0.5), int(an[3]) == 1]
+	var r: int = 0 if dir == 0 else (2 if dir == 4 else 1)
+	var cc := c
+	var add := Vector2.ZERO
+	if r != 1 and c >= 8 and c <= 13:
+		# Von vorn und hinten gibt es keine eigenen Angriffsbilder: Hand bleibt am Körper, der sich vor- und zurückneigt
+		cc = 0
+		add = LUNGE[c - 8]
+	var a: Dictionary = meta.get("anchors", {}).get("%s_%s" % [ROW_NAMES[r], COL_NAMES[clampi(cc, 0, COLS - 1)]], {})
+	if a.is_empty():
+		return []
+	var p := Vector2(floor(float(a.x)) + 0.5, floor(float(a.y)) + 0.5) + add
+	if r == 1 and c >= 8 and c <= 13:
+		p = SIDE_ATK[c - 8] + Vector2(0.5, 0.5)
+	if dir == 2:
+		p.x = -p.x
+	return [p, false]
+
+
+## Seite der Waffenhand: 1 = rechte Hand, -1 = linke Hand
+func hand_side(id: String, dir: int) -> float:
+	if id == "":
+		return -1.0 if dir == 6 else 1.0
 	var a: Array = sets8.get(id, {}).get("side", [])
 	return float(a[dir]) if a.size() > dir else 1.0
 
 
-## Bogen mit den Fäusten einer 8-Richtungen-Figur (liegt über dem Waffengriff)
-func fist8(id: String) -> Texture2D:
-	var p := "res://assets/chars8/%s_fist.png" % id
-	return load(p) if ResourceLoader.exists(p) else null
+## Größe der Waffen an dieser Figur (die neuen Figuren sind kleiner gezeichnet)
+func weapon_scale(id: String) -> float:
+	return 0.96 if id != "" else 1.0
 
 
-## Waffe für die 8-Richtungen-Figuren: {tex (4-fach), piv (Griff in Waffenpixeln), wtype} oder leer
-func weapon8(weapon: String) -> Dictionary:
-	if weapon == "" or not DB.ITEMS.has(weapon):
+## Waffe zum Zeichnen: {tex (8-fach), piv (Griff), tip (Länge), style, trail, bow} oder leer
+func weapon(id: String) -> Dictionary:
+	if id == "" or not DB.ITEMS.has(id):
 		return {}
-	var wt: String = str(DB.ITEMS[weapon].get("wtype", ""))
-	var spr: String = str(DB.ITEMS[weapon].get("sprite", weapon))
-	var p := "res://assets/weapons_hd/%s.png" % spr
-	if not ResourceLoader.exists(p):
+	var spr := id
+	if not wmeta.has(spr):
+		spr = str(DB.ITEMS[id].get("sprite", id))
+	if not wmeta.has(spr):
 		return {}
-	var tex: Texture2D = load(p)
-	var wm: Dictionary = wmeta.get(spr, {})
-	return {"tex": tex, "wtype": wt, "piv": Vector2(float(wm.get("px", tex.get_width() / 8.0)), float(wm.get("py", tex.get_height() / 4.0 - 6)))}
+	var m: Dictionary = wmeta[spr]
+	var w := {"tex": load("res://assets/weapons_hd/%s.png" % spr), "piv": Vector2(m.piv[0], m.piv[1]), "tip": float(m.tip),
+		"style": "crossbow" if spr == "wp_crossbow" else str(DB.ITEMS[id].get("wtype", "sword")), "trail": Color(str(m.get("trail", "ffffff")))}
+	if m.has("bow"):
+		w["bow"] = m.bow
+	return w
 
 
-func sheet(job: String, hair: Color, weapon: String = "", equip: Array = []) -> ImageTexture:
+## Fäuste aus dem fertigen Bogen ausschneiden: Sie liegen im Spiel über dem Waffengriff.
+func _make_fists(key: String, id: String, img: Image) -> void:
+	var nc: int = COLS8 if id != "" else COLS
+	var nr: int = ROWS8 if id != "" else ROWS
+	var out := Image.create(FIST * nc, FIST * nr, false, Image.FORMAT_RGBA8)
+	for r in nr:
+		for c in nc:
+			var hd := hand(id, r if id != "" else [0, 6, 4][r], c)
+			if hd.is_empty() or hd[1]:
+				continue
+			var at := Vector2i(c * FW + CX, r * FH + FOOT) + Vector2i(floor(hd[0].x), floor(hd[0].y))
+			for dy in range(-3, 4):
+				for dx in range(-3, 4):
+					if dx * dx + dy * dy <= 7:
+						var q := at + Vector2i(dx, dy)
+						if q.x >= 0 and q.y >= 0 and q.x < img.get_width() and q.y < img.get_height():
+							out.set_pixel(c * FIST + 4 + dx, r * FIST + 4 + dy, img.get_pixel(q.x, q.y))
+	fists[key].set_image(out)
+
+
+func sheet(job: String, hair: Color, equip: Array = []) -> ImageTexture:
 	## Liefert sofort eine Textur; ihr Inhalt wird gefüllt, sobald das Rendern fertig ist.
 	## equip: sichtbare Ausrüstung (Kopf, Umhang, Schild) – wie die Headgears in Ragnarok
-	var key = "%s|%s|%s|%s" % [job, hair.to_html(), weapon, ",".join(equip)]
-	if cache.has(key):
-		return cache[key]
+	## Die Waffe steckt nicht im Bild (weapon_rig.gd / weapon_draw.gd), ein Bogen passt also zu jeder Waffe.
+	var key = "%s|%s|%s" % [job.split("#")[0], hair.to_html(), ",".join(equip)]
 	var is8 := set8(job) != ""
+	if cache.has(key) and not is8:
+		return cache[key]
 	if is8:
-		# Waffe, Haarfarbe und Ausrüstung stecken nicht im Bild: ein Bogen je Figur genügt
+		# Haarfarbe und Ausrüstung stecken nicht im Bild: ein Bogen je Figur genügt
 		key = "8|" + set8(job)
 		if cache.has(key):
 			return cache[key]
 	var img = Image.create(FW * (COLS8 if is8 else COLS), FH * (ROWS8 if is8 else ROWS), false, Image.FORMAT_RGBA8)
 	var t = ImageTexture.create_from_image(img)
 	cache[key] = t
-	queue.append([key, job, hair, weapon, equip.duplicate()])
+	var ft := ImageTexture.create_from_image(Image.create(FIST * (COLS8 if is8 else COLS), FIST * (ROWS8 if is8 else ROWS), false, Image.FORMAT_RGBA8))
+	fists[key] = ft
+	t.set_meta("fists", ft)
+	queue.append([key, job, hair, equip.duplicate()])
 	if not busy:
 		_work()
 	return t
@@ -147,7 +203,7 @@ func _work() -> void:
 		if set8(q[1]) != "":
 			await _render8(q[0], set8(q[1]))
 		else:
-			await _render(q[0], str(q[1]).split("#")[0], q[2], q[3], q[4])
+			await _render(q[0], str(q[1]).split("#")[0], q[2], q[3])
 	busy = false
 
 
@@ -156,7 +212,7 @@ func _eq_path(id: String) -> String:
 	return p if ResourceLoader.exists(p) else ""
 
 
-func _render(key: String, job: String, hair: Color, weapon: String, equip: Array = []) -> void:
+func _render(key: String, job: String, hair: Color, equip: Array = []) -> void:
 	var vp = SubViewport.new()
 	vp.size = Vector2i(FW * COLS, FH * ROWS)
 	vp.transparent_bg = true
@@ -202,29 +258,11 @@ func _render(key: String, job: String, hair: Color, weapon: String, equip: Array
 	for e in equip:
 		if str(e).begins_with("sh_") and _eq_path(e) != "":
 			layers.append([_eq_path(e), Color.WHITE])
-	var wtex: Texture2D = null
-	var wm: Dictionary = {}
-	# Spätere Waffen ohne eigenes Bild leihen sich das Bild einer verwandten Waffe ("sprite")
-	if weapon != "" and DB.ITEMS.has(weapon):
-		weapon = str(DB.ITEMS[weapon].get("sprite", weapon))
-	if weapon != "" and ResourceLoader.exists("res://assets/weapons/%s.png" % weapon):
-		wtex = load("res://assets/weapons/%s.png" % weapon)
-		wm = wmeta.get(weapon, {})
-	var anchors: Dictionary = meta.get("anchors", {})
-	# Körperbewegung beim Angriff nach vorne/hinten (dort gibt es keine eigenen Angriffsbilder)
-	var lunge = [Vector2(0, 1), Vector2(0, -3), Vector2(0, -4), Vector2(0, 2), Vector2(0, 3), Vector2(0, 1)]
 	for r in ROWS:
 		for c in COLS:
 			var base = Vector2(c * FW + ox, r * FH + oy)
 			if r != 1 and c >= 8 and c <= 13:
-				base += lunge[c - 8]
-			var an: Dictionary = anchors.get("%s_%s" % [ROW_NAMES[r], COL_NAMES[c]], {})
-			var ws: Sprite2D = null
-			if wtex:
-				ws = _weapon_sprite(wtex, wm, an, r, c, Vector2(c * FW + CX, r * FH + FOOT))
-			if ws and an.get("back", false) or (ws and r == 2 and c < 8):
-				vp.add_child(ws)
-				ws = null
+				base += LUNGE[c - 8]
 			for L in layers:
 				var s = Sprite2D.new()
 				s.texture = load(L[0])
@@ -234,13 +272,11 @@ func _render(key: String, job: String, hair: Color, weapon: String, equip: Array
 				s.position = base
 				s.modulate = L[1]
 				vp.add_child(s)
-			if ws:
-				vp.add_child(ws)
 	await RenderingServer.frame_post_draw
 	var img: Image = vp.get_texture().get_image()
 	img.convert(Image.FORMAT_RGBA8)
-	# Halbtransparente Kanten (aus gedrehten Waffen) hart machen
 	cache[key].set_image(img)
+	_make_fists(key, "", img)
 	vp.queue_free()
 
 
@@ -257,37 +293,4 @@ func _render8(key: String, id: String) -> void:
 			var at := Vector2i(c * FW + CX - bw / 2, r * FH + FOOT - int(st.foot))
 			img.blit_rect(src, Rect2i(c * bw, r * bh, bw, bh), at)
 	cache[key].set_image(img)
-
-
-func _weapon_sprite(tex: Texture2D, wm: Dictionary, an: Dictionary, r: int, c: int, hand_origin: Vector2) -> Sprite2D:
-	if an.is_empty():
-		return null
-	var s = Sprite2D.new()
-	s.texture = tex
-	s.centered = false
-	var piv = Vector2(float(wm.get("px", tex.get_width() / 2.0)), float(wm.get("py", tex.get_height() - 6)))
-	s.offset = -piv
-	var hold: String = str(wm.get("hold", "blade"))
-	var a: float = float(an.get("a", 0.0))
-	var attack = c >= 8 and c <= 13
-	var left = r == 1
-	var L: float = piv.y
-	if hold == "bow":
-		a = 0.0 if not attack else (-12.0 if left else 12.0)
-	elif hold == "pole" and not attack:
-		a = -10.0 if left else 10.0
-		if r == 0:
-			a = -14.0
-		elif r == 2:
-			a = 14.0
-	elif hold == "pole" and attack and r != 1:
-		a = clamp(a, -60.0, 60.0) if abs(a) <= 90 else (a - 180.0 if a > 0 else a + 180.0) * 0.5
-	if hold != "bow":
-		# Spitze darf nicht in den Boden ragen: sonst nach oben spiegeln
-		var dir = Vector2(sin(deg_to_rad(a)), -cos(deg_to_rad(a)))
-		var tip_y = float(an.get("y", 0.0)) + dir.y * L
-		if tip_y > -3.0:
-			a = 180.0 - a
-	s.rotation = deg_to_rad(a)
-	s.position = hand_origin + Vector2(float(an.get("x", 0.0)), float(an.get("y", 0.0)))
-	return s
+	_make_fists(key, id, img)

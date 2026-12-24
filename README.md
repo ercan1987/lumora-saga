@@ -50,21 +50,18 @@ Alle anderen Berufe nutzen noch die alten Figuren (`Chars.set8()` fällt automat
 
 - Rohdaten: `tools/chars8/raw/<set>/{rotations,walk,attack}` (PixelLab: Export → ZIP, Ordner umbenennen)
 - Bauen: `python3 tools/chars8/build.py` → `assets/chars8/<set>.png` (21 Spalten × 8 Richtungen) + `sets.json`
-- Waffen sind eigene Objekte: `scripts/weapon_rig.gd` rechnet Haltung, Schwung, Trägheit und Rückprall als gedämpfte Feder in 3D (Werte je Waffenart in `STYLE`, Hiebwege in `PATHS`); der Schaden fällt genau auf `CONTACT` (40 % der Schlagdauer)
-- Handpunkte je Bild und die führende Hand stehen in `tools/chars8/anchors.py`; `build.py` erzeugt daraus auch `<set>_fist.png` (Finger liegen über dem Griff)
-- Geglättete Waffenbilder zum freien Drehen: `python3 tools/weapons/build_hd.py` → `assets/weapons_hd/` (nach jeder Änderung in `assets/weapons/` neu bauen)
-- Waffentest ohne Spielwelt: `-- --autotest_weapons --wpn=wp_runesword,wp_spear --mode=hold,hit,run --sex=f,m` (Tafeln in /tmp/wp_*.png)
+- Handpunkte je Bild und die führende Hand stehen in `tools/chars8/anchors.py` (alte Figuren: `assets/chars_hd/base.json` und `SIDE_ATK` in `char_sprites.gd`)
 - Fehlt ein gezeichneter Angriff (Mann), wird ein Ersatz aus dem Standbild erzeugt; fehlende Westrichtungen werden gespiegelt
 - Set-Namen: `<beruf>_f` / `<beruf>_m`, z. B. `knight_f`; ein neues Set wird ohne Codeänderung benutzt
 - Test: `-- --autotest_chars8 --sex=f|m [--wpn=wp_glaive]` (Bilder in /tmp); im Spiel: Menü → Cheats → „Neue Figuren“
 - Offen: Haarfarbe und Kopfschmuck wirken auf neue Figuren noch nicht; Figuren 64 px (Gratis-Grenze), Ziel 80 px
 
-### Eigene Waffen-Sprites
-
-Jede Waffe hat ihr eigenes Bild `assets/weapons/<item_id>.png` (Spitze nach oben, 1 Kunstpixel =
-2 Bildpixel). In `assets/weapons/weapons.json` stehen Griffpunkt (`px`, `py`) und Halteart
-(`blade`, `pole`, `bow`, `katar`). Die Spiel-Logik setzt die Waffe in jedem Animationsframe an die
-Hand. Vorlagen erzeugt `tools/gen_weapons.py`.
+### Waffen (gelten für alle Berufe, Mitspieler und NPCs)
+- **Bilder:** `python3 tools/weapons/draw.py [vorschau.png]` zeichnet alle 70 Waffen (8 Texturpixel je Spielpixel, ohne Kontur) nach `assets/weapons_hd/` + `weapons.json` (Griffpunkt, Länge, Schweiffarbe). Neue Waffe: eine Zeile in `W` ergänzen, Name = Item-ID.
+- **Symbole:** danach `python3 tools/weapons/icons.py` → `assets/icons/weapons/`
+- **Bewegung:** `scripts/weapon_rig.gd` – Waffe als räumlicher Vektor an einer gedämpften Feder. `STYLE` = Gewicht, Haltung, Biegung je Waffenart; `PATHS` = Hiebwege (slash, chop, thrust, jab, tap, aim, shoot, strum, lash). Schaden fällt auf `CONTACT` (40 % der Schlagdauer).
+- **Zeichnen:** `scripts/weapon_draw.gd` – Shader tastet das Bild flächig ab, setzt eine 1 Pixel breite Kontur, biegt Peitschen und spannt Bogensehnen. Die Faust liegt als kleines Bild über dem Griff (`Chars._make_fists`).
+- **Prüfen:** `godot --path . --fixed-fps 60 … -- --autotest_wpgame --job=knight --wpn=wp_runesword --act=idle,run,hit` legt Bildfolgen aus dem echten Spiel in /tmp/wg_*.png ab.
 
 ## Bauen
 ```

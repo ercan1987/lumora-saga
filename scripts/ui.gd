@@ -274,9 +274,9 @@ var _icons = {}
 
 
 func _icon(id: String) -> Texture2D:
-	var name: String = DB.item(id).icon
+	var name: String = DB.icon_path(id)
 	if not _icons.has(name):
-		_icons[name] = load("res://assets/icons/%s.png" % name)
+		_icons[name] = load(name)
 	return _icons[name]
 
 

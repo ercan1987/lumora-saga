@@ -41,7 +41,7 @@ func _sheet(sex: String, wp: String, mode: String) -> void:
 			var v := CharacterView.new()
 			vp.add_child(v)
 			v.set_process(false)
-			v.setup("knight#" + sex, Color.WHITE, true, wp)
+			v.setup((_arg("job", "knight")) + "#" + sex, Color.WHITE, true, wp)
 			v.cam_d8 = r
 			v.position = Vector2(c * CW + CW / 2, r * CH + CH - 26)
 			var t := 0.0

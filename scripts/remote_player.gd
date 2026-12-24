@@ -126,7 +126,7 @@ func _draw() -> void:
 		draw_rect(Rect2(-w / 2, 35, w * clamp(float(hp) / max(1, maxhp), 0, 1), 3), Color(0.3, 0.85, 0.4))
 
 
-## Schlagbewegung ohne eigenes Ausholen (Skills, Mitspieler): neue Figuren steigen kurz vor dem Hieb ein
+## Schlagbewegung ohne eigenes Ausholen (Skills, Mitspieler): mit Waffe steigt die Bewegung kurz vor dem Hieb ein
 func swing() -> void:
 	if view.rig:
 		attack_anim = 0.34

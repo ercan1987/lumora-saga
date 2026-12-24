@@ -17,12 +17,11 @@ var dir8 := 0        # 0 Süd, 1 Südost, 2 Ost … 7 Südwest
 var atk_speed := 1.0
 # Waffe der 8-Richtungen-Figuren: eigenes Bild, von WeaponRig in der Hand bewegt, Faust darüber
 var rig: WeaponRig = null
-var wpn: Sprite2D = null
+var wpn: ColorRect = null
 var fist: Sprite2D = null
 var wpn_id := ""
-var wpn_piv := Vector2.ZERO
+var wpn_data: Dictionary = {}
 var wpn_xf := Transform2D()
-var has_wpn := false
 var cam_d8 := -1     # Blickrichtung relativ zur 3D-Kamera (setzt view3d.gd), -1 = dir8 gilt
 var yaw := 0.0       # Kameradrehung in Radiant
 var riding := false
@@ -64,15 +63,14 @@ func setup(sheet_name: String, hair_color: Color, show_hair: bool = true, weapon
 	body.frame = 0
 	body.hframes = Chars.COLS8 if set8 != "" else Chars.COLS
 	body.vframes = Chars.ROWS8 if set8 != "" else Chars.ROWS
-	body.texture = Chars.sheet(sheet_name, hair_color, weapon, equip)
+	body.texture = Chars.sheet(sheet_name, hair_color, equip)
 	_setup_weapon(weapon)
 	_apply()
 
 
 func _setup_weapon(id: String) -> void:
-	var w: Dictionary = Chars.weapon8(id) if set8 != "" and Chars.anchor8(set8, 0, 0) != null else {}
-	has_wpn = not w.is_empty()
-	if not has_wpn:
+	wpn_data = Chars.weapon(id) if not Chars.hand(set8, 0, 0).is_empty() else {}
+	if wpn_data.is_empty():
 		rig = null
 		wpn_id = ""
 		if wpn:
@@ -80,23 +78,23 @@ func _setup_weapon(id: String) -> void:
 			fist.visible = false
 		return
 	if wpn == null:
-		wpn = Sprite2D.new()
-		wpn.centered = false
+		wpn = ColorRect.new()
+		wpn.size = Vector2(WeaponDraw.SIZE, WeaponDraw.SIZE)
+		wpn.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		wpn.material = WeaponDraw.mat2d()
 		add_child(wpn)
 		fist = Sprite2D.new()
-		fist.hframes = Chars.COLS8
-		fist.vframes = Chars.ROWS8
 		add_child(fist)
 	wpn.visible = true
-	wpn.texture = w.tex
-	wpn_piv = w.piv
-	fist.texture = Chars.fist8(set8)
-	var foot: float = float(Chars.sets8[set8].foot)
-	fist.offset = Vector2(0, float(Chars.sets8[set8].cell[1]) / 2.0 - foot)
-	if wpn_id != id or rig == null:
-		wpn_id = id
+	WeaponDraw.set_weapon(wpn.material, wpn_data)
+	fist.hframes = Chars.COLS8 if set8 != "" else Chars.COLS
+	fist.vframes = Chars.ROWS8 if set8 != "" else Chars.ROWS
+	fist.texture = body.texture.get_meta("fists")
+	if wpn_id != id + set8 or rig == null:
+		wpn_id = id + set8
 		rig = WeaponRig.new()
-		rig.setup(str(w.wtype), wpn_piv.y)
+		rig.setup(str(wpn_data.style), float(wpn_data.tip), Chars.weapon_scale(set8))
+		rig.lean_back = 1.0 if set8 != "" else 0.3
 
 
 func set_pose(f: int, k: int) -> void:
@@ -138,30 +136,43 @@ func _step_weapon(delta: float) -> void:
 		if vel.length() > 700.0:
 			vel = Vector2.ZERO
 	last_gp = gp
-	var dd := cam_d8 if cam_d8 >= 0 else dir8
-	var an = Chars.anchor8(set8, dd, col)
-	if an == null:
+	var dd := _dir()
+	var hd := Chars.hand(set8, dd, col)
+	if hd.is_empty():
 		return
 	var ph := phase8() if kind == 3 else -1.0
-	rig.step(delta, dd, yaw, Chars.side8(set8, dd), 6 if riding and kind in [0, 1] else kind, ph, 0.33 / atk_speed, vel, Vector2(an[0] + 0.5, an[1] + 0.5))
+	rig.step(delta, dd, yaw, Chars.hand_side(set8, dd), 6 if riding and kind in [0, 1] else kind, ph, 0.33 / atk_speed, vel, hd[0])
 	place_weapon(dd, col)
+
+
+## Blickrichtung in Achteln (0 Süd, 2 Ost, 4 Nord, 6 West), alte Figuren kennen nur die geraden
+func _dir() -> int:
+	return cam_d8 if cam_d8 >= 0 else dir8
 
 
 ## Waffe und Faust für dieses Bild an die Hand setzen (auch von view3d.gd aufgerufen)
 func place_weapon(dd: int, c: int) -> void:
 	if rig == null:
 		return
-	var an = Chars.anchor8(set8, dd, c)
-	wpn.visible = an != null
+	var hd := Chars.hand(set8, dd, c)
+	wpn.visible = not hd.is_empty()
 	fist.visible = false
-	if an == null:
+	if hd.is_empty():
 		return
-	wpn_xf = rig.matrix(dd, yaw, Chars.side8(set8, dd), Vector2(an[0] + 0.5, an[1] + 0.5), int(an[3]) == 1)
-	# Waffenbild ist vierfach aufgelöst, Drehpunkt ist der Griff
-	wpn.transform = wpn_xf * Transform2D(0.0, Vector2(0.25, 0.25), 0.0, Vector2.ZERO) * Transform2D(0.0, -wpn_piv * 4.0)
-	move_child(wpn, 1 if rig.front else 0)
-	fist.visible = rig.front
-	fist.frame = dd * Chars.COLS8 + c
+	var h: Vector2 = hd[0]
+	wpn_xf = rig.matrix(dd, yaw, Chars.hand_side(set8, dd), h, hd[1])
+	if is_visible_in_tree():
+		# 2D-Vorschau (Menüs, Titelbild)
+		var o := wpn_xf.origin
+		wpn.position = Vector2(floor(o.x), floor(o.y)) - Vector2(75, 75)
+		wpn.material.set_shader_parameter("org", o - wpn.position)
+		wpn.material.set_shader_parameter("tint", modulate)
+		WeaponDraw.set_pose(wpn.material, wpn_xf, rig, wpn_data)
+		move_child(wpn, 1 if rig.front else 0)
+	fist.visible = rig.front and not hd[1]
+	fist.position = h
+	fist.flip_h = set8 == "" and dd == 2
+	fist.frame = dd * Chars.COLS8 + c if set8 != "" else [0, 0, 1, 1, 2, 2, 1, 1][dd] * Chars.COLS + c
 
 
 func _apply() -> void:
@@ -174,7 +185,7 @@ func _apply() -> void:
 		1:
 			col = 2 + int(t * 10.0) % 6
 		3:
-			col = 8 + min(5, int(t * 18.0 * atk_speed))
+			col = 8 + _attack_frame_old()
 		4:
 			col = 14
 		5:
@@ -214,6 +225,17 @@ const ATK_AT := {
 	9: [0.0, 0.05, 0.11, 0.18, 0.26, 0.36, 0.43, 0.54, 0.80],
 	8: [0.0, 0.05, 0.14, 0.35, 0.40, 0.56, 0.74, 0.90],
 }
+
+
+## Alte Figuren: Seitenansicht hat echte Schlagbilder (Reihenfolge geglättet), sonst neigt sich der Körper
+func _attack_frame_old() -> int:
+	var p := phase8()
+	var at: Array = [0.0, 0.07, 0.17, 0.40, 0.58, 0.80] if row == 1 else [0.0, 0.08, 0.18, 0.38, 0.50, 0.78]
+	var f := 0
+	for i in 6:
+		if p >= at[i]:
+			f = i
+	return [0, 1, 2, 4, 3, 5][f] if row == 1 else f
 
 
 func _attack_frame() -> int:
