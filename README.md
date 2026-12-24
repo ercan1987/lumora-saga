@@ -73,6 +73,8 @@ GODOT=godot bash build_web.sh # Web-Export nach docs/
 
 ## Online-Backend
 Schema und Funktionen: `backend/lumora_online.sql` (im Supabase-SQL-Editor ausführen).
+Datenbank: Supabase-Projekt **„games“** (Organisation „Games“, früher „concrete-combo“). Seit 24.12.2026 hat jedes Spiel dort einen eigenen Bereich:
+Tabellen von Lumora Saga liegen im Schema `lumora_saga`, in `public` stehen nur die `lumora_*`-Funktionen, die das Spiel aufruft. Neue Tabellen deshalb nie in `public` anlegen.
 Lokaler Mehrspieler-Test ohne Supabase: `node tools/relay.js 8790` und das Spiel mit `-- --relay=ws://127.0.0.1:8790 --slot=a` starten.
 
 
